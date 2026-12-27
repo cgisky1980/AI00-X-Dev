@@ -347,7 +347,17 @@ fn smoke(
 ) -> R<()> {
     let input = tmp.join("probe.jsonl");
     let output = tmp.join("features.jsonl");
-    fs::write(&input, "{\"text\":\"你好\"}\n")?;
+    let mut probe = Map::new();
+    for file in heads.keys() {
+        probe.insert(
+            file.clone(),
+            serde_json::from_slice(&fs::read(stage.join(file))?)?,
+        );
+    }
+    fs::write(
+        &input,
+        serde_json::to_vec(&json!({"text":"你好","jev_probe_heads":probe}))?,
+    )?;
     let mut cmd = Command::new(engine);
     #[cfg(windows)]
     {
@@ -376,14 +386,21 @@ fn smoke(
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    let mut value: Value = serde_json::from_slice(&fs::read(output)?)?;
-    let vector: Vec<f32> = serde_json::from_value(value["hidden"].take())?;
-    if vector.len() != HEAD_DIM || !vector.iter().all(|v| v.is_finite()) {
-        return Err("invalid JEV features".into());
+    let value: Value = serde_json::from_slice(&fs::read(output)?)?;
+    if value["jev_protocol"] != 1 {
+        return Err("Ai00-X Engine requires JEV protocol 1".into());
     }
     for file in heads.keys() {
-        let h: Head = serde_json::from_slice(&fs::read(stage.join(file))?)?;
-        if head_logits(&h, &vector).iter().any(|x| !x.is_finite()) {
+        let scores = &value["scores"][file]["probabilities"];
+        let mut sum = 0.0;
+        for label in head_labels_for(file).ok_or("unknown head")? {
+            let p = scores[*label].as_f64().ok_or("missing JEV prediction")?;
+            if !(0.0..=1.0).contains(&p) {
+                return Err("invalid JEV probability".into());
+            }
+            sum += p;
+        }
+        if (sum - 1.0).abs() > 1e-5 {
             return Err("invalid JEV scores".into());
         }
     }

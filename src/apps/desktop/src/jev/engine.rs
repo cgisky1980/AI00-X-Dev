@@ -17,6 +17,7 @@ pub const HIDDEN_DIM: usize = 768;
 const IDLE: Duration = Duration::from_secs(300);
 
 struct Running {
+    cache: std::collections::BTreeMap<&'static str, (String, u64)>,
     child: Child,
     client: reqwest::Client,
     url: String,
@@ -92,6 +93,7 @@ async fn start(dir: PathBuf, exe: PathBuf) -> Result<Running, String> {
         .map_err(|_| "本地连接失败".to_string())?;
     let url = format!("http://127.0.0.1:{port}");
     let mut running = Running {
+        cache: Default::default(),
         child,
         client,
         url,
@@ -109,14 +111,22 @@ async fn start(dir: PathBuf, exe: PathBuf) -> Result<Running, String> {
         {
             return Err("JEV 0.1B 引擎启动失败".to_string());
         }
-        if running
+        if let Ok(response) = running
             .client
             .get(format!("{}/health", running.url))
             .send()
             .await
-            .is_ok_and(|r| r.status().is_success())
         {
-            break;
+            if response.status().is_success() {
+                let health = response
+                    .json::<serde_json::Value>()
+                    .await
+                    .map_err(|_| "JEV 引擎状态无效")?;
+                if health["jev_protocol"] != 1 {
+                    return Err("请升级 Ai00-X Engine 至支持 JEV 协议 1 的版本".into());
+                }
+                break;
+            }
         }
         if tokio::time::Instant::now() >= deadline {
             let _ = running.child.kill().await;
@@ -128,8 +138,12 @@ async fn start(dir: PathBuf, exe: PathBuf) -> Result<Running, String> {
     Ok(running)
 }
 
-/// Mean-pooled last-layer hidden for one prompt.
-pub async fn mean_hidden(prompt: String, max_tokens: usize) -> Result<(Vec<f32>, usize), String> {
+pub(super) async fn infer(
+    task: &'static str,
+    payload: &str,
+    heads: &[(&str, Option<&super::Head>)],
+    include_hidden: bool,
+) -> Result<serde_json::Value, String> {
     if !configured() {
         return Err(format!("JEV backbone missing: {}", model_path().display()));
     }
@@ -154,24 +168,57 @@ pub async fn mean_hidden(prompt: String, max_tokens: usize) -> Result<(Vec<f32>,
         start(dir, exe).await?
     };
     let work = async {
-        let response = running
-            .client
-            .post(format!("{}/v1/hidden", running.url))
-            .json(&serde_json::json!({"prompt": prompt, "max_tokens": max_tokens}))
-            .send()
-            .await
-            .map_err(|_| "JEV 本地推理失败".to_string())?;
-        if !response.status().is_success() {
-            return Err(format!("JEV 本地推理失败 ({})", response.status()));
+        let selected: std::collections::BTreeMap<_, _> = heads
+            .iter()
+            .filter_map(|(k, h)| h.map(|head| (*k, head)))
+            .collect();
+        let key = selected
+            .iter()
+            .map(|(name, h)| format!("{name}:{}", h.digest))
+            .collect::<Vec<_>>()
+            .join(",");
+        for retry in [false, true] {
+            let mut request =
+                serde_json::json!({"task":task,"payload":payload,"include_hidden":include_hidden});
+            if task == "warmup" {
+                request = serde_json::json!({"prompt":"warmup","max_tokens":8});
+            } else if let Some((_, generation)) = running
+                .cache
+                .get(task)
+                .filter(|(id, _)| id == &key && !retry)
+            {
+                request["generation"] = serde_json::json!(generation);
+            } else {
+                request["heads"] = serde_json::to_value(&selected).map_err(|e| e.to_string())?;
+            }
+            let path = if task == "warmup" { "hidden" } else { "jev" };
+            let response = running
+                .client
+                .post(format!("{}/v1/{path}", running.url))
+                .json(&request)
+                .send()
+                .await
+                .map_err(|_| "JEV 本地推理失败".to_string())?;
+            if response.status() == reqwest::StatusCode::CONFLICT && !retry {
+                continue;
+            }
+            if response.status() == reqwest::StatusCode::NOT_FOUND {
+                return Err("请升级 Ai00-X Engine 至支持 JEV 协议 1 的版本".into());
+            }
+            if !response.status().is_success() {
+                return Err(format!("JEV 本地推理失败 ({})", response.status()));
+            }
+            let body = response
+                .json::<serde_json::Value>()
+                .await
+                .map_err(|_| "JEV 响应无效".to_string())?;
+            if task != "warmup" {
+                let generation = body["generation"].as_u64().ok_or("JEV 缓存版本缺失")?;
+                running.cache.insert(task, (key, generation));
+            }
+            return Ok::<_, String>(body);
         }
-        let mut body = response
-            .json::<serde_json::Value>()
-            .await
-            .map_err(|_| "JEV 模型响应无效".to_string())?;
-        let hidden: Vec<f32> = serde_json::from_value(body["hidden"].take())
-            .map_err(|_| "JEV 模型未返回特征".to_string())?;
-        let tokens = body["tokens"].as_u64().unwrap_or(0) as usize;
-        Ok::<_, String>((hidden, tokens))
+        Err("JEV 缓存同步失败".into())
     };
     let result = tokio::time::timeout(Duration::from_secs(30), work)
         .await
@@ -197,6 +244,6 @@ pub fn warmup() {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        let _ = mean_hidden("warmup".to_string(), 8).await;
+        let _ = infer("warmup", "", &[], false).await;
     });
 }
