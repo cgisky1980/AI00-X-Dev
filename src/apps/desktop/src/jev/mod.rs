@@ -8,6 +8,7 @@ pub mod capture;
 pub mod emotion;
 pub mod engine;
 mod release;
+pub mod update;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

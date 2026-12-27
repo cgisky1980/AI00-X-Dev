@@ -29,7 +29,12 @@ static RUNNING: Mutex<Option<Running>> = Mutex::const_new(None);
 static LOADED: AtomicBool = AtomicBool::new(false);
 
 fn models_dir() -> PathBuf {
-    crate::runtime::get_models_dir().join("rwkv")
+    let root = crate::runtime::get_models_dir();
+    let installed = root.join("jev").join(jev_evolve::distribution::BACKBONE);
+    if installed.is_file() {
+        return installed.parent().unwrap().to_owned();
+    }
+    root.join("rwkv")
 }
 
 pub fn model_path() -> PathBuf {
