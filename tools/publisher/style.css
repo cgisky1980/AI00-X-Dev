@@ -52,3 +52,6 @@ summary { cursor: pointer; }
 .entry span { color:var(--color-text-secondary); flex:none; font-size:var(--font-size-xs); }
 .entry small { margin-top:var(--size-gap-1); }
 :focus-visible { outline-color:var(--color-accent-500); }
+main > nav { flex-wrap:wrap; }
+.layout .filters button[aria-pressed=true] { color:var(--color-accent-foreground); background:var(--color-accent-500); }
+input[type=checkbox] { width:auto; }

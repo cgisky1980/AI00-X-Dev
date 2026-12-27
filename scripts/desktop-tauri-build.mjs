@@ -136,6 +136,7 @@ function platformId() {
 
 function findBundleDir(root) {
   const candidates = [
+    ...(process.env.RELEASE_TARGET ? [join(root, 'target', process.env.RELEASE_TARGET, 'release', 'bundle')] : []),
     join(root, 'target', 'release', 'bundle'),
     join(root, 'src', 'apps', 'desktop', 'target', 'release', 'bundle'),
   ];

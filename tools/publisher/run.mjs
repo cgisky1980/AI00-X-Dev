@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, existsSync, statSync, mkdirSync, copyFileS
 import { createPrivateKey, createPublicKey, randomUUID, verify } from 'node:crypto';
 import { join } from 'node:path';
 import { category, changes, components, digest, policy, signed } from './core.mjs';
+import { validate } from './versions.mjs';
 
 const base = 'tools/publisher/dist-data';
 const repo = 'cgisky1980/AI00-X';
@@ -18,6 +19,23 @@ function exec(bin, ...args) {
 const git = (...args) => exec('git', ...args);
 const gh = (...args) => exec('gh', 'release', ...args, '--repo', repo);
 const head = () => git('rev-parse', 'HEAD');
+const workflow = 'desktop-package.yml';
+function dispatch({mode,version,sha}) {
+  if (!['build','draft','publish'].includes(mode)) throw Error('请选择构建方式');
+  const remote = exec('gh','api','repos/'+repo+'/commits/master','--jq','.sha');
+  if (sha!==head() || sha!==remote || git('branch','--show-current')!=='master')
+    throw Error('当前提交与 GitHub master 不一致，请同步后刷新');
+  const inputs = ['-f','mode='+mode,'-f','expected_sha='+sha];
+  if (mode!=='build') {
+    const tags = exec('gh','api','--paginate','repos/'+repo+'/tags','--jq','.[].name').split('\n');
+    validate(version, JSON.parse(git('show','HEAD:package.json')).version, tags);
+    const drafts = JSON.parse(gh('list','--limit','100','--json','tagName'));
+    if (drafts.some(r=>r.tagName==='v'+version)) throw Error('该版本已存在，请检查草稿');
+    inputs.push('-f','version='+version);
+  }
+  exec('gh','workflow','run',workflow,'--repo',repo,'--ref','master',...inputs);
+  return '已提交 GitHub Actions，刷新任务列表查看进度。';
+}
 const dirty = () => git('status', '--porcelain', '-z', '--untracked-files=all').split('\0').filter(Boolean);
 function scan(requested) {
   const commit = head();
@@ -49,10 +67,13 @@ async function run(req) {
   const {action, id} = req;
   mkdirSync(base,{recursive:true});
   if (action === 'scan') return scan(req.tag);
+  if (action === 'runs') return JSON.parse(exec('gh','run','list','--repo',repo,'--workflow',workflow,
+    '--limit','8','--json','databaseId,status,conclusion,displayTitle,headSha,createdAt,url'));
   if (action === 'remote') return JSON.parse(gh('list','--limit','12','--json','tagName,isDraft,isPrerelease,publishedAt'));
   const lock = join(base,'busy');
   writeFileSync(lock, String(process.pid), {flag:'wx'});
   try {
+    if (action === 'dispatch') return dispatch(req);
     if (action === 'upload') {
       if (!/^pub-\d{13}-[0-9a-f-]{36}$/.test(id)) throw Error('发布编号无效');
       const dir = join(base,id);
