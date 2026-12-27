@@ -1,80 +1,86 @@
 name: Desktop Package
-
-# Re-scan registration
+run-name: Desktop ${{ inputs.version || inputs.tag_name || 'HEAD' }} · ${{ inputs.mode || 'build' }}
 
 on:
-  release:
-    types:
-      - published
   workflow_dispatch:
     inputs:
+      mode:
+        description: Build only, create a draft, or publish after verification
+        type: choice
+        options: [build, draft, publish]
+        default: build
+      version:
+        description: "Release version (e.g. 0.1.3)"
+        type: string
+      expected_sha:
+        description: "Expected master commit from Publisher"
+        type: string
       tag_name:
-        description: "Tag name to build (e.g. v0.2.0). Leave empty to build from HEAD."
-        required: false
+        description: "Existing tag for a rebuild"
         type: string
       upload_to_release:
-        description: "Upload built artifacts to the release specified by tag_name."
-        required: false
-        default: false
+        description: "Upload rebuild to an existing draft only"
         type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: desktop-package-${{ github.event.release.tag_name || inputs.tag_name || github.sha }}
-  cancel-in-progress: true
+  group: desktop-package-${{ inputs.version || inputs.tag_name || github.sha }}
+  cancel-in-progress: false
 
 jobs:
-  # ── Resolve version info ───────────────────────────────────────────
   prepare:
-    name: Prepare
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
       release_tag: ${{ steps.meta.outputs.release_tag }}
-      upload_to_release: ${{ steps.meta.outputs.upload_to_release }}
       checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
+      mode: ${{ steps.meta.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Resolve version metadata
-        id: meta
-        shell: bash
+        with:
+          fetch-depth: 0
+      - id: meta
         env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_SHA: ${{ github.sha }}
-          RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
-          INPUT_TAG_NAME: ${{ inputs.tag_name }}
-          INPUT_UPLOAD_TO_RELEASE: ${{ inputs.upload_to_release }}
+          MODE: ${{ inputs.mode || 'build' }}
+          VERSION: ${{ inputs.version }}
+          EXPECTED: ${{ inputs.expected_sha }}
+          TAG: ${{ inputs.tag_name }}
+          UPLOAD: ${{ inputs.upload_to_release }}
         run: |
           set -euo pipefail
-
-          if [[ "${GITHUB_EVENT_NAME}" == "release" ]]; then
-            TAG="${RELEASE_TAG_NAME}"
+          [[ "$GITHUB_REF" == refs/heads/master ]]
+          [[ -z "$EXPECTED" || "$EXPECTED" == "$GITHUB_SHA" ]]
+          [[ "$MODE" =~ ^(build|draft|publish)$ ]]
+          sha="$GITHUB_SHA"
+          if [[ -n "$TAG" ]]; then
+            [[ "$MODE" == build && -z "$VERSION" && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            sha=$(git rev-parse "refs/tags/$TAG^{commit}")
+            git merge-base --is-ancestor "$sha" "$GITHUB_SHA"
             VERSION="${TAG#v}"
-            UPLOAD="true"
-            CHECKOUT_REF="${TAG}"
-          elif [[ -n "${INPUT_TAG_NAME}" ]]; then
-            TAG="${INPUT_TAG_NAME}"
-            VERSION="${TAG#v}"
-            CHECKOUT_REF="${TAG}"
-            if [[ "${INPUT_UPLOAD_TO_RELEASE}" == "true" ]]; then
-              UPLOAD="true"
-            else
-              UPLOAD="false"
-            fi
+            if [[ "$UPLOAD" == true ]]; then MODE=existing; fi
           else
-            VERSION="$(jq -r '.version' package.json)"
-            TAG="v${VERSION}"
-            UPLOAD="false"
-            CHECKOUT_REF="${GITHUB_SHA}"
+            [[ "$UPLOAD" != true ]]
+            if [[ "$MODE" == build && -z "$VERSION" ]]; then VERSION=$(jq -r .version package.json); fi
+            if [[ "$MODE" != build ]]; then
+              node scripts/ci/release-version.mjs "$VERSION"
+            fi
           fi
-
-          echo "version=$VERSION"          >> "$GITHUB_OUTPUT"
-          echo "release_tag=$TAG"          >> "$GITHUB_OUTPUT"
-          echo "upload_to_release=$UPLOAD" >> "$GITHUB_OUTPUT"
-          echo "checkout_ref=$CHECKOUT_REF" >> "$GITHUB_OUTPUT"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "release_tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "checkout_ref=$sha" >> "$GITHUB_OUTPUT"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
   # ── Build per platform ─────────────────────────────────────────────
   package:
@@ -82,6 +88,7 @@ jobs:
     runs-on: ${{ matrix.platform.os }}
     needs: prepare
     env:
+      RELEASE_TARGET: ${{ matrix.platform.target }}
       NODE_OPTIONS: --max-old-space-size=6144
 
     strategy:
@@ -210,7 +217,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - name: Setup Rust toolchain
@@ -225,6 +232,13 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Sync package version in runner
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node -e "const p=require('./package.json');p.version=process.env.VERSION;require('fs').writeFileSync('package.json',JSON.stringify(p,null,2))"
+          pnpm run sync-version
 
       - name: Type-check web UI
         run: pnpm run type-check:web
@@ -306,52 +320,46 @@ jobs:
             target/release/bundle/nsis/*.sig
             src/apps/desktop/target/release/bundle/nsis/*.sig
 
-  # ── Upload assets to GitHub Release ────────────────────────────────
   upload-release-assets:
-    name: Upload Release Assets
     needs: [prepare, package]
-    if: needs.prepare.outputs.upload_to_release == 'true'
+    if: needs.prepare.outputs.mode != 'build'
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: write
     steps:
-      - name: Download bundled artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          pattern: ai00-x-${{ needs.prepare.outputs.release_tag }}-*-bundle
-          path: release-assets
-          merge-multiple: true
-
-      - name: Download split-installer resource artifacts
-        uses: actions/download-artifact@v4
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
         with:
-          pattern: ai00-x-${{ needs.prepare.outputs.release_tag }}-*-resources
-          path: release-resources
-          merge-multiple: true
-
-      - name: List release assets
-        run: |
-          echo "Release assets:"
-          find release-assets release-resources -type f | sort
-
-      # softprops/action-gh-release failed with "Resource not accessible by
-      # integration" when UPDATING an existing release created by another
-      # workflow's GITHUB_TOKEN; gh release upload handles that fine.
-      - name: Upload to release
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Validate and stage release
+        env:
+          TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: node scripts/ci/stage-release.mjs "$TAG"
+      - name: Upload to draft and verify before publishing
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          TAG: ${{ needs.prepare.outputs.release_tag }}
+          SHA: ${{ needs.prepare.outputs.checkout_ref }}
+          MODE: ${{ needs.prepare.outputs.mode }}
         run: |
           set -euo pipefail
-          mapfile -t files < <(find release-assets release-resources -type f \
-            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.dmg' \
-               -o -name '*.rpm' -o -name '*.exe' -o -name '*.zip' \
-               -o -name '*.json' -o -name '*.torrent' -o -name '*.sig' \) | sort)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "No files matched — aborting"
-            exit 1
+          if [[ "$MODE" == existing ]]; then
+            [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == true ]]
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            node scripts/ci/release-version.mjs "${TAG#v}"
+            gh release create "$TAG" --target "$SHA" --draft --title "Ai00-X $TAG" --generate-notes release-assets/*
           fi
-          echo "Uploading ${#files[@]} files to $RELEASE_TAG"
-          # --repo is required: this job never checks out the repository, so
-          # gh cannot infer the repo from git metadata.
-          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber \
-            --repo "cgisky1980/AI00-X"
+          release_id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > uploaded.json
+          node scripts/ci/stage-release.mjs "$TAG" --verify
+          if [[ "$MODE" == publish ]]; then
+            git fetch --tags origin
+            node scripts/ci/release-version.mjs "${TAG#v}"
+            gh release edit "$TAG" --draft=false --latest
+          fi

@@ -4,11 +4,12 @@ import { invoke } from '@tauri-apps/api/core';
 import { BrandMark, Button } from '@ai00-x/design-system';
 import { GitBranch, RefreshCw, Package, History, Github, Hammer, ShieldCheck, GitCompare } from 'lucide-react';
 import { Compare } from './Compare';
+import { CloudRelease } from './CloudRelease';
 import { groups } from './groups.mjs';
 import '@ai00-x/design-system/styles.css';
 import './style.css';
 
-const tabs = [['更新对比', GitCompare], ['组件构建', Package], ['本地签名包', History], ['GitHub 版本', Github]];
+const tabs = [['更新对比', GitCompare], ['组件构建', Package], ['本地签名包', History], ['GitHub 版本', Github], ['云端构建发布', Github]];
 const channels = {stable:'稳定', preview:'预览', nightly:'开发'};
 const scan = tag => invoke('publisher', {request:{action:'scan',tag}});
 
@@ -54,6 +55,7 @@ function App() {
     <nav>{tabs.map(([label,Icon],i)=><Button key={label} disabled={!!busy} variant={i===tab?'primary':'ghost'}
       onClick={()=>{setTab(i);setConfirm(null);setMsg('');if(i===3)run('remote')}}><Icon size={16}/>{label}</Button>)}</nav>
     <output aria-live="polite">{busy || msg}</output>
+    {tab===4 && data && <CloudRelease key={data.head} data={data}/>}
     {tab===0 && data && <Compare key={data.tag} data={data} openBuild={key=>{select(key);setTab(1)}}/>}
     {tab===1 && row && <div className="layout">
       <section><div className="line"><span>组件</span><span>级别</span><span>涉及文件</span><span>本地 ZIP</span></div>

@@ -1,0 +1,84 @@
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import assert from 'node:assert/strict';
+import { digest } from '../../tools/publisher/core.mjs';
+
+const tag = process.argv[2];
+assert(/^v\d+\.\d+\.\d+$/.test(tag));
+const dir = 'release-assets';
+const json = file => JSON.parse(readFileSync(file));
+const save = (name,data) => writeFileSync(join(dir,name),JSON.stringify(data,null,2));
+const platforms = {
+  'windows-x64':'windows-x86_64', 'linux-x64':'linux-x86_64',
+  'linux-arm64':'linux-arm64', 'macos-x64':'darwin-x86_64', 'macos-arm64':'darwin-arm64',
+};
+
+if (process.argv[3] === '--verify') {
+  const {assets,draft} = json('uploaded.json');
+  assert.equal(draft,true);
+  assert.equal(assets.length,readdirSync(dir).length);
+  for (const file of readdirSync(dir)) {
+    const asset = assets.find(a=>a.name===file);
+    assert.equal(asset?.state,'uploaded',file);
+    assert.equal(asset.size,statSync(join(dir,file)).size,file);
+    assert.equal(asset.digest,'sha256:'+await digest(join(dir,file)),file);
+  }
+} else {
+  mkdirSync(dir);
+  const put = (path,name) => {
+    assert.equal(basename(name),name);
+    assert(!/[\s\\]/.test(name));
+    copyFileSync(path,join(dir,name),1);
+  };
+  for (const [matrix,platform] of Object.entries(platforms)) {
+    const prefix = 'artifacts/ai00-x-'+tag+'-'+matrix;
+    const files = new Map();
+    for (const type of ['resources','bundle']) {
+      const root = prefix+'-'+type;
+      for (const rel of readdirSync(root,{recursive:true})) {
+        const path = join(root,rel);
+        if (statSync(path).isFile()) files.set(basename(rel),path);
+      }
+    }
+    const resource = json(files.get('resources-manifest-'+platform+'.json'));
+    for (const key of ['main','underlay','cua-driver','dsh-plugins']) assert(resource.resources[key],key);
+    for (const [key,entry] of Object.entries(resource.resources)) {
+      const path = files.get(entry.file);
+      assert.equal(await digest(path),entry.sha256,entry.file);
+      assert.equal(statSync(path).size,entry.size);
+      if (['main','underlay','sounds'].includes(key)) {
+        // The loader uses main.zip and underlay.zip by name on every OS.
+        if (matrix==='windows-x64') put(path,entry.file);
+        else {
+          const shared = json(join(dir,'resources-manifest-windows-x86_64.json')).resources[key];
+          assert(shared && shared.version===entry.version && shared.kind===entry.kind);
+          Object.assign(entry,shared);
+          if (!shared.magnet) delete entry.magnet;
+        }
+      } else {
+        if (key==='dsh-plugins') entry.file='dsh-plugins-'+platform+'.zip';
+        put(path,entry.file);
+        delete entry.magnet;
+      }
+    }
+    const runtime = platform.replace('darwin','macos').replace('arm64','aarch64');
+    save('resources-manifest-'+runtime+'.json',resource);
+    const latest = json(files.get('latest-'+platform+'.json'));
+    assert.equal(latest.version,tag.slice(1));
+    const update = latest.platforms[platform];
+    const asset = decodeURIComponent(new URL(update.url).pathname.split('/').pop());
+    assert.equal(update.url,'https://github.com/cgisky1980/AI00-X/releases/download/'+tag+'/'+encodeURIComponent(asset));
+    assert(update.signature && update.signature===readFileSync(files.get(asset+'.sig'),'utf8').trim());
+    // macOS updater archives can have identical names on Intel and Apple Silicon.
+    const name = matrix+'-'+asset.replace(/[^A-Za-z0-9._-]/g,'-');
+    put(files.get(asset),name);
+    put(files.get(asset+'.sig'),name+'.sig');
+    update.url=update.url.slice(0,update.url.lastIndexOf('/')+1)+name;
+    const target=platform.replace('arm64','aarch64');
+    latest.platforms={[target]:update};
+    save('latest-'+target+'.json',latest);
+    for (const [file,path] of files) {
+      if (/\.(dmg|deb|rpm)$/i.test(file)) put(path,matrix+'-'+file.replace(/[^A-Za-z0-9._-]/g,'-'));
+    }
+  }
+}
