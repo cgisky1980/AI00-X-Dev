@@ -5278,10 +5278,15 @@ dependencies = [
 name = "jev-evolve"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
+ "minisign-verify",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
+ "zip 8.5.1",
 ]
 
 [[package]]

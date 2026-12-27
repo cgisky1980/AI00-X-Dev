@@ -1,0 +1,24 @@
+# JEV 独立模型更新
+
+JEV 属于 L2。客户端在灵动岛诊断的 JEV 模型更新行手动检查、确认下载。GitHub 仓库 cgisky1980/AI00-X 的 jev-stable 预发布通道独立于桌面 Latest。未上架时可继续使用当前安装。
+
+## 版本与存储
+
+- jev-manifest.json 与 .sig 使用客户端内置的 Tauri 公钥验证。整体使用独立三段版本号，基础包版本 1.0.0，分类头以各自 SHA-256 标识内容版本。
+- jev-backbone-1.0.0.zip 内为含词表的 router-0.1B.gguf。训练权重摘要与 GGUF 摘要分别校验。当前只支持已验证的 0.1B、768 维、spec-base-seedq、linear 契约。更换主干须先增加兼容契约。
+- jev-heads-版本.zip 包含十个分类头。相同主干复用本机副本。旧 models/rwkv 路径保持可用，安装官方包后使用 models/jev/official/backbone/1.0.0。
+- models/jev/manifest.json 指向 releases/official-版本-r0，后续自进化继续生成 r1、r2 等独立目录，distribution.origin 标记 local。旧目录与 previous-摘要.json 留作回滚，不清空个人训练数据。
+- 安装持有自进化锁，复核已确认计划、解压大小、各文件摘要和标签。调用 ai00-engine features 验证隐藏向量及十个头的分数，成功才原子替换清单，热重载失败恢复清单。客户端仍负责线性头打分。
+
+## 离线包
+
+在 client 目录运行 `cargo build --release -p jev-evolve --bin jev-package`。以下命令的 MODELS 是模型根目录，DIR 包含两个 ZIP、清单及签名。离线安装时关闭客户端。
+
+```text
+jev-package pack MODELS OUTPUT 1.0.0
+jev-package check MODELS DIR
+jev-package install MODELS DIR ENGINE_EXE PLAN_ID
+jev-package rollback MODELS
+```
+
+pack 只生成未签名产物。发布者需确认模型和分类头允许分发，再使用 Tauri signer 签署清单。check 输出的 id 绑定清单、活动版本及主干缓存状态，变更后需重新检查。rollback 需要已有可用快照。

@@ -23,6 +23,8 @@ use std::time::{Instant, SystemTime};
 
 type R<T> = Result<T, Box<dyn Error>>;
 
+pub mod distribution;
+
 const CUA_HEADS: [&str; 3] = [
     "island-cua-route-head.json",
     "island-cua-action-head.json",
@@ -564,6 +566,12 @@ fn extract_features(texts: &[String], client: &Path, cache_root: &Path) -> R<Vec
         .into());
     }
     let model = env_path("JEV_EVOLVE_MODEL").unwrap_or_else(|| {
+        if let Some(jev) = cache_root.ancestors().find(|p| p.ends_with("jev")) {
+            let installed = jev.join(distribution::BACKBONE);
+            if installed.is_file() {
+                return installed;
+            }
+        }
         [
             client.join("target/release/models/rwkv/router-0.1B.gguf"),
             client.join(".ai00-x-dev/models/rwkv/router-0.1B.gguf"),
@@ -1805,6 +1813,12 @@ fn install_release(
         .as_object_mut()
         .ok_or("manifest root is not object")?;
     obj.insert("model_version".into(), json!(new_version));
+    if let Some(package) = obj.get_mut("distribution") {
+        package["origin"] = json!("local");
+        for name in CUA_HEADS {
+            package["heads"][name] = files[name].clone();
+        }
+    }
     obj.insert("files".into(), Value::Object(files));
     obj.insert(
         "cua_heads".into(),

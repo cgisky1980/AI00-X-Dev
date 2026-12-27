@@ -576,6 +576,7 @@ pub async fn run() {
             island_telemetry::island_cua_evolve,
             island_telemetry::island_cua_rollback,
             island_telemetry::island_cua_verify_release,
+            jev::update::jev_model_update,
             island_telemetry::island_cua_recent_samples,
             island_telemetry::island_cua_revoke_sample,
             browser_state::island_browser_state_bind,
