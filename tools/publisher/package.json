@@ -1,0 +1,22 @@
+{
+  "name": "@ai00-x/publisher",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && cargo build --manifest-path src-tauri/Cargo.toml --release",
+    "start": "cargo run --manifest-path src-tauri/Cargo.toml --release",
+    "test": "cargo test --release --manifest-path src-tauri/Cargo.toml"
+  },
+  "dependencies": {
+    "cross-spawn": "7.0.6",
+    "@ai00-x/design-system": "workspace:*",
+    "@tauri-apps/api": "^2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "lucide-react": "^0.469.0"
+  },
+  "devDependencies": {
+    "vite": "^7"
+  }
+}
