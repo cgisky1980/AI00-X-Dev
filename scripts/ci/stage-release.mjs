@@ -1,7 +1,14 @@
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import assert from 'node:assert/strict';
-import { digest } from '../../tools/publisher/core.mjs';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+
+async function digest(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
 
 const tag = process.argv[2];
 assert(/^v\d+\.\d+\.\d+$/.test(tag));

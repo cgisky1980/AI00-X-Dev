@@ -147,3 +147,6 @@ src/web-ui/src/app/member-chat/community/__*.cjs
 /src/underlay-ui/SMART_CONTROL_BAR_IMPLEMENTATION.md
 /src/underlay-ui/UNIFIED_AUDIO_CONTROL_IMPLEMENTATION.md
 /src/underlay-ui/plan.md
+
+# Local release console
+/tools/publisher/
