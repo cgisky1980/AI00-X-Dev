@@ -23,13 +23,8 @@ const LABELS: [&str; 8] = [
     "sad",
     "surprised",
 ];
-const PROMPT_PREFIX: &str = "System: Classify the assistant reply's emotional tone for the desktop avatar. Labels: neutral, happy, excited, curious, thinking, concerned, sad, surprised. Choose the closest one.\n\nUser: ";
-const PROMPT_SUFFIX: &str = "\n\nAssistant: {\"emotion\": \"";
-const MAX_TOKENS: usize = 512;
 const MAX_PAYLOAD_BYTES: usize = 16_384;
-const HIDDEN_DIM: usize = engine::HIDDEN_DIM;
-
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EmotionGuess {
     pub label: String,
     pub probabilities: BTreeMap<String, f32>,
@@ -37,21 +32,7 @@ pub struct EmotionGuess {
     pub text_tokens: usize,
 }
 
-#[derive(Deserialize)]
-struct HeadFile {
-    kind: String,
-    mean: Vec<f32>,
-    scale: Vec<f32>,
-    weight: Vec<Vec<f32>>,
-    bias: Vec<f32>,
-    labels: Vec<String>,
-}
-
-struct Head {
-    weight: Vec<Vec<f32>>,
-    bias: Vec<f32>,
-    labels: Vec<String>,
-}
+use super::Head;
 
 static HEAD: Mutex<Option<std::sync::Arc<Head>>> = Mutex::new(None);
 
@@ -77,35 +58,9 @@ fn load_head() -> Result<std::sync::Arc<Head>, String> {
     }
     let path = head_path().ok_or("灵动岛情绪头未安装")?;
     let bytes = std::fs::read(&path).map_err(|e| format!("读取情绪头失败: {e}"))?;
-    let file: HeadFile =
-        serde_json::from_slice(&bytes).map_err(|e| format!("情绪头格式无效: {e}"))?;
-    let shape_ok = file.kind == "linear"
-        && file.mean.len() == HIDDEN_DIM
-        && file.scale.len() == HIDDEN_DIM
-        && file.weight.len() == file.labels.len()
-        && file.weight.iter().all(|row| row.len() == HIDDEN_DIM)
-        && file.bias.len() == file.labels.len()
-        && file.labels == LABELS;
-    if !shape_ok {
-        return Err("情绪头维度或标签与 RWKV 3B 不匹配".to_string());
-    }
-    let head = std::sync::Arc::new(Head {
-        weight: file.weight,
-        bias: file.bias,
-        labels: file.labels,
-    });
+    let head = std::sync::Arc::new(super::parse_head(&bytes, &LABELS, false)?);
     *slot = Some(head.clone());
     Ok(head)
-}
-
-fn softmax(values: &mut [f32]) -> Vec<f32> {
-    let max = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let mut sum = 0.0f32;
-    for value in values.iter_mut() {
-        *value = (*value - max).exp();
-        sum += *value;
-    }
-    values.iter().map(|value| value / sum).collect()
 }
 
 fn validate_payload(payload: &str) -> Result<(), String> {
@@ -132,46 +87,16 @@ pub async fn classify_reply(payload: &str) -> Result<EmotionGuess, String> {
         return Err("JEV 0.1B 情绪模型未安装".to_string());
     }
     let started = Instant::now();
-    let prompt = format!("{PROMPT_PREFIX}{payload}{PROMPT_SUFFIX}");
-    let (hidden, tokens) = engine::mean_hidden(prompt, MAX_TOKENS).await?;
-    let features = super::MeanHidden { hidden, tokens };
-    if features.hidden.len() != HIDDEN_DIM || !features.hidden.iter().all(|x| x.is_finite()) {
-        return Err(format!(
-            "情绪特征维度 {}，期望 {HIDDEN_DIM}",
-            features.hidden.len()
-        ));
-    }
-    let mut logits: Vec<f32> = head
-        .weight
-        .iter()
-        .zip(&head.bias)
-        .map(|(row, bias)| {
-            bias + row
-                .iter()
-                .zip(&features.hidden)
-                .map(|(weight, hidden)| weight * hidden)
-                .sum::<f32>()
-        })
-        .collect();
-    if !logits.iter().all(|x| x.is_finite()) {
-        return Err("情绪分类 logits 非法".to_string());
-    }
-    let probabilities = softmax(&mut logits);
-    let (top, _) = probabilities
-        .iter()
-        .enumerate()
-        .max_by(|left, right| left.1.total_cmp(right.1))
-        .ok_or("情绪分类无输出")?;
-    let guess = EmotionGuess {
-        label: head.labels[top].clone(),
-        probabilities: LABELS
-            .map(String::from)
-            .into_iter()
-            .zip(probabilities)
-            .collect(),
-        latency_ms: started.elapsed().as_millis() as u64,
-        text_tokens: features.tokens,
-    };
+    let mut body = engine::infer(
+        "emotion",
+        payload,
+        &[("emotion", Some(head.as_ref()))],
+        false,
+    )
+    .await?;
+    body["latency_ms"] = serde_json::json!(started.elapsed().as_millis() as u64);
+    let guess: EmotionGuess =
+        serde_json::from_value(body).map_err(|e| format!("JEV 情绪响应异常: {e}"))?;
     log::info!(
         "[jev] emotion={} confidence={:.3} text_tokens={} latency={}ms",
         guess.label,

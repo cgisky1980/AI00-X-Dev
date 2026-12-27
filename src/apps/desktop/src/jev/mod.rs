@@ -26,23 +26,10 @@ pub const LABELS: [&str; 8] = [
 /// 两级路由头：JEV-1 决定助手/工具/动作/工作台，JEV-2 只在工作台分支细分。
 const ROUTE_LABELS: [&str; 4] = ["chat", "tool", "action", "workbench"];
 const WORKBENCH_LABELS: [&str; 3] = ["delegate", "projects", "tasks"];
-/// route 头置信度低于该值时回退旧九类头（eval 330 条中约 2.1% 流量）。
-const ROUTE_MIN_CONFIDENCE: f32 = 0.5;
-const PROMPT_PREFIX: &str = "System: Classify the user's request for the desktop assistant. Use any supplied context.\n\nUser: ";
-const PROMPT_SUFFIX: &str = "\n\nAssistant: {\"label\": \"";
-/// 与训练特征提取的 MAX_TOKENS 同口径。
-const MAX_TOKENS: usize = 512;
 const MAX_PAYLOAD_BYTES: usize = 16_384;
 pub(crate) const HIDDEN_DIM: usize = engine::HIDDEN_DIM;
 
-/// mean-pooled 最后层 hidden 与参与池化的 token 数。
-#[derive(Debug, Clone)]
-pub struct MeanHidden {
-    pub hidden: Vec<f32>,
-    pub tokens: usize,
-}
-
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IntentGuess {
     pub label: String,
     pub probabilities: BTreeMap<String, f32>,
@@ -80,7 +67,7 @@ pub struct IntentGuess {
     pub text_tokens: usize,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Dimension {
     label: String,
     confidence: f32,
@@ -135,7 +122,10 @@ struct HeadFile {
     labels: Vec<String>,
 }
 
+#[derive(Serialize)]
 struct Head {
+    #[serde(skip)]
+    digest: String,
     weight: Vec<Vec<f32>>,
     bias: Vec<f32>,
     labels: Vec<String>,
@@ -284,6 +274,7 @@ fn parse_head(bytes: &[u8], expected: &[&str], allow_legacy: bool) -> Result<Hea
         return Err("意图头维度或标签与 JEV 0.1B 不匹配".into());
     }
     Ok(Head {
+        digest: hex::encode(<sha2::Sha256 as sha2::Digest>::digest(bytes)),
         weight: file.weight,
         bias: file.bias,
         labels: file.labels,
@@ -352,6 +343,8 @@ fn validate_payload(payload: &str) -> Result<(), String> {
     Ok(())
 }
 
+// Reference implementation for the existing scoring and release fixtures only.
+#[cfg(test)]
 fn softmax(values: &mut [f32]) -> Vec<f32> {
     let max = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let mut sum = 0.0f32;
@@ -362,6 +355,7 @@ fn softmax(values: &mut [f32]) -> Vec<f32> {
     values.iter().map(|value| value / sum).collect()
 }
 
+#[cfg(test)]
 fn score(head: &Head, hidden: &[f32]) -> Result<Vec<f32>, String> {
     let mut logits: Vec<f32> = head
         .weight
@@ -381,6 +375,7 @@ fn score(head: &Head, hidden: &[f32]) -> Result<Vec<f32>, String> {
     Ok(softmax(&mut logits))
 }
 
+#[cfg(test)]
 fn top_index(probabilities: &[f32]) -> Result<usize, String> {
     probabilities
         .iter()
@@ -390,6 +385,7 @@ fn top_index(probabilities: &[f32]) -> Result<usize, String> {
         .ok_or_else(|| "意图分类无输出".to_string())
 }
 
+#[cfg(test)]
 fn probability_map(labels: &[String], probabilities: &[f32]) -> BTreeMap<String, f32> {
     labels
         .iter()
@@ -398,6 +394,7 @@ fn probability_map(labels: &[String], probabilities: &[f32]) -> BTreeMap<String,
         .collect()
 }
 
+#[cfg(test)]
 fn dimension(head: Option<&Head>, hidden: &[f32]) -> Option<Dimension> {
     let head = head?;
     let mut scores = score(head, hidden).ok()?;
@@ -431,7 +428,7 @@ pub async fn classify_island_for_locale(
     payload: &str,
     locale: Option<&str>,
 ) -> Result<IntentGuess, String> {
-    classify_island_with_features(payload, locale)
+    classify(payload, locale, false)
         .await
         .map(|(guess, _)| guess)
 }
@@ -443,120 +440,79 @@ pub async fn classify_island_with_features(
     payload: &str,
     locale: Option<&str>,
 ) -> Result<(IntentGuess, Vec<f32>), String> {
+    classify(payload, locale, true).await
+}
+
+async fn classify(
+    payload: &str,
+    locale: Option<&str>,
+    include_hidden: bool,
+) -> Result<(IntentGuess, Vec<f32>), String> {
     validate_payload(payload)?;
     let heads = load_heads()?;
-    if !engine::configured() {
-        return Err("JEV 0.1B 意图模型未安装".to_string());
-    }
     let started = Instant::now();
-    let prompt = format!("{PROMPT_PREFIX}{payload}{PROMPT_SUFFIX}");
     let installed = release::installed();
     let package = installed.applies(locale).then_some(installed.as_ref());
-    // 独立 0.1B 自研引擎侧车：与聊天模型解耦，分类始终用 768 维。
-    let (hidden, tokens) = engine::mean_hidden(prompt, MAX_TOKENS).await?;
-    let features = MeanHidden { hidden, tokens };
-    if features.hidden.len() != HIDDEN_DIM || !features.hidden.iter().all(|x| x.is_finite()) {
-        return Err(format!(
-            "意图特征维度 {}，期望 {HIDDEN_DIM}",
-            features.hidden.len()
-        ));
-    }
-
     let zh = package.filter(|_| chinese_locale(locale));
     let route = zh.and_then(|p| p.route.as_ref()).or(heads.route.as_deref());
-    // 损坏的工作台头不能由另一版本的 delegate 分数替代。
     let workbench = match zh {
         Some(p) if p.expects_workbench => p.workbench.as_ref(),
         _ => heads.workbench.as_deref(),
     };
-    let mut head_name = "legacy-v1";
-    let legacy = dimension(heads.legacy.as_deref(), &features.hidden);
-    let semantic = dimension(
-        package.and_then(|p| p.semantic_for(locale)),
-        &features.hidden,
-    );
-    let mut sub_label = None;
-    let mut sub_probabilities = None;
-    let mut chosen: Option<(String, BTreeMap<String, f32>, f32)> = None;
-    if let Some(route) = route {
-        let probabilities = score(route, &features.hidden)?;
-        let top = top_index(&probabilities)?;
-        let confidence = probabilities[top];
-        // 低置信度且旧头可用时留给 legacy 兜底；旧头缺失则仍用 route 结果。
-        if confidence >= ROUTE_MIN_CONFIDENCE || heads.legacy.is_none() {
-            head_name = "route-v1";
-            let label = route.labels[top].clone();
-            chosen = Some((
-                label,
-                probability_map(&route.labels, &probabilities),
-                confidence,
-            ));
-        }
+    if route.is_none() && heads.legacy.is_none() {
+        return Err("灵动岛意图头不可用".into());
     }
-    let (label, probabilities, confidence) = match chosen {
-        Some(value) => value,
-        None => {
-            let aux = legacy.as_ref().ok_or("灵动岛意图头不可用")?;
-            (aux.label.clone(), aux.probabilities.clone(), aux.confidence)
-        }
-    };
-    // 主路由低置信度回落到旧头时，语义新建仍须独立工作台头确认。
-    // 即使旧头返回 delegate，也不可把旧头分数当成二级证据。
-    if label == "workbench" || semantic.as_ref().is_some_and(|s| s.label == "delegate") {
-        if let Some(sub) = dimension(workbench, &features.hidden) {
-            sub_label = Some(sub.label);
-            sub_probabilities = Some(sub.probabilities);
-        }
-    } else if label == "action" {
-        if let Some(aux) = legacy
-            .as_ref()
-            .filter(|a| matches!(a.label.as_str(), "desktop" | "navigate"))
-        {
-            sub_label = Some(aux.label.clone());
-            sub_probabilities = Some(aux.probabilities.clone());
-        }
-    }
-    // locale 是界面设置，不能加入特征提示词，也不能从本轮文字猜测。
     static CONTINUATION: std::sync::OnceLock<Option<std::sync::Arc<Head>>> =
         std::sync::OnceLock::new();
     static COMPLETENESS: std::sync::OnceLock<Option<std::sync::Arc<Head>>> =
         std::sync::OnceLock::new();
-    let (continuation, completeness) = if let Some(package) = zh {
-        (
-            dimension(package.continuation.as_ref(), &features.hidden),
-            dimension(package.completeness.as_ref(), &features.hidden),
-        )
+    let (continuation, completeness) = if let Some(p) = zh {
+        (p.continuation.as_ref(), p.completeness.as_ref())
     } else if chinese_locale(locale) && installed.path.is_none() {
-        let c = CONTINUATION.get_or_init(|| dimension_head("continuation", &["new", "followup"]));
-        let m =
-            COMPLETENESS.get_or_init(|| dimension_head("completeness", &["complete", "missing"]));
         (
-            dimension(c.as_deref(), &features.hidden),
-            dimension(m.as_deref(), &features.hidden),
+            CONTINUATION
+                .get_or_init(|| dimension_head("continuation", &["new", "followup"]))
+                .as_deref(),
+            COMPLETENESS
+                .get_or_init(|| dimension_head("completeness", &["complete", "missing"]))
+                .as_deref(),
         )
     } else {
         (None, None)
     };
-    let guess = IntentGuess {
-        legacy_probabilities: legacy.map(|a| a.probabilities),
-        continuation,
-        completeness,
-        semantic,
-        lookup: dimension(zh.and_then(|p| p.lookup.as_ref()), &features.hidden),
-        cua_route: dimension(zh.and_then(|p| p.cua_route.as_ref()), &features.hidden),
-        cua_action: dimension(zh.and_then(|p| p.cua_action.as_ref()), &features.hidden),
-        cua_args: dimension(zh.and_then(|p| p.cua_args.as_ref()), &features.hidden),
-        model_version: package.and_then(|p| p.version.clone()),
-        feature_version: package.map(|_| release::FEATURE.to_owned()),
-        label,
-        probabilities,
-        source: "rwkv-text".to_string(),
-        head: head_name.to_string(),
-        sub_label,
-        sub_probabilities,
-        latency_ms: started.elapsed().as_millis() as u64,
-        text_tokens: features.tokens,
+    let selected = [
+        ("route", route),
+        ("legacy", heads.legacy.as_deref()),
+        ("workbench", workbench),
+        ("semantic", package.and_then(|p| p.semantic_for(locale))),
+        ("continuation", continuation),
+        ("completeness", completeness),
+        ("lookup", zh.and_then(|p| p.lookup.as_ref())),
+        ("cua_route", zh.and_then(|p| p.cua_route.as_ref())),
+        ("cua_action", zh.and_then(|p| p.cua_action.as_ref())),
+        ("cua_args", zh.and_then(|p| p.cua_args.as_ref())),
+    ];
+    let mut body = engine::infer("intent", payload, &selected, include_hidden).await?;
+    let hidden = if include_hidden {
+        let values: Vec<f32> =
+            serde_json::from_value(body["hidden"].take()).map_err(|e| e.to_string())?;
+        if values.len() != HIDDEN_DIM || !values.iter().all(|x| x.is_finite()) {
+            return Err("意图特征异常".into());
+        }
+        values
+    } else {
+        Vec::new()
     };
+    body["source"] = serde_json::json!("rwkv-text");
+    body["latency_ms"] = serde_json::json!(started.elapsed().as_millis() as u64);
+    let mut guess: IntentGuess =
+        serde_json::from_value(body).map_err(|e| format!("JEV 意图响应异常: {e}"))?;
+    guess.model_version = package.and_then(|p| p.version.clone());
+    guess.feature_version = package.map(|_| release::FEATURE.to_owned());
+    let confidence = guess
+        .probabilities
+        .get(&guess.label)
+        .ok_or("意图响应缺少置信度")?;
     log::info!(
         "[jev] head={} intent={} confidence={:.3} sub={:?} text_tokens={} latency={}ms",
         guess.head,
@@ -566,7 +522,7 @@ pub async fn classify_island_with_features(
         guess.text_tokens,
         guess.latency_ms
     );
-    Ok((guess, features.hidden))
+    Ok((guess, hidden))
 }
 
 #[cfg(test)]
@@ -586,6 +542,7 @@ mod tests {
     #[test]
     fn optional_dimension_uses_shared_hidden() {
         let mut head = Head {
+            digest: String::new(),
             labels: vec!["new".into(), "followup".into()],
             weight: vec![vec![0.0], vec![1.0]],
             bias: vec![0.0, 0.0],
