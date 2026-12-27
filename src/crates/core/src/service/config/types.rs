@@ -1033,14 +1033,50 @@ pub struct DefaultModelsConfig {
     pub speech_recognition: Option<String>,
 }
 
-/// Smart routing configuration for the model-selection router.
-///
-/// The router classifies each user request (auto model mode) into a
-/// complexity tier (R0-R3) and dispatches it to the configured model.
-///
-/// Since 2026-09 the canonical definition lives in the standalone
-/// `rwkv-router` crate; re-exported here for config-file compatibility.
-pub use rwkv_router::{RouterConfig, RouterTierModels};
+/// Preserve legacy router settings. JEV inference runs through ai00-engine.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RouterConfig {
+    pub enabled: bool,
+    pub tier_models: RouterTierModels,
+    pub fallback: String,
+    pub safety_threshold: f32,
+    pub sticky_enabled: bool,
+    pub timeout_ms: u64,
+}
+
+impl Default for RouterConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            tier_models: RouterTierModels::default(),
+            fallback: "primary".to_string(),
+            safety_threshold: 0.45,
+            sticky_enabled: true,
+            timeout_ms: 3000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RouterTierModels {
+    pub r0: String,
+    pub r1: String,
+    pub r2: String,
+    pub r3: String,
+}
+
+impl Default for RouterTierModels {
+    fn default() -> Self {
+        Self {
+            r0: "rwkv-local".to_string(),
+            r1: "rwkv-local".to_string(),
+            r2: "fast".to_string(),
+            r3: "primary".to_string(),
+        }
+    }
+}
 
 /// 逻辑本地模型引用：统一代表「当前选中的本地模型」（RWKV 或 GGUF），
 /// 由 [`AIConfig::resolved_local_model`] 解析到实际物理引用。
