@@ -68,8 +68,8 @@ static CONFIG: RwLock<Option<ai00_x_core::service::config::types::VramManagerCon
 
 /// VRAM tier: 0 = Normal, 1 = High (aggressive residency), 2 = Low (aggressive release).
 static VRAM_TIER: AtomicU8 = AtomicU8::new(0);
-#[cfg(target_os = "linux")]
-static LOW_TIER_SINCE: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+#[cfg(any(target_os = "linux", test))]
+mod linux_pressure;
 
 fn registry() -> &'static Mutex<HashMap<String, Arc<dyn ManagedEngine>>> {
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
@@ -254,18 +254,8 @@ pub fn update_vram_state(free_bytes: u64, total_bytes: u64) {
 
 #[cfg(target_os = "linux")]
 fn low_tier_pending(ratio: f64) -> u8 {
-    let slot = LOW_TIER_SINCE.get_or_init(|| Mutex::new(None));
-    let mut since = slot.lock().ok()?.take();
-    if ratio < 0.15 {
-        let since = *since.get_or_insert_with(Instant::now);
-        if since.elapsed() >= Duration::from_secs(30) {
-            return 2;
-        }
-        *slot.lock().ok()? = Some(since);
-        0
-    } else {
-        0
-    }
+    static SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+    linux_pressure::sample(&SINCE, ratio, Instant::now())
 }
 
 #[cfg(not(target_os = "linux"))]
