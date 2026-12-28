@@ -97,8 +97,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-
 
       # Release build of the full workspace + llama.cpp/ace-step C++ builds
       # needs well over 10 GB disk. Remove unused preinstalled toolchains to
