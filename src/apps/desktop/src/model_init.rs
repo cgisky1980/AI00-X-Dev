@@ -251,6 +251,79 @@ pub async fn download_model(model_info: ModelUpdateInfo) -> Result<String, Strin
     std::fs::create_dir_all(&save_dir).map_err(|e| e.to_string())?;
 
     let save_path = save_dir.join(&model_info.url);
+    if model_info.component == "gui" {
+        use crate::model_checker::{gui_release, gui_urls};
+        let info = ModelChecker::load_cached_manifest()
+            .and_then(|mut m| m.components.remove("gui"))
+            .and_then(|mut c| c.models.remove("ai00-gui-v3-f16"))
+            .filter(|m| {
+                gui_release(m) && m.url == model_info.url && m.hash == model_info.remote_hash
+            })
+            .ok_or("GUI model catalog changed")?;
+        std::fs::create_dir_all(save_dir.join("gui")).map_err(|e| e.to_string())?;
+        let id = "gui_ai00-gui-v3-f16".to_string();
+        let mut urls = gui_urls();
+        urls.sort_by_key(|url| url != &model_info.download_url);
+        {
+            let mut tasks = DOWNLOAD_TASKS.lock().map_err(|e| e.to_string())?;
+            if tasks.get(&id).is_some_and(|t| t.status == "Downloading") {
+                return Ok(id);
+            }
+            tasks.insert(
+                id.clone(),
+                DownloadProgress {
+                    task_id: id.clone(),
+                    status: "Downloading".into(),
+                    progress: 0,
+                    total: info.size,
+                    error: None,
+                },
+            );
+        }
+        let task = id.clone();
+        tokio::spawn(async move {
+            let temp = save_path.with_extension("gguf.part");
+            let result = crate::channels::download_urls(
+                &urls,
+                &info.name,
+                info.size,
+                &info.hash[7..].to_ascii_lowercase(),
+                &temp,
+                |p| {
+                    if let Ok(mut tasks) = DOWNLOAD_TASKS.lock() {
+                        if let Some(t) = tasks.get_mut(&task) {
+                            t.progress = info.size * p.min(99) / 100;
+                        }
+                    }
+                },
+            )
+            .await;
+            let result = match result {
+                Ok(()) => tokio::fs::rename(&temp, &save_path)
+                    .await
+                    .map_err(|e| e.to_string()),
+                Err(e) => Err(e),
+            };
+            if result.is_err() {
+                let _ = tokio::fs::remove_file(&temp).await;
+            }
+            if let Ok(mut tasks) = DOWNLOAD_TASKS.lock() {
+                if let Some(t) = tasks.get_mut(&task) {
+                    match result {
+                        Ok(()) => {
+                            t.status = "Completed".into();
+                            t.progress = t.total;
+                        }
+                        Err(e) => {
+                            t.status = "Failed".into();
+                            t.error = Some(e);
+                        }
+                    }
+                }
+            }
+        });
+        return Ok(id);
+    }
     log::info!(
         "[model_init] download_model: component={}, name={}, url={}, save_path={}",
         model_info.component,

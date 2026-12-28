@@ -89,9 +89,57 @@ struct HostSpeed {
     throughput_bps: u64,
 }
 
-// The launcher only downloads speech models. Keep optional entries in the
-// cached manifest so features can still resolve them on demand.
-const STARTUP_MODEL_COMPONENTS: &[&str] = &["asr", "tts"];
+// GUI is independent of the selectable chat model.
+const STARTUP_MODEL_COMPONENTS: &[&str] = &["asr", "tts", "gui"];
+pub const GUI_PATH: &str = "gui/ai00-gui-v3-f16.gguf";
+
+#[cfg(test)]
+mod gui_tests {
+    use super::*;
+
+    #[test]
+    fn gui_catalog_restricts_path_and_sources() {
+        let mut model = ModelInfo {
+            name: "ai00-gui-v3-f16.gguf".into(),
+            size: 80435203,
+            hash: format!("sha256:{}", "a".repeat(64)),
+            url: GUI_PATH.into(),
+            required: true,
+            legacy_key: None,
+            download_urls: HashMap::new(),
+        };
+        assert!(gui_release(&model));
+        assert!(gui_urls()
+            .iter()
+            .all(|url| url.starts_with("https://") && url.ends_with(GUI_PATH)));
+        model.url = "../bad.gguf".into();
+        assert!(!gui_release(&model));
+        model.url = GUI_PATH.into();
+        model.hash = "sha256:bad".into();
+        assert!(!gui_release(&model));
+    }
+}
+
+pub fn gui_release(info: &ModelInfo) -> bool {
+    info.url == GUI_PATH
+        && info.name == "ai00-gui-v3-f16.gguf"
+        && info.required
+        && (1..=256 * 1024 * 1024).contains(&info.size)
+        && info
+            .hash
+            .strip_prefix("sha256:")
+            .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()))
+}
+
+fn gui_matches(path: &std::path::Path, info: &ModelInfo) -> bool {
+    use sha2::{Digest, Sha256};
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut hash = Sha256::new();
+    std::io::copy(&mut file, &mut hash).ok() == Some(info.size)
+        && format!("sha256:{:x}", hash.finalize()).eq_ignore_ascii_case(&info.hash)
+}
 
 pub struct ModelChecker {
     client: reqwest::Client,
@@ -124,7 +172,7 @@ impl ModelChecker {
         super::runtime::get_models_dir().join("manifest.json")
     }
 
-    fn load_cached_manifest() -> Option<UnifiedManifest> {
+    pub(crate) fn load_cached_manifest() -> Option<UnifiedManifest> {
         let path = Self::get_cached_manifest_path();
         if !path.exists() {
             return None;
@@ -192,6 +240,11 @@ impl ModelChecker {
                 component.models.len()
             );
             for (model_name, remote_info) in &component.models {
+                if component_name == "gui"
+                    && (model_name != "ai00-gui-v3-f16" || !gui_release(remote_info))
+                {
+                    continue;
+                }
                 // 内置音色已换成本地 speakers_cloned 库（954 个），不再跟远端
                 // manifest 同步旧的 preset_speakers 默认音色，否则每次启动都会
                 // 把删掉的旧音色重新下载回来。
@@ -206,7 +259,12 @@ impl ModelChecker {
                         .map(|m| m.hash.clone())
                 });
 
-                let needs_update = if !local_path.exists() {
+                let needs_update = if component_name == "gui" {
+                    let info = remote_info.clone();
+                    !tokio::task::spawn_blocking(move || gui_matches(&local_path, &info))
+                        .await
+                        .map_err(|e| e.to_string())?
+                } else if !local_path.exists() {
                     log::info!(
                         "[model_checker] {} not found, needs download",
                         remote_info.url
@@ -353,8 +411,8 @@ impl ModelChecker {
             vec![
                 "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master/manifest.json"
                     .to_string(),
-                "https://hf-mirror.com/cgisky/ai00-x/resolve/main/manifest.json".to_string(),
-                "https://huggingface.co/cgisky/ai00-x/resolve/main/manifest.json".to_string(),
+                "https://hf-mirror.com/cgisky/ai00-x-gguf/resolve/main/manifest.json".to_string(),
+                "https://huggingface.co/cgisky/ai00-x-gguf/resolve/main/manifest.json".to_string(),
             ]
         };
 
@@ -531,10 +589,27 @@ async fn measure_host_speed(client: reqwest::Client, test_url: String) -> Option
     })
 }
 
+pub fn gui_urls() -> Vec<String> {
+    BUILTIN_HOSTS
+        .iter()
+        .map(|(_, base)| {
+            let base = base.replace("cgisky/ai00-x/", "cgisky/ai00-x-gguf/");
+            format!("{base}/{GUI_PATH}")
+        })
+        .collect()
+}
+
 fn build_available_hosts(
     manifest: &UnifiedManifest,
     remote_info: &ModelInfo,
 ) -> HashMap<String, String> {
+    if remote_info.url == GUI_PATH {
+        return BUILTIN_HOSTS
+            .iter()
+            .map(|(key, _)| key.to_string())
+            .zip(gui_urls())
+            .collect();
+    }
     if !remote_info.download_urls.is_empty() {
         let mut urls = remote_info.download_urls.clone();
         for (key, base) in BUILTIN_HOSTS {
