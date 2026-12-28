@@ -246,7 +246,9 @@ function resolveVlConfig(env = process.env) {
   const gatewayToken = String(
     pick(env.CUA_RSI_VL_GATEWAY_TOKEN, cfg.gateway_token, '') || env.AI00_S_INTERNAL_TOKEN || '',
   ).trim()
-  const rawModel = String(pick(env.CUA_RSI_VL_MODEL, cfg.model, '')).trim()
+  // Loader can finish installing the vision pair after DSH has started.
+  const managed = env.AI00X_AGENT_VISION_FILE ? readJsonFile(env.AI00X_AGENT_VISION_FILE) : {}
+  const rawModel = String(pick(env.CUA_RSI_VL_MODEL, cfg.model, managed.model || '')).trim()
   let modelPath = rawModel.replace(/^gguf-local:/i, '')
   if (modelPath && !path.isAbsolute(modelPath)) {
     const absolute = path.resolve(modelPath)

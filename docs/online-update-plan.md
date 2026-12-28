@@ -11,7 +11,7 @@
 | DSH Runtime | Windows x64，dsh-stable，Node、DSH、四份补丁和内置插件一起发。沿用宿主固定的可信插件列表。升级前执行 DSH 兼容检查、插件检查与隔离测试 |
 | Ai00-X Engine | Windows x64，engine-stable，协议 1。保留显式开发路径，候选包验证 hidden 命令。协议或宿主权限改变时联动桌面发版 |
 | JEV | jev-stable，主干和十个头共用版本清单，已有正确主干时只下载头。使用本地引擎验证，热加载失败恢复 |
-| 常用本地 Agent | 首次进入工作台前按可用显存、内存、磁盘空间提供 Qwen3.5 Q4_K_M 四档选择。已有可用本地配置或已跳过时不询问。选择后写入 ai.local_model，不更改远端主模型。后续仅更新所选 ID。发布时递增 local-models-manifest.json 中对应整数版本，更新大小、SHA-256 和下载源，Actions 签署目录并随 Latest 分发。仅接受内置 ID |
+| 本地视觉 Agent | 首次推荐 DeskForge-Qwen3.5-4B Q4_K_M 或 Q8_0。使用 Hansda 量化的 docling-project 微调版。主文件、F16 mmproj、system_prompt.txt 和 chat_template.jinja 同版本安装，逐件验签名清单中的大小和 SHA-256。只更新选中的 ai.local_model，保留显式视觉配置与云端主模型。发布时递增 local-models-manifest.json 对应版本，Actions 签署目录并随 Latest 分发 |
 | 语音模型 | 沿用 Loader 原有模型管理流程。独立通道的清单验签不覆盖旧语音模型目录 |
 
 稳定通道使用 GitHub 同名预发布标签，禁止占用 Latest。每个目录含组件名-manifest.json、同名 .sig 和带版本的 ZIP。先上传归档，最后切换清单。签名包与源码、发布工具分开。魔搭 cgisky/Ai00-X 的 master 和 Hugging Face cgisky/ai00-x 的 main 使用 resources/ 下的同名目录。桌面发布目录直接放在 resources/ 下。只同步审核后的发布目录，运行 uv run scripts/sync-models.py --only-resources --signed-updates --resources-dir <目录>，预演增加 --dry-run。签名由客户端用内置公钥验证，镜像脚本核对文件集合、大小和摘要。同步和上架均为发布者操作。

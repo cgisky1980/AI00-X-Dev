@@ -25,7 +25,7 @@ const fits = (m: Model, h: Hardware) => m.available && h.engine &&
 
 export function recommendation(models: Model[], h: Hardware) {
   const candidates = models.filter(m => fits(m, h)).sort((a,b) => b.size_bytes - a.size_bytes);
-  const budget = h.freeVram != null ? h.freeVram * 0.72 : Math.min(h.freeRam * 0.45, 3 * gib);
+  const budget = h.freeVram != null ? h.freeVram * 0.72 : Math.min(h.freeRam * 0.45, 4 * gib);
   return candidates.find(m => m.size_bytes + gib / 2 <= budget &&
     h.ram >= m.size_bytes * 1.5 + 3 * gib)?.key;
 }
@@ -56,7 +56,7 @@ export function AgentModelSetup({ done }: { done: () => void }) {
         }
       }
       if (cancelled()) return;
-      if (!automatic) await invoke('select_agent_model', { id: model.key });
+      await invoke('select_agent_model', { id: model.key });
       done();
     } catch (e) {
       if (cancelled()) return;

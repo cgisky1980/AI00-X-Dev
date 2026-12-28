@@ -1,9 +1,9 @@
 {
   "agentLimited": "当前可用资源偏少，建议先跳过。手动选择较大模型可能导致加载失败。",
   "agentDetect": "正在检测显卡、内存和本地 Agent 模型…",
-  "agentChoose": "选择常用的本地 Agent 模型",
+  "agentChoose": "选择本地视觉 Agent",
   "agentUpdating": "正在更新本地 Agent 模型",
-  "agentHint": "仅下载所选模型，后续自动更新。推荐依据可用显存和内存估算，不改变云端主模型。",
+  "agentHint": "DeskForge 针对桌面操作和界面定位微调。两档都含视觉投影，Q4 更省显存，Q8 保留更高精度。仅下载所选版本，云端主模型保持不变。",
   "agentCpu": "未检测到独立显卡",
   "agentVram": "显存可用 / 总量",
   "agentRam": "内存",

@@ -1,9 +1,9 @@
 {
   "agentLimited": "Available resources are low. Consider skipping for now. Larger models may fail to load.",
   "agentDetect": "Checking GPU, memory and local Agent models…",
-  "agentChoose": "Choose a local Agent model",
+  "agentChoose": "Choose a local vision Agent",
   "agentUpdating": "Updating your local Agent model",
-  "agentHint": "Only your selection downloads and updates automatically. Recommendations estimate memory needs. Your cloud default stays unchanged.",
+  "agentHint": "DeskForge is fine-tuned for desktop actions and screen grounding. Both include vision. Q4 uses less VRAM, Q8 retains more precision. Your cloud default stays unchanged.",
   "agentCpu": "No discrete GPU detected",
   "agentVram": "VRAM free / total",
   "agentRam": "RAM",

@@ -211,10 +211,23 @@ pub async fn agent_model_setup() -> Result<serde_json::Value, String> {
     let current = selected
         .strip_prefix("local-model:")
         .filter(|id| bundled_ids().contains(*id));
+    let retired = matches!(
+        selected,
+        "local-model:qwen35-0-8b"
+            | "local-model:qwen35-2b"
+            | "local-model:qwen35-4b"
+            | "local-model:qwen35-9b"
+    );
     if current.is_none()
-        && (root().join("skip-agent").exists() || !selected_local_ref().await.is_empty())
+        && (root().join("skip-agent").exists()
+            || (!retired && !selected_local_ref().await.is_empty()))
     {
         return Ok(serde_json::Value::Null);
+    }
+    if let Some(id) = current {
+        if let Some((release, dir)) = installed(id) {
+            publish_vision_path(&dir.join(&release.files[0].name))?;
+        }
     }
     let (spec, models) = tokio::join!(
         tokio::task::spawn_blocking(hardware),
@@ -223,6 +236,21 @@ pub async fn agent_model_setup() -> Result<serde_json::Value, String> {
     Ok(
         serde_json::json!({"hardware":spec.map_err(|e|e.to_string())?,"models":models,"current":current}),
     )
+}
+
+fn publish_vision_path(model: &Path) -> Result<(), String> {
+    use std::io::Write;
+    let path = crate::dsh_manager::managed_vision_file().ok_or("No application data directory")?;
+    let dir = path.parent().ok_or("Invalid application data directory")?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let value = serde_json::json!({"model":model}).to_string();
+    if std::fs::read_to_string(&path).ok().as_ref() == Some(&value) {
+        return Ok(());
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+    tmp.write_all(value.as_bytes()).map_err(|e| e.to_string())?;
+    tmp.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -247,7 +275,8 @@ pub async fn select_agent_model(id: Option<String>) -> Result<(), String> {
     service
         .set_config("ai.local_model", format!("local-model:{id}"))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    publish_vision_path(&path.join(&release.files[0].name))
 }
 
 fn valid_id(id: &str) -> bool {
@@ -277,8 +306,19 @@ fn parse_catalog(bytes: &[u8]) -> Result<Vec<ModelRelease>, String> {
                 && file.urls.iter().all(|url| url.starts_with("https://"))
         });
         let layout = match (release.backend, release.files.as_slice()) {
+            (Backend::Gguf, [main, projection, prompt, template])
+                if release.id.starts_with("deskforge-") =>
+            {
+                main.name.starts_with("DeskForge-Qwen3.5-4B-")
+                    && main.name.ends_with(".gguf")
+                    && projection.name == "mmproj-DeskForge-Qwen3.5-4B-F16.gguf"
+                    && prompt.name == "system_prompt.txt"
+                    && template.name == "chat_template.jinja"
+            }
             (Backend::Gguf, files) => {
-                !files.is_empty() && files.iter().all(|file| file.name.ends_with(".gguf"))
+                !release.id.starts_with("deskforge-")
+                    && !files.is_empty()
+                    && files.iter().all(|file| file.name.ends_with(".gguf"))
             }
         };
         if !valid_id(&release.id)
@@ -752,5 +792,13 @@ pub fn installed_gguf_bytes(path: &Path) -> Option<u64> {
     }
     let metadata = std::fs::read(path.parent()?.join("release.json")).ok()?;
     let release = parse_catalog(&metadata).ok()?.pop()?;
-    Some(release.files.iter().map(|file| file.size).sum())
+    // The engine budgets the vision projector separately.
+    Some(
+        release
+            .files
+            .iter()
+            .filter(|file| file.name.ends_with(".gguf") && !file.name.starts_with("mmproj"))
+            .map(|file| file.size)
+            .sum(),
+    )
 }
