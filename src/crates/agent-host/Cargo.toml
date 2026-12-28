@@ -29,4 +29,6 @@ futures = { workspace = true }
 salvo = { workspace = true }
 tokio-tungstenite = { workspace = true }
 reqwest = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
 win32job = { workspace = true }
