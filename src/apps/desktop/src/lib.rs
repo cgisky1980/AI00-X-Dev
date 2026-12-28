@@ -621,6 +621,8 @@ pub async fn run() {
             model_init::get_runtime_dir_cmd,
             model_init::check_model_updates,
             local_models::local_model_catalog,
+            local_models::agent_model_setup,
+            local_models::select_agent_model,
             local_models::install_local_model,
             local_models::local_model_warmup,
             model_init::download_model,
