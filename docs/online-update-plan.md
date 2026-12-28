@@ -11,14 +11,16 @@ GUI 视觉模型归入自有模型库的 gui 组件，独立于对话模型选�
 | 桌面和 Loader | GitHub Latest 和镜像 resources/ 下的 latest-平台.json。Actions 完成最终文件改名后签署清单，Tauri 再校验安装包签名 |
 | 主界面、桌宠、音效、驱动及随附资源 | 同路径下的 resources-manifest-平台.json，签名包含目标文件名和精确宿主版本。可按文件更新 |
 | DSH Runtime | Windows x64，dsh-stable，Node、DSH、四份补丁和内置插件一起发。沿用宿主固定的可信插件列表。升级前执行 DSH 兼容检查、插件检查与隔离测试 |
-| Ai00-X Engine | Windows x64，engine-stable，协议 1。保留显式开发路径，候选包验证 hidden 命令。协议或宿主权限改变时联动桌面发版 |
+| Ai00-X Engine | Windows x64，engine-stable，协议 1。保留显式开发路径。新 GUI 包验证可执行文件摘要及 hidden、gui-parse 能力。协议或宿主权限改变时联动桌面发版 |
 | JEV | jev-stable，主干和十个头共用版本清单，已有正确主干时只下载头。使用本地引擎验证，热加载失败恢复 |
 | 本地视觉 Agent | 正式版 Loader 在初始化完成前自动检查并安装 DeskForge-Qwen3.5-4B Q4_K_M，首次也检查签名目录。已有可用 Q8、自定义模型和跳过记录保留。文件校验失败换源，全失败下次启动重试。使用 Hansda 量化的 docling-project 微调版。主文件、F16 mmproj、system_prompt.txt 和 chat_template.jinja 同版本安装，逐件验签名清单中的大小和 SHA-256。只更新选中的 ai.local_model，保留显式视觉配置与云端主模型。发布时递增 local-models-manifest.json 对应版本，Actions 签署目录并随 Latest 分发 |
 | 语音模型 | 沿用 Loader 原有模型管理流程。独立通道的清单验签不覆盖旧语音模型目录 |
 
 稳定通道使用 GitHub 同名预发布标签，禁止占用 Latest。每个目录含组件名-manifest.json、同名 .sig 和带版本的 ZIP。先上传归档，最后切换清单。签名包与源码、发布工具分开。魔搭 cgisky/Ai00-X 的 master 和 Hugging Face cgisky/ai00-x 的 main 使用 resources/ 下的同名目录。桌面发布目录直接放在 resources/ 下。只同步审核后的发布目录，运行 uv run scripts/sync-models.py --only-resources --signed-updates --resources-dir <目录>，预演增加 --dry-run。签名由客户端用内置公钥验证，镜像脚本核对文件集合、大小和摘要。同步和上架均为发布者操作。
 
-Windows 独立运行时保存在 LocalAppData/Ai00-X/components/组件名/版本，状态文件原子替换。DSH 首次启动未通过健康检查时下次启动恢复旧版，保留最高版本记录，修复请发布更高版本。引擎仅做切换前自检，尚无真实推理失败后的自动回退。上线前需验证两地实际网络、系统安装器、弱网和故障恢复。未签名旧清单不能用于新客户端首次安装。
+Windows 独立运行时保存在 LocalAppData/Ai00-X/components/组件名/版本，状态文件原子替换。DSH 首次启动未通过健康检查时下次启动恢复旧版。引擎启动校验失败时尝试加载并恢复上个有效版本。两者均保留最高版本记录，修复请发布更高版本。旧签名引擎包仍可加载。新包记录源码提交、可执行文件摘要和测试模型摘要，兼容格式下模型可以独立更新。尚无真实推理失败后的自动回退。上线前需验证两地实际网络、系统安装器、弱网和故障恢复。
+
+Desktop Package 的 build 模式检查五个平台的安装包和资源，不创建 Release。配置签名密钥后还要求更新清单与安装包签名文件一致。发布模式在改名和签署清单后保存 signed-updates 制品。确认对应版本已通过发布验证后，解压至独立目录，用 `uv run scripts/sync-models.py --only-resources --signed-updates --resources-dir <目录> --dry-run` 预检。实际同步时去掉 --dry-run。独立引擎使用包含 engine-stable 的版本目录。每个镜像各自一次提交，两个站点之间可能存在同步延迟。
 
 ## 历史设计稿
 

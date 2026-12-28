@@ -322,7 +322,6 @@ jobs:
 
   upload-release-assets:
     needs: [prepare, package]
-    if: needs.prepare.outputs.mode != 'build'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -339,10 +338,16 @@ jobs:
       - name: Validate and stage release
         env:
           TAG: ${{ needs.prepare.outputs.release_tag }}
+          UNSIGNED: ${{ needs.prepare.outputs.mode == 'build' && secrets.TAURI_SIGNING_PRIVATE_KEY == '' }}
         run: |
           node scripts/ci/check-agent-model.mjs
-          node scripts/ci/stage-release.mjs "$TAG"
+          if [[ "$UNSIGNED" == true ]]; then
+            node scripts/ci/stage-release.mjs "$TAG" --unsigned
+          else
+            node scripts/ci/stage-release.mjs "$TAG"
+          fi
       - name: Sign platform manifests after final asset renaming
+        if: needs.prepare.outputs.mode != 'build'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -354,7 +359,17 @@ jobs:
             pnpm dlx @tauri-apps/cli@2.10.0 signer sign "$manifest" >/dev/null
             test -s "$manifest.sig"
           done
+      - name: Archive signed assets for regional mirrors
+        if: needs.prepare.outputs.mode != 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai00-x-${{ needs.prepare.outputs.release_tag }}-signed-updates
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - name: Upload to draft and verify before publishing
+        if: needs.prepare.outputs.mode != 'build'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.release_tag }}

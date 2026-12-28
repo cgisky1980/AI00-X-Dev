@@ -39,6 +39,22 @@ fn rejects_wrong_component_target_protocol_and_version() {
     }
 }
 #[test]
+fn gui_engine_requires_compatible_metadata_and_unchanged_executable() {
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("ai00-engine.exe");
+    fs::write(&exe, b"original").unwrap();
+    let mut m = json!({"component":"engine","target":"windows-x86_64","protocol":1,
+        "version":"1.1.0","size":100,"format":1,"notes":"GUI","sha256":"a".repeat(64),
+        "guiFormat":"engine-v3-f16","commit":"b".repeat(40),"guiModelSha256":"c".repeat(64),
+        "exeSha256":format!("{:x}",Sha256::digest(b"original"))});
+    assert!(contract("engine", &m).is_ok());
+    assert!(verify_engine(&exe, &m).is_ok());
+    fs::write(&exe, b"tampered").unwrap();
+    assert!(verify_engine(&exe, &m).is_err());
+    m["guiFormat"] = json!("unknown");
+    assert!(contract("engine", &m).is_err());
+}
+#[test]
 fn atomic_state_and_corrupt_state() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = read(dir.path()).unwrap();
@@ -68,7 +84,12 @@ async fn local_candidates() {
         return;
     };
     for kind in ["engine", "dsh"] {
-        let dir = PathBuf::from(&base).join(format!("{kind}-stable"));
+        let root = if kind == "dsh" {
+            std::env::var_os("AI00_TEST_DSH_PACKS").unwrap_or_else(|| base.clone())
+        } else {
+            base.clone()
+        };
+        let dir = PathBuf::from(root).join(format!("{kind}-stable"));
         let bytes = fs::read(dir.join(format!("{kind}-manifest.json"))).unwrap();
         let sig = fs::read_to_string(dir.join(format!("{kind}-manifest.json.sig"))).unwrap();
         jev_evolve::distribution::verify_manifest(&bytes, &sig).unwrap();
