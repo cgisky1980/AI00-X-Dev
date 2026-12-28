@@ -33,6 +33,7 @@ const force = process.argv.includes('--force');
 
 /** webpack 必产物：缺失即说明上次构建被中断 */
 const REQUIRED = [
+  'index.d.ts',
   'index.js',
   'index.min.js',
   'index.css',
