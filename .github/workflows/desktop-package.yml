@@ -339,7 +339,9 @@ jobs:
       - name: Validate and stage release
         env:
           TAG: ${{ needs.prepare.outputs.release_tag }}
-        run: node scripts/ci/stage-release.mjs "$TAG"
+        run: |
+          node scripts/ci/check-agent-model.mjs
+          node scripts/ci/stage-release.mjs "$TAG"
       - name: Sign platform manifests after final asset renaming
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

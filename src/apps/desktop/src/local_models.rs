@@ -1,12 +1,9 @@
-use crate::download_manager::DownloadStatus;
-use crate::model_init::DOWNLOAD_MANAGER;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
-use std::time::Duration;
 use tokio::sync::Mutex;
 
 const BUNDLED: &str = include_str!("../../../../local-models-manifest.json");
@@ -146,26 +143,7 @@ struct ModelRelease {
     files: Vec<ModelFile>,
 }
 
-#[derive(Serialize)]
-pub struct CatalogEntry {
-    key: String,
-    display: String,
-    version: u32,
-    installed_version: Option<u32>,
-    size_bytes: u64,
-    available: bool,
-    install: Option<InstallStatus>,
-}
-
-#[derive(Clone, Default, Serialize)]
-pub struct InstallStatus {
-    running: bool,
-    progress: u8,
-    error: Option<String>,
-}
-
-static INSTALLS: LazyLock<Mutex<HashMap<String, InstallStatus>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static INSTALL: Mutex<()> = Mutex::const_new(());
 static CATALOG: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 fn root() -> PathBuf {
@@ -184,23 +162,15 @@ fn disk_free() -> Option<u64> {
         .map(|d| d.available_space())
 }
 
-fn hardware() -> serde_json::Value {
-    let mut system = sysinfo::System::new();
-    system.refresh_memory();
-    let gpu = crate::vram_monitor::enumerate_gpus()
-        .into_iter()
-        .max_by_key(|g| g.memory.map(|m| m.free_bytes));
-    let memory = gpu.as_ref().and_then(|g| g.memory);
-    serde_json::json!({
-        "ram":system.total_memory(),"freeRam":system.available_memory(),
-        "gpu":gpu.map(|g|g.name),"vram":memory.map(|m|m.total_bytes),
-        "freeVram":memory.map(|m|m.free_bytes),"disk":disk_free(),
-        "engine":crate::llama_server_manager::find_engine_exe().is_some()
-    })
-}
-
 #[tauri::command]
-pub async fn agent_model_setup() -> Result<serde_json::Value, String> {
+pub async fn agent_model_setup(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    if window.label() != "loader" {
+        return Err("Loader only".into());
+    }
+    let _guard = INSTALL.lock().await;
     let service =
         ai00_x_core::service::config::get_global_config_service().map_err(|e| e.to_string())?;
     let config = service
@@ -222,20 +192,31 @@ pub async fn agent_model_setup() -> Result<serde_json::Value, String> {
         && (root().join("skip-agent").exists()
             || (!retired && !selected_local_ref().await.is_empty()))
     {
-        return Ok(serde_json::Value::Null);
+        return Ok(());
     }
     if let Some(id) = current {
         if let Some((release, dir)) = installed(id) {
             publish_vision_path(&dir.join(&release.files[0].name))?;
         }
     }
-    let (spec, models) = tokio::join!(
-        tokio::task::spawn_blocking(hardware),
-        local_model_catalog(current.is_some())
-    );
-    Ok(
-        serde_json::json!({"hardware":spec.map_err(|e|e.to_string())?,"models":models,"current":current}),
-    )
+    if crate::llama_server_manager::find_engine_exe().is_none() {
+        return Err("Engine unavailable".into());
+    }
+    let release = refresh_catalog()
+        .await
+        .into_iter()
+        .find(|r| r.id == "deskforge-4b-q4")
+        .ok_or("Missing DeskForge")?;
+    if current.is_some()
+        && installed(&release.id).is_some_and(|(r, _)| r.version >= release.version)
+    {
+        return Ok(());
+    }
+    install(&release, |p| {
+        crate::components::progress(&app, "DeskForge", p)
+    })
+    .await?;
+    select_agent_model(release.id).await
 }
 
 fn publish_vision_path(model: &Path) -> Result<(), String> {
@@ -253,16 +234,7 @@ fn publish_vision_path(model: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-pub async fn select_agent_model(id: Option<String>) -> Result<(), String> {
-    let Some(id) = id else {
-        tokio::fs::create_dir_all(root())
-            .await
-            .map_err(|e| e.to_string())?;
-        return tokio::fs::write(root().join("skip-agent"), b"1")
-            .await
-            .map_err(|e| e.to_string());
-    };
+async fn select_agent_model(id: String) -> Result<(), String> {
     if !bundled_ids().contains(&id) {
         return Err("Unknown model".into());
     }
@@ -309,9 +281,11 @@ fn parse_catalog(bytes: &[u8]) -> Result<Vec<ModelRelease>, String> {
             (Backend::Gguf, [main, projection, prompt, template])
                 if release.id.starts_with("deskforge-") =>
             {
-                main.name.starts_with("DeskForge-Qwen3.5-4B-")
-                    && main.name.ends_with(".gguf")
-                    && projection.name == "mmproj-DeskForge-Qwen3.5-4B-F16.gguf"
+                (if release.id == "deskforge-4b-q4" {
+                    main.name == "DeskForge-Qwen3.5-4B-Q4_K_M.gguf"
+                } else {
+                    main.name.starts_with("DeskForge-Qwen3.5-4B-") && main.name.ends_with(".gguf")
+                }) && projection.name == "mmproj-DeskForge-Qwen3.5-4B-F16.gguf"
                     && prompt.name == "system_prompt.txt"
                     && template.name == "chat_template.jinja"
             }
@@ -448,28 +422,6 @@ fn installed(id: &str) -> Option<(ModelRelease, PathBuf)> {
         .max_by_key(|(release, _)| release.version)
 }
 
-#[tauri::command]
-pub async fn local_model_catalog(refresh: bool) -> Vec<CatalogEntry> {
-    let releases = if refresh {
-        refresh_catalog().await
-    } else {
-        cached_catalog()
-    };
-    let tasks = INSTALLS.lock().await;
-    releases
-        .into_iter()
-        .map(|release| CatalogEntry {
-            installed_version: installed(&release.id).map(|(entry, _)| entry.version),
-            install: tasks.get(&release.id).cloned(),
-            key: release.id.clone(),
-            display: release.name.clone(),
-            version: release.version,
-            size_bytes: release.files.iter().map(|file| file.size).sum(),
-            available: compatible(&release),
-        })
-        .collect()
-}
-
 /// 已安装的 curated GGUF 模型：(绝对路径, 展示名)。供上下文设置页合并展示。
 pub fn installed_gguf_entries() -> Vec<(String, String)> {
     cached_catalog()
@@ -486,37 +438,6 @@ pub fn installed_gguf_entries() -> Vec<(String, String)> {
             ))
         })
         .collect()
-}
-
-#[tauri::command]
-pub async fn install_local_model(id: String, version: u32) -> Result<(), String> {
-    let release = cached_catalog()
-        .into_iter()
-        .find(|release| release.id == id && release.version == version && compatible(release))
-        .ok_or_else(|| "Model release is unavailable. Refresh the model catalog.".to_string())?;
-    let mut tasks = INSTALLS.lock().await;
-    if tasks.get(&id).is_some_and(|task| task.running) {
-        return Ok(());
-    }
-    tasks.insert(
-        id.clone(),
-        InstallStatus {
-            running: true,
-            ..Default::default()
-        },
-    );
-    tauri::async_runtime::spawn(async move {
-        let error = install(&release).await.err();
-        INSTALLS.lock().await.insert(
-            id,
-            InstallStatus {
-                running: false,
-                progress: if error.is_none() { 100 } else { 0 },
-                error,
-            },
-        );
-    });
-    Ok(())
 }
 
 /// 预热本地模型（灵动岛打开时调用）：只确保引擎已启动并加载权重，不产生推理。
@@ -613,7 +534,7 @@ async fn verify_file(path: PathBuf, file: ModelFile) -> Result<bool, String> {
         .map_err(|e| e.to_string())
 }
 
-async fn install(release: &ModelRelease) -> Result<(), String> {
+async fn install(release: &ModelRelease, progress: impl Fn(u64)) -> Result<(), String> {
     if installed(&release.id).is_some_and(|(current, _)| current.version >= release.version) {
         return Ok(());
     }
@@ -647,35 +568,23 @@ async fn install(release: &ModelRelease) -> Result<(), String> {
                 tokio::fs::copy(&legacy, &target)
                     .await
                     .map_err(|e| e.to_string())?;
-            } else {
-                let task = format!("curated:{}:{}:{}", release.id, release.version, file.name);
-                DOWNLOAD_MANAGER
-                    .start_with_fallback(task.clone(), file.urls.clone(), target.clone())
-                    .await?;
-                loop {
-                    let state = DOWNLOAD_MANAGER
-                        .progress(&task)
-                        .await
-                        .ok_or("Download disappeared")?;
-                    if state.status == DownloadStatus::Failed {
-                        return Err(state
-                            .error
-                            .unwrap_or_else(|| format!("Download failed: {}", file.name)));
-                    }
-                    if state.status == DownloadStatus::Completed {
-                        break;
-                    }
-                    if let Some(status) = INSTALLS.lock().await.get_mut(&release.id) {
-                        status.progress = (((completed + state.progress.min(file.size)) as u128
-                            * 100
-                            / total as u128) as u8)
-                            .min(99);
-                    }
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                if !verify_file(target, file.clone()).await? {
+                    return Err(format!("Checksum mismatch: {}", file.name));
                 }
-            }
-            if !verify_file(target, file.clone()).await? {
-                return Err(format!("Checksum mismatch: {}", file.name));
+            } else {
+                crate::channels::download_urls(
+                    &file.urls,
+                    &file.name,
+                    file.size,
+                    &file.sha256,
+                    &target,
+                    |p| {
+                        let percent = (completed as u128 * 100 + file.size as u128 * p as u128)
+                            / total as u128;
+                        progress(percent.min(99) as u64);
+                    },
+                )
+                .await?;
             }
         }
         completed += file.size;
