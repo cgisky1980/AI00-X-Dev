@@ -1,0 +1,12 @@
+{
+  "id": "com.ai00x.sticky-notes",
+  "name": "桌面便签",
+  "version": "2.0.0",
+  "author": "Ai00-X",
+  "description": "桌面纯文本便签：多便签、拖动缩放换色、自动保存（待办与专注已迁至「待办清单」插件）。",
+  "repository": "https://github.com/cgisky1980/ai00-x-client",
+  "hooks": {
+    "overlay:mount": { "module": "overlay.mjs" },
+    "overlay:island": { "module": "island.mjs" }
+  }
+}

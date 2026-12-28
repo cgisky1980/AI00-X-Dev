@@ -74,6 +74,11 @@ import {
 } from '@/features/capability-exchange/adapters/cuaDeclarative'
 import { decide } from './islandDecision'
 
+const clipTraceText = (raw: string, limit: number) => Array.from(raw.replace(/\s+/g, ' ').trim()).slice(0, limit).join('')
+const hardeningTurns = new Map<string, HardeningTurnState>()
+const OPTIMIZE_DAILY_LIMIT = 3
+const OPTIMIZE_DAY_MS = 24 * 3600_000
+
 /** 兼容旧引用：超时表与审批分级已抽到 `islandCuaPolicy`（纯函数，可单测）。 */
 export { calculateWorkflowTimeout, isCuaStopCommand } from './islandCuaPolicy'
 
@@ -404,8 +409,6 @@ function summarizeWindowCliCall(name: string, args: Record<string, unknown>): st
 function shortToolName(tool: string): string {
   return tool.split('__').at(-1) ?? tool
 }
-
-const clipTraceText = (raw: string, limit: number) => Array.from(raw.replace(/\s+/g, ' ').trim()).slice(0, limit).join('')
 
 /** 解析 get_window_state / verify_state 回执里的 UIA 快照行：[N] Role "Name" ↔ element_token。 */
 function rememberSnapshotRows(trace: ExecutionTrace, value: string) {
@@ -1535,7 +1538,6 @@ interface HardeningTurnState {
   /** 本轮自动优化由教学队列缺口触发时记录缺口 key，结束时把结果写回监督器修补审计。 */
   queueGapKey?: string
 }
-const hardeningTurns = new Map<string, HardeningTurnState>()
 
 /** 系统自动优化窗口脚本的状态（按 app 记冷却/已复核版本，避免反复花钱或脚本版本抖动）。 */
 interface ScriptOptimizerState {
@@ -1552,8 +1554,6 @@ const SCRIPT_OPTIMIZER_KEY = 'ai00-x:window-cli-optimizer'
 const OPTIMIZE_COOLDOWN_MS = 60 * 60_000
 const OPTIMIZE_SKIP_COOLDOWN_MS = 12 * 3600_000
 const OPTIMIZE_FAIL_BACKOFF_MS = 60 * 60_000
-const OPTIMIZE_DAILY_LIMIT = 3
-const OPTIMIZE_DAY_MS = 24 * 3600_000
 
 function readScriptOptimizerStates(): Record<string, ScriptOptimizerState> {
   try {

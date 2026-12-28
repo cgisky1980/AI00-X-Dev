@@ -1,0 +1,30 @@
+{
+  "id": "com.ai00x.office-workbench",
+  "name": "办公文档工作台",
+  "version": "0.3.0",
+  "author": "Ai00-X",
+  "description": "用对话创作 Word 文档、Excel 工作簿和 PowerPoint 演示，集中查看和打开成品。",
+  "hooks": {
+    "scene:page": {
+      "module": "ui/index.js"
+    }
+  },
+  "workbench": {
+    "id": "office",
+    "title": "办公文档",
+    "titleI18n": {
+      "zh": "办公文档",
+      "en": "Office"
+    },
+    "dataDir": "office",
+    "executionMode": "creative",
+    "agentTools": [],
+    "bindsSession": true,
+    "starterPrompts": [
+      "润色选中的段落，保留事实和数字。",
+      "检查当前表格中的公式和汇总。",
+      "精简当前幻灯片的标题和正文。"
+    ],
+    "agentInstructions": "当前工作目录只对应一份已经创建的 Office 文档。用 ai00-office-authoring 技能修改当前文档。先读取 .ai00-workbench.json 与 selection.json（如有），使用原 id 与 revision，将修改后的完整 model 写入 office-change.json。工作台验证版本后保存原文件。"
+  }
+}

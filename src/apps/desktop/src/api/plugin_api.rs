@@ -609,9 +609,8 @@ async fn resolve_github_url(source: &str) -> Result<String> {
 // ---------------------------------------------------------------------------
 // Bundled default plugins
 //
-// Official plugins embedded at compile time from the repo-root `plugins/`
-// directory (single source of truth — `plugins/package.mjs` packages the
-// same files). On startup each bundled plugin is:
+// Tracked snapshots for standalone builds. Refresh from ../plugins with
+// scripts/sync-bundled-plugins.mjs. On startup each bundled plugin is:
 //   - installed when missing (one-shot first-launch seeding via the
 //     `defaultsInitialized` registry flag, so a later user uninstall is
 //     respected and the plugin does not come back),
@@ -634,53 +633,84 @@ struct BundledPlugin {
 /// member_xp_events。源码保留在 plugins/todo/ 供参考。)
 const BUNDLED_PLUGINS: &[BundledPlugin] = &[
     BundledPlugin {
-        manifest: include_str!("../../../../../../plugins/sticky-notes/manifest.json"),
+        manifest: include_str!("../../bundled-plugins/sticky-notes/manifest.json"),
         files: &[
             (
                 "overlay.mjs",
-                include_str!("../../../../../../plugins/sticky-notes/overlay.mjs"),
+                include_str!("../../bundled-plugins/sticky-notes/overlay.mjs"),
             ),
             (
                 "island.mjs",
-                include_str!("../../../../../../plugins/sticky-notes/island.mjs"),
+                include_str!("../../bundled-plugins/sticky-notes/island.mjs"),
             ),
         ],
     },
     // 首个官方工作台样板：声明 `workbench` + `scene:page` module 钩子。
     BundledPlugin {
-        manifest: include_str!("../../../../../../plugins/wallpaper-workbench/manifest.json"),
+        manifest: include_str!("../../bundled-plugins/wallpaper-workbench/manifest.json"),
         files: &[(
             "ui/index.js",
-            include_str!("../../../../../../plugins/wallpaper-workbench/ui/index.js"),
+            include_str!("../../bundled-plugins/wallpaper-workbench/ui/index.js"),
         )],
     },
     BundledPlugin {
-        manifest: include_str!("../../../../../../plugins/office-workbench/manifest.json"),
+        manifest: include_str!("../../bundled-plugins/office-workbench/manifest.json"),
         files: &[
-            ("ui/document.js", include_str!("../../../../../../plugins/office-workbench/ui/document.js")),
-            ("ui/editor.js", include_str!("../../../../../../plugins/office-workbench/ui/editor.js")),
-            ("ui/store.js", include_str!("../../../../../../plugins/office-workbench/ui/store.js")),
-            ("ui/deck.mjs", include_str!("../../../../../../plugins/office-workbench/ui/deck.mjs")),
-            ("ui/sheet.mjs", include_str!("../../../../../../plugins/office-workbench/ui/sheet.mjs")),
-            ("ui/word.mjs", include_str!("../../../../../../plugins/office-workbench/ui/word.mjs")),
-            ("ui/deck-LICENSE.txt", include_str!("../../../../../../plugins/office-workbench/ui/deck-LICENSE.txt")),
-            ("ui/sheet-LICENSE.txt", include_str!("../../../../../../plugins/office-workbench/ui/sheet-LICENSE.txt")),
-            ("ui/word-LICENSE.txt", include_str!("../../../../../../plugins/office-workbench/ui/word-LICENSE.txt")),
+            (
+                "ui/document.js",
+                include_str!("../../bundled-plugins/office-workbench/ui/document.js"),
+            ),
+            (
+                "ui/editor.js",
+                include_str!("../../bundled-plugins/office-workbench/ui/editor.js"),
+            ),
+            (
+                "ui/store.js",
+                include_str!("../../bundled-plugins/office-workbench/ui/store.js"),
+            ),
+            (
+                "ui/deck.mjs",
+                include_str!("../../bundled-plugins/office-workbench/ui/deck.mjs"),
+            ),
+            (
+                "ui/sheet.mjs",
+                include_str!("../../bundled-plugins/office-workbench/ui/sheet.mjs"),
+            ),
+            (
+                "ui/word.mjs",
+                include_str!("../../bundled-plugins/office-workbench/ui/word.mjs"),
+            ),
+            (
+                "ui/deck-LICENSE.txt",
+                include_str!("../../bundled-plugins/office-workbench/ui/deck-LICENSE.txt"),
+            ),
+            (
+                "ui/sheet-LICENSE.txt",
+                include_str!("../../bundled-plugins/office-workbench/ui/sheet-LICENSE.txt"),
+            ),
+            (
+                "ui/word-LICENSE.txt",
+                include_str!("../../bundled-plugins/office-workbench/ui/word-LICENSE.txt"),
+            ),
             (
                 "ui/index.js",
-                include_str!("../../../../../../plugins/office-workbench/ui/index.js"),
+                include_str!("../../bundled-plugins/office-workbench/ui/index.js"),
             ),
             (
                 "ui/styles.js",
-                include_str!("../../../../../../plugins/office-workbench/ui/styles.js"),
+                include_str!("../../bundled-plugins/office-workbench/ui/styles.js"),
             ),
             (
                 "skills/ai00-office-authoring/SKILL.md",
-                include_str!("../../../../../../plugins/office-workbench/skills/ai00-office-authoring/SKILL.md"),
+                include_str!(
+                    "../../bundled-plugins/office-workbench/skills/ai00-office-authoring/SKILL.md"
+                ),
             ),
             (
                 "skills/ai00-office-authoring/render.py",
-                include_str!("../../../../../../plugins/office-workbench/skills/ai00-office-authoring/render.py"),
+                include_str!(
+                    "../../bundled-plugins/office-workbench/skills/ai00-office-authoring/render.py"
+                ),
             ),
         ],
     },

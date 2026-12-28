@@ -330,13 +330,11 @@ fn enumerate_nvidia_smi() -> Vec<GpuInfo> {
 fn enumerate_platform() -> Vec<GpuInfo> {
     use objc2_metal::{MTLCopyAllDevices, MTLDevice};
 
-    // SAFETY: MTLCopyAllDevices has no preconditions on Apple Silicon.
-    let devices = unsafe { MTLCopyAllDevices() };
+    let devices = MTLCopyAllDevices();
     let mut gpus = Vec::new();
-    for (i, device) in devices.iter().enumerate() {
-        let dev: &MTLDevice = device;
-        let total = unsafe { dev.recommendedMaxWorkingSetSize() };
-        let used = unsafe { dev.currentAllocatedSize() };
+    for dev in devices.iter() {
+        let total = dev.recommendedMaxWorkingSetSize();
+        let used = dev.currentAllocatedSize() as u64;
         if total == 0 {
             continue;
         }
@@ -351,7 +349,6 @@ fn enumerate_platform() -> Vec<GpuInfo> {
                 free_bytes: total.saturating_sub(used),
             }),
         });
-        let _ = i;
     }
     if gpus.is_empty() {
         log::info!("[vram_monitor] Metal returned no devices (UMA reporting unavailable)");

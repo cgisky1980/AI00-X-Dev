@@ -117,7 +117,6 @@ cpal = "0.17"
 rubato = "2.0.0"
 symphonia = { version = "0.5.5", features = ["all"] }
 libloading = "0.9.0"
-screenshots = "0.8"
 enigo = "0.2"
 device_query = "4"
 image = { version = "0.24", default-features = false, features = ["png", "jpeg"] }
@@ -186,7 +185,6 @@ wasapi = "0.23"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 atspi = "0.29"
-leptess = "0.14.0"
 # VRAM monitor: NVIDIA NVML dynamic loading (graceful fallback when absent)
 nvml-wrapper = "0.12"
 # Usage statistics: X11 active window query (Phase 2, Wayland degrades to AFK-only)

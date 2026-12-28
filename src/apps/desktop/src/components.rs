@@ -59,18 +59,18 @@ fn contract(kind: &str, m: &Value) -> R<Version> {
     {
         return Err("incompatible runtime manifest".into());
     }
-    if kind == "engine" && m.get("guiFormat").is_some() {
-        if m["guiFormat"] != "engine-v3-f16"
+    if kind == "engine"
+        && m.get("guiFormat").is_some()
+        && (m["guiFormat"] != "engine-v3-f16"
             || [("commit", 40), ("exeSha256", 64), ("guiModelSha256", 64)]
                 .iter()
                 .any(|(key, len)| {
                     m[*key].as_str().is_none_or(|s| {
                         s.len() != *len || !s.bytes().all(|b| b.is_ascii_hexdigit())
                     })
-                })
-        {
-            return Err("incompatible GUI engine manifest".into());
-        }
+                }))
+    {
+        return Err("incompatible GUI engine manifest".into());
     }
     if kind == "dsh" {
         Version::parse(m["node"].as_str().ok_or("node")?)?;

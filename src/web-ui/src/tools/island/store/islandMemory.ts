@@ -4,6 +4,11 @@ import { clearContextLog } from './islandContextLog'
 import { eligibleMemory } from '../../../infrastructure/api/memoryPolicy'
 import { addMemory, forgetPreferences, embedMemoryQuery, getAllMemories, updateMemory, type AIMemory } from '@/infrastructure/api/aiMemoryApi'
 
+let pendingWrite = Promise.resolve()
+let withheldForSession = false
+let epoch = 0
+export const sensitiveMemory = (text: string) => /密码|验证码|私钥|助记词|银行卡号|身份证号|api[_ -]?key|access[_ -]?token|bearer\s+\S+|sk-[\w-]{16,}/i.test(text)
+
 const normalize = (s: string) => s.normalize('NFKC').trim().toLowerCase()
 const prefix = /^(?:请帮我|帮我|请|你)?(?:记住|记一下|记下来|记着)[，,：:\s]*/
 const generic = new Set(['以后', '今后', '默认', '记住', '帮我', '我的', '一下', '请用', '使用', '这个', '那个', '怎么', '什么', '可以', '今天', '之前', '不要', '需要', '喜欢', '灵动', '动岛', '偏好'])
@@ -104,9 +109,6 @@ const freshness = (updatedAt?: string) => {
   return Math.max(0, 1 - ageDays / 180)
 }
 
-let pendingWrite = Promise.resolve()
-let withheldForSession = false
-let epoch = 0
 export const memoryEpoch = () => epoch
 
 /** 会话级 Withhold。只存在内存中，重启或显式恢复后失效。 */
@@ -144,7 +146,6 @@ export function memoryCommand(text: string) {
   if (/^(?:无痕(?:提问|模式)?|临时对话|(?:本次|这次)?(?:请)?(?:不要|别|不用)记(?:住|录|下)?)[,:\s]/.test(value) || skipIslandMemory(text)) return 'once'
 }
 
-export const sensitiveMemory = (text: string) => /密码|验证码|私钥|助记词|银行卡号|身份证号|api[_ -]?key|access[_ -]?token|bearer\s+\S+|sk-[\w-]{16,}/i.test(text)
 
 export function saveIslandPreference(text: string) {
   const revision = epoch

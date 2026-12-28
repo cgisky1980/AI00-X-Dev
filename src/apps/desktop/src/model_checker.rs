@@ -93,33 +93,6 @@ struct HostSpeed {
 const STARTUP_MODEL_COMPONENTS: &[&str] = &["asr", "tts", "gui"];
 pub const GUI_PATH: &str = "gui/ai00-gui-v3-f16.gguf";
 
-#[cfg(test)]
-mod gui_tests {
-    use super::*;
-
-    #[test]
-    fn gui_catalog_restricts_path_and_sources() {
-        let mut model = ModelInfo {
-            name: "ai00-gui-v3-f16.gguf".into(),
-            size: 80435203,
-            hash: format!("sha256:{}", "a".repeat(64)),
-            url: GUI_PATH.into(),
-            required: true,
-            legacy_key: None,
-            download_urls: HashMap::new(),
-        };
-        assert!(gui_release(&model));
-        assert!(gui_urls()
-            .iter()
-            .all(|url| url.starts_with("https://") && url.ends_with(GUI_PATH)));
-        model.url = "../bad.gguf".into();
-        assert!(!gui_release(&model));
-        model.url = GUI_PATH.into();
-        model.hash = "sha256:bad".into();
-        assert!(!gui_release(&model));
-    }
-}
-
 pub fn gui_release(info: &ModelInfo) -> bool {
     info.url == GUI_PATH
         && info.name == "ai00-gui-v3-f16.gguf"
@@ -696,4 +669,31 @@ async fn choose_download_url(
     }
 
     Err(format!("No download url available for {}", remote_info.url))
+}
+
+#[cfg(test)]
+mod gui_tests {
+    use super::*;
+
+    #[test]
+    fn gui_catalog_restricts_path_and_sources() {
+        let mut model = ModelInfo {
+            name: "ai00-gui-v3-f16.gguf".into(),
+            size: 80435203,
+            hash: format!("sha256:{}", "a".repeat(64)),
+            url: GUI_PATH.into(),
+            required: true,
+            legacy_key: None,
+            download_urls: HashMap::new(),
+        };
+        assert!(gui_release(&model));
+        assert!(gui_urls()
+            .iter()
+            .all(|url| url.starts_with("https://") && url.ends_with(GUI_PATH)));
+        model.url = "../bad.gguf".into();
+        assert!(!gui_release(&model));
+        model.url = GUI_PATH.into();
+        model.hash = "sha256:bad".into();
+        assert!(!gui_release(&model));
+    }
 }

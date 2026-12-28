@@ -37,8 +37,10 @@ const BUSY_WINDOW_MS: u64 = 30_000;
 // ---------------------------------------------------------------------------
 
 /// 全局 job 句柄（懒创建；**故意不 CloseHandle**——句柄存活期 = 客户端存活期）。
+#[cfg(windows)]
 static KILL_ON_CLOSE_JOB: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
 
+#[cfg(windows)]
 fn kill_on_close_job() -> isize {
     *KILL_ON_CLOSE_JOB.get_or_init(|| {
         use windows::core::PCWSTR;
@@ -71,6 +73,7 @@ fn kill_on_close_job() -> isize {
 }
 
 /// 把引擎子进程绑定到 kill-on-close job（幂等；失败仅告警不阻断）。
+#[cfg(windows)]
 pub(crate) fn bind_to_kill_on_close_job(child: &Child) {
     if let Some(h) = child.raw_handle() {
         bind_raw_handle_to_job(h);
@@ -861,6 +864,7 @@ async fn ensure_once(gguf_path: &str) -> Result<String, String> {
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("failed to spawn ai00-engine: {e}"))?;
+    #[cfg(windows)]
     bind_to_kill_on_close_job(&child);
 
     // stderr 日志泵（引擎日志走 stderr；加载失败原因在此）
