@@ -673,6 +673,8 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
   function topicIdForTask(item: Ticket) {
     return item.taskId && currentTopic.linkedTaskIds.includes(item.taskId) ? currentTopic.id : undefined
   }
+  const [draft, setDraft] = useState('')
+  const [pendingPreference, setPendingPreference] = useState<{ text: string; turn: number }>()
   function switchTask(item: Ticket) {
     directedTicket.current = undefined
     const pending = pendingTool.current
@@ -721,7 +723,6 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
   const regionStart = useRef<{ x: number; y: number } | undefined>(undefined)
   const [regionBox, setRegionBox] = useState<IslandScreenRect>()
   const [capturing, setCapturing] = useState(false)
-  const [draft, setDraft] = useState('')
 
   const [error, setError] = useState('')
   const [forgetPlan, setForgetPlan] = useState<ForgetPlan>()
@@ -757,7 +758,6 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
   useEffect(() => () => clearTimeout(attachmentCloseTimer.current), [])
   const sendingTyped = useRef(false)
   const [pendingTypedText, setPendingTypedText] = useState('')
-  const [pendingPreference, setPendingPreference] = useState<{ text: string; turn: number }>()
   const voiceStop = useRef<() => void>(() => {})
   const input = useRef<HTMLInputElement>(null)
 
@@ -2444,6 +2444,7 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
     return { ...reply, speak: created.length ? false : reply.speak, handled: false }
   }
 
+  const openAskKey = useIslandAskStore(s => s.openKey)
   async function sendTyped(text: string) {
     if (sendingTyped.current) return
     sendingTyped.current = true
@@ -2455,7 +2456,7 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
         setDraft(value => value || text)
         return
       }
-      if (receipt.speak && receipt.text) void voice.speak(receipt.text)
+      if (receipt.speak && receipt.text) void voiceRef.current?.speak(receipt.text)
     } catch (e) {
       setDraft(value => value || text)
       setError(String(e))
@@ -2536,6 +2537,8 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
   }
   const speak = useRef(voice.speak)
   speak.current = voice.speak
+  const reportTaskRef = useRef(reportTask)
+  reportTaskRef.current = reportTask
   useEffect(() => {
     const previous = workbenchPhases.current
     workbenchPhases.current = new Map(desk.tickets.map(item => [item.id, item.phase]))
@@ -2544,7 +2547,7 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
       const acceptance = item.taskId ? useTodoStore.getState().data.tasks.find(task => task.id === item.taskId) : undefined
       if (!before || before === 'done' || item.phase !== 'done' || !acceptance?.completedAt || !item.goal?.topicId) continue
       const evidence = item.result || acceptance.notes
-      if (evidence) void reportTask(item.goal.topicId, item.goal.request, { verified: true, evidence, taskId: item.taskId })
+      if (evidence) void reportTaskRef.current(item.goal.topicId, item.goal.request, { verified: true, evidence, taskId: item.taskId })
     }
   }, [desk.tickets])
   const notice = ticket?.cua && (ticket.phase === 'stopped' ? undefined : ticket.cua.approval
@@ -2634,7 +2637,6 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
     if (visible && keyboard) requestAnimationFrame(() => input.current?.focus())
   }, [visible, keyboard])
 
-  const openAskKey = useIslandAskStore(s => s.openKey)
   function closeRegion() {
     regionStart.current = undefined
     setRegionBox(undefined)

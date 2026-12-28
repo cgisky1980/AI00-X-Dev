@@ -268,6 +268,8 @@ export function useIslandVoice(
     void audio.setMasterVolume(reduced).then(() => { if (ended) restore() })
     return () => { ended = true; restore() }
   }, [duck])
+  const playback = useRef({ playLines, announce })
+  playback.current = { playLines, announce }
   useEffect(() => {
     if (!visible || !isTauri()) return
     let closed = false
@@ -288,7 +290,7 @@ export function useIslandVoice(
         const persona = getIslandPersona()
         if (text && speak && persona.speak && !controller.signal.aborted) {
           setMode('speaking')
-          if (!controller.signal.aborted) await playLines(text, controller.signal, persona.speaker)
+          if (!controller.signal.aborted) await playback.current.playLines(text, controller.signal, persona.speaker)
         }
       } catch (e) {
         if (!controller.signal.aborted) setError(String(e))
@@ -296,7 +298,7 @@ export function useIslandVoice(
         const pending = deferredAnnounce.current
         deferredAnnounce.current = null
         if (session.current === controller) cancel(!controller.signal.aborted)
-        if (pending) announce(pending, { interrupt: true })
+        if (pending) playback.current.announce(pending, { interrupt: true })
       }
     }
     const transcript = listenEvent<IslandVoiceTranscript>('island_voice_transcript', ({ payload }) => {

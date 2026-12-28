@@ -74,7 +74,7 @@ const CN_EMOTIONS: Record<string, IslandEmotion> = {
 
 /**
  * 归一化模型偶发的畸形情绪标签：
- * `[calm:calm:0815]` / `[happy Cal. happy]` / `[calm　neutral]` / `[calm］` / `<calm>` → `[calm]`；
+ * `[calm:calm:0815]` / `[happy Cal. happy]` / `[calm\u3000neutral]` / `[calm］` / `<calm>` → `[calm]`；
  * 常见中文情绪（如 `[恭敬]`）映射回英文契约标签。
  * 不归一的话 speechLines 认不出，标签会原样念出来并留在聊天记录里。
  */

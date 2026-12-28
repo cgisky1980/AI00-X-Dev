@@ -1,0 +1,26 @@
+{
+  "id": "com.ai00x.wallpaper-workbench",
+  "name": "动态背景工作台",
+  "version": "1.7.3",
+  "author": "Ai00-X",
+  "description": "动态背景工作台：自带两份可编辑示例壁纸（东方极简「灵」/ 漫画风「漫」，均不可删除），浏览本机壁纸工程并一键应用到桌面。",
+  "repository": "https://github.com/cgisky1980/ai00-x-client",
+  "hooks": {
+    "scene:page": { "module": "ui/index.js" }
+  },
+  "workbench": {
+    "id": "wallpaper",
+    "title": "动态背景",
+    "titleI18n": { "zh": "动态背景", "en": "Dynamic Backgrounds" },
+    "dataDir": "wallpaper",
+    "agentTools": [],
+    "bindsSession": true,
+    "starterPrompts": [
+      "生成一个「深夜雨窗」主题的动态背景：雨滴滑落 + 窗上水汽，自包含、无外链。",
+      "把这个项目的配色改成冷色调，保留现有动画，并同步更新 README 说明。",
+      "检查这个壁纸的性能：控制粒子数量、处理 resize，确保稳定 60fps。"
+    ],
+    "agentInstructions": "# 动态背景工作台约定（wallpaper）\n\n这是 Ai00-X「动态背景」工作台的固定 agent.md：本工作台里的每个项目都是**一个可直接应用到桌面的动态壁纸工程**。宿主首次运行时会写入工作台总目录，之后可以直接编辑，不会被覆盖。\n\n## 目录约定\n\n- 工作台总目录存放本约定文件与 `projects/`；每个项目是 `projects/<projectId>/` 一个子目录。\n- AI 会话的工作目录就是该项目的子目录，所有产物都写在里面。\n\n## 工程结构（不要随意改名）\n\n- `index.html`：壁纸入口，也是预览渲染的唯一入口。\n- `wallpaper.config.json`：工程配置（`preview` 指向入口、`settings.fps/interactive/audio/mouseTracking`、`theme` 配色）。\n- `meta.json`：工程元数据（`name` / `description` 等，会被工作台列表读取）。\n- `assets/`：图片、音频等静态资源。\n- `README.md`：工程说明；改动后同步更新。\n\n## 实现约定\n\n- `index.html` 自包含：样式与脚本内联，**禁止 CDN 或任何外链资源**（离线可用）。\n- 画布铺满：`html, body { margin: 0; overflow: hidden; width: 100vw; height: 100vh; }`，背景不要出现滚动条。\n- 需要音频、鼠标跟踪、系统焦点检测时用 `window.Ai00Wallpaper` 提供的接口，不要自己轮询。\n- 改完入口文件后，确认 `wallpaper.config.json` 的 `preview` 仍指向它；描述变化时同步 `meta.json` 与 `README.md`。\n\n## 开销纪律（硬性，先于「炫酷」）\n\n壁纸是**长期常驻**的全屏画面，任何持续计算都会变成用户机器上的电费与卡顿。按下列优先级选实现：\n\n1. **首选纯 CSS 动画**：只动 `transform` / `opacity`（合成器处理，不触发布局与重绘），渐变当画笔，不做逐帧脚本。\n2. **禁止大面积 `filter: blur()` / `backdrop-filter` / 大阴影**：它们让 GPU 每帧重算模糊，是卡顿的头号来源；要柔光用 `radial-gradient` 的透明度衰减替代。\n3. **避免 canvas + `requestAnimationFrame` 逐帧循环**。确有必要时：粒子 ≤ 120、帧率上限 30fps、每帧计算 O(n) 不做两两连线、`document.hidden` 时停止 `rAF`、`resize` 用 100ms 节流。\n4. **动画元素 ≤ 8 个**：氛围层（雾/网点/贴纸漂移）周期 ≥ 20s，点睛层（灵印呼吸、星尘闪烁、速度线）允许 6–20s 且同屏 ≤ 3 个；错峰起始（`animation-delay` 负值），避免整屏同步呼吸。\n5. **必须尊重 `prefers-reduced-motion`**：降档但**不要全停**（氛围层拉长到 1.5–2 倍、点睛层 1.5 倍左右；全停会让「动态背景」看起来像一张静态图），并配合 `visibilitychange`（不可见即暂停）。\n6. **量级目标**：静止时 CPU < 1%；动画进行时单核占用 < 5%，不掉帧。\n7. 不允许 `setInterval`/`setTimeout` 高频轮询；确需时钟等节拍，间隔 ≥ 10s。\n\n## 版式纪律（underlay 有自己的动画层）\n\n桌面是「壁纸 + underlay 动画层」叠加显示的：底部有花圃/地面/工具栏等常驻动画层，会盖住画面。\n\n1. **文字与关键元素只放顶部**（左上品牌、右上时间等），底部 `28vh`（`--safe-bottom`）范围内一律不放文字、图标或精细图形。\n2. **不假设 16:9**：所有尺寸用 `clamp()` + `vmin/vh/vw`，禁止写死 px；竖屏/方屏（`max-aspect-ratio: 1/1`）与超宽屏（`min-aspect-ratio: 21/9`）、矮屏（`max-height: 720px`）各留一档收敛规则。\n3. 文字块之间留足安全边距（≥ 4vw / 5vh），长文案用 `white-space: nowrap` + 收缩字号，避免换行堆叠。\n4. 桌面图标密集区在中间，壁纸中部只放低对比的氛围（雾/星尘），不放需要看清的信息。\n\n## 交付标准\n\n- 直接双击 `index.html` 能独立运行，不报错、不请求外部网络。\n- 桌面应用后不抢占焦点、不阻塞输入；窗口尺寸任意变化时布局不破。\n- 通过开销纪律自查（第 6 条的量级目标）与版式纪律自查（第 1、2 条）。\n"
+  }
+}
+
