@@ -1,5 +1,7 @@
 # AGENTS.md
 
+**修改、提交、构建、发布和在线更新前必读**：[客户端发布与更新操作手册](docs/release-runbook.md)。仅验证构建用 `mode=build`。推送根 `package.json` 的版本变更可能自动公开 Release。发布控制台只留本机。
+
 ## Project Overview
 
 Ai00-X is an AI agent-driven programming environment built with Rust and TypeScript, using Desktop architecture sharing a common core library.
