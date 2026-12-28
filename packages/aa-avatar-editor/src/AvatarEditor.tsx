@@ -32,6 +32,7 @@ import type {
 import { AnimatedBase } from './AnimatedBase';
 import { motions, type Motion } from './motion';
 import { baseLookDefault, defaultDyes } from './wardrobe';
+import { neutral, portraitOptions, type Portrait } from './portrait';
 import './editor.css';
 
 export interface AvatarEditorProps {
@@ -628,6 +629,18 @@ export function AvatarEditor({
                 onClick={() => setBaseLook(current => ({ ...current, [key]: !current[key] }))}>
                 {title}
               </Button>
+            ))}
+            {(Object.keys(portraitOptions) as Array<keyof Portrait>).map(key => (
+              <div key={key} className="aa-avatar-editor__parts">
+                {portraitOptions[key].map(([title], index) => (
+                  <Button key={title} type="button" size="sm"
+                    aria-pressed={(baseLook.portrait ?? neutral)[key] === index}
+                    variant={(baseLook.portrait ?? neutral)[key] === index ? 'primary' : 'default'}
+                    onClick={() => setBaseLook(current => ({
+                      ...current, portrait: { ...(current.portrait ?? neutral), [key]: index },
+                    }))}>{title}</Button>
+                ))}
+              </div>
             ))}
             {([['skin', '肤色'], ['eyes', '瞳色'], ['hair', '发色'], ['top', '上衣'], ['skirt', '短裙']] as const)
               .map(([key, title]) => (

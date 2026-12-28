@@ -1,3 +1,4 @@
+import { faces, brows, eyeShapes, smiles, neutral, type Portrait } from './portrait';
 import { BackHair, Behind, Fringe, SideHair } from './ChestnutBob';
 
 import { samplePose, type Pose } from './motion';
@@ -6,6 +7,7 @@ import { palette, type BaseLook, type Palette } from './wardrobe';
 
 // Approved B proportions. Keep the origin on the body centerline for wearable layers.
 export function BaseAvatar({ direction, look, pose = samplePose('still', 0) }: { direction: BaseDirection; look: BaseLook; pose?: Pose }) {
+  const portrait = look.portrait ?? neutral;
   const colors = palette(look.dyes);
   const side = direction === 'L' || direction === 'R';
   const { lift, sway } = pose;
@@ -18,8 +20,8 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0) }: {
         <g transform={direction === 'R' ? 'scale(-1 1)' : undefined}>
           <Profile pose={pose} colors={colors} look={look} />
           <g transform={tilt}>
-          <ProfileFace colors={colors} />
-          <SideExpression colors={colors} />
+          <ProfileFace portrait={portrait} colors={colors} />
+          <SideExpression portrait={portrait} colors={colors} />
           {look.hair && <SideHair colors={colors} />}
           <g data-part="ear">
             <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
@@ -33,8 +35,8 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0) }: {
           {direction === 'B' ? <Back pose={pose} colors={colors} /> : <Body pose={pose} colors={colors} lift={lift} sway={sway} />}
           <Clothing colors={colors} direction={direction} look={look} />
           <g transform={tilt}>
-          <Head colors={colors} />
-          {direction === 'F' && <Expression colors={colors} blink={pose.blink > 0.5} />}
+          <Head portrait={portrait} colors={colors} />
+          {direction === 'F' && <Expression portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
           {look.hair && (direction === 'F' ? <Fringe colors={colors} /> : <BackHair colors={colors} />)}
           </g>
         </>
@@ -161,7 +163,7 @@ function Body({ colors, lift, sway, pose }: { pose: Pose; colors: Palette; lift:
   );
 }
 
-function Head({ colors }: { colors: Palette }) {
+function Head({ portrait, colors }: { portrait: Portrait; colors: Palette }) {
   return (
     <g data-part="head">
       <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
@@ -170,17 +172,18 @@ function Head({ colors }: { colors: Palette }) {
         <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <path d="M-82 126Q-80 115 -71 129Q-77 127 -76 135" fill={colors.skinShade}/>
       </g>
-      <path d="M0 15C-59 15 -85 59 -77 123Q-74 158 -42 173Q0 194 42 173Q74 158 77 123C85 59 59 15 0 15Z" fill={colors.skin} stroke="#432834" strokeWidth="3.2"/>
+      <path d={`M0 15C-59 15 -85 59 -77 123${faces[portrait.face][1]}C85 59 59 15 0 15Z`} fill={colors.skin} stroke="#432834" strokeWidth="3.2"/>
       <path d="M-74 94Q-64 25 8 20Q-61 16 -74 94" fill={colors.skinLight}/>
     </g>
   );
 }
 
-function Expression({ colors, blink }: { colors: Palette; blink: boolean }) {
+function Expression({ portrait, colors, blink }: { portrait: Portrait; colors: Palette; blink: boolean }) {
   return (
     <g data-part="expression">
       {blink ? <path d="M-51 124Q-34 110 -17 124M17 124Q34 110 51 124" fill="none" stroke="#351e27" strokeWidth="4"/> : <>
-      <g transform="translate(-34 121) rotate(3)">
+      <g transform={`translate(-34 121) rotate(${eyeShapes[portrait.eyes][3]})`}>
+          <g transform={`scale(${eyeShapes[portrait.eyes][1]} ${eyeShapes[portrait.eyes][2]})`}>
         <path d="M-20 3Q-20 -19 0 -18Q18 -18 19 5Q10 18 -10 15Q-16 14 -20 3" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
         <ellipse cx="1" cy="0" rx="14" ry="16" fill="#191727" stroke="#351e27" strokeWidth="0"/>
         <ellipse cx="1" cy="5" rx="12" ry="10" fill={colors.eyes} stroke="#351e27" strokeWidth="0"/>
@@ -191,10 +194,12 @@ function Expression({ colors, blink }: { colors: Palette; blink: boolean }) {
         <ellipse cx="-2" cy="11" rx="1.5" ry="1.5" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
         <path d="M-23 3L-22 -7L-29 -14L-21 -12L-23 -19L-17 -15Q4 -31 19 -6Q-4 -26 -18 -6Z" fill="#351e27" stroke="#351e27" strokeWidth="1"/>
         <path d="M-15 15L-10 16" fill="none" stroke="#351e27" strokeWidth="1.2"/>
-        <path d="M-18 -26Q-6 -34 11 -27" fill="none" stroke="#282235" strokeWidth="2.3"/>
+        </g>
+          <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
       </g>
       <g transform="scale(-1 1)">
-        <g transform="translate(-34 121) rotate(3)">
+        <g transform={`translate(-34 121) rotate(${eyeShapes[portrait.eyes][3]})`}>
+          <g transform={`scale(${eyeShapes[portrait.eyes][1]} ${eyeShapes[portrait.eyes][2]})`}>
           <path d="M-20 3Q-20 -19 0 -18Q18 -18 19 5Q10 18 -10 15Q-16 14 -20 3" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
           <ellipse cx="1" cy="0" rx="14" ry="16" fill="#191727" stroke="#351e27" strokeWidth="0"/>
           <ellipse cx="1" cy="5" rx="12" ry="10" fill={colors.eyes} stroke="#351e27" strokeWidth="0"/>
@@ -205,7 +210,8 @@ function Expression({ colors, blink }: { colors: Palette; blink: boolean }) {
           <ellipse cx="-2" cy="11" rx="1.5" ry="1.5" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
           <path d="M-23 3L-22 -7L-29 -14L-21 -12L-23 -19L-17 -15Q4 -31 19 -6Q-4 -26 -18 -6Z" fill="#351e27" stroke="#351e27" strokeWidth="1"/>
           <path d="M-15 15L-10 16" fill="none" stroke="#351e27" strokeWidth="1.2"/>
-          <path d="M-18 -26Q-6 -34 11 -27" fill="none" stroke="#282235" strokeWidth="2.3"/>
+          </g>
+          <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
         </g>
       </g>
       </>}
@@ -216,26 +222,27 @@ function Expression({ colors, blink }: { colors: Palette; blink: boolean }) {
         <path d="M-59 143L-56 139M-53 144L-50 140M-47 144L-44 140" fill="none" stroke="#e97d78" strokeWidth="1.1"/>
       </g>
       <path d="M-2 135L1 134" fill="none" stroke="#ed9b8c" strokeWidth="1.6"/>
-      <path d="M-9 149Q0 156 9 148" fill="none" stroke="#351e27" strokeWidth="1.8"/>
+      <path d={smiles[portrait.smile][1]} fill="none" stroke="#351e27" strokeWidth="1.8"/>
     </g>
   );
 }
 
-function ProfileFace({ colors }: { colors: Palette }) {
+function ProfileFace({ portrait, colors }: { portrait: Portrait; colors: Palette }) {
   return (
     <g data-part="profile">
-      <path d="M-79 126C-93 60 -58 15 0 15C56 15 87 51 85 100Q85 144 41 160L9 170Q-64 205 -80 143Q-91 139 -79 126Z" fill={colors.skin} stroke="#432834" strokeWidth="3.2"/>
+      <path d={`M-79 126C-93 60 -58 15 0 15C56 15 87 51 85 100Q85 144 41 160L9 170${faces[portrait.face][2]}Q-91 139 -79 126Z`} fill={colors.skin} stroke="#432834" strokeWidth="3.2"/>
       <path d="M-75 91Q-66 25 8 20Q-61 16 -75 91" fill={colors.skinLight}/>
     </g>
   );
 }
 
-function SideExpression({ colors }: { colors: Palette }) {
+function SideExpression({ portrait, colors }: { portrait: Portrait; colors: Palette }) {
   return (
     <g data-part="side-expression">
       <ellipse cx="-54" cy="144" rx="13" ry="6" fill="#ffab9b" stroke="#351e27" strokeWidth="0"/>
       <path d="M-60 145L-57 141M-54 145L-51 141M-48 145L-45 141" fill="none" stroke="#ed9b8c" strokeWidth="1"/>
-      <path d="M-73 153Q-68 156 -62 151" fill="none" stroke="#351e27" strokeWidth="1.8"/>
+      <path transform="translate(-67 3) scale(.55 1)" d={smiles[portrait.smile][1]} fill="none" stroke="#351e27" strokeWidth="1.8"/>
+      <g transform={`translate(-58 121) scale(${eyeShapes[portrait.eyes][1]} ${eyeShapes[portrait.eyes][2]}) translate(58 -121)`}>
       <ellipse cx="-57" cy="121" rx="14" ry="16" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
       <ellipse cx="-61" cy="121" rx="10" ry="16" fill="#191727" stroke="#351e27" strokeWidth="0"/>
       <ellipse cx="-61" cy="127" rx="9" ry="9" fill={colors.eyes} stroke="#351e27" strokeWidth="0"/>
@@ -243,6 +250,7 @@ function SideExpression({ colors }: { colors: Palette }) {
       <ellipse cx="-65" cy="113" rx="4" ry="4" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
       <ellipse cx="-57" cy="128" rx="2" ry="2" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
       <path d="M-71 120L-75 106L-70 109Q-55 99 -43 116Q-63 101 -71 120Z" fill="#351e27" stroke="#351e27" strokeWidth="1.4"/>
+      </g>
       <path d="M-71 98Q-60 92 -51 98" fill="none" stroke="#282235" strokeWidth="2"/>
     </g>
   );

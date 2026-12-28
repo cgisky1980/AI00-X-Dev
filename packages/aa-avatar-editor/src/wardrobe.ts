@@ -1,3 +1,5 @@
+import { readPortrait, type Portrait } from './portrait';
+
 export const defaultDyes = {
   skin: '#ffdfcc', hair: '#502c31', eyes: '#934e39', top: '#ffaf75', skirt: '#426780',
 };
@@ -7,6 +9,7 @@ export interface BaseLook {
   top: boolean;
   skirt: boolean;
   dyes: Dyes;
+  portrait?: Portrait;
 }
 
 export const baseLookDefault: BaseLook = { hair: false, top: false, skirt: false, dyes: defaultDyes };
@@ -20,7 +23,9 @@ export function readLook(value: unknown): BaseLook | undefined {
     if (typeof dyes[key] !== 'string' || !/^#[a-f0-9]{6}$/i.test(dyes[key])) return;
     clean[key] = dyes[key];
   }
-  return { hair, top, skirt, dyes: clean };
+  const portrait = readPortrait((value as Partial<BaseLook>).portrait);
+  if (!portrait) return;
+  return { hair, top, skirt, dyes: clean, ...('portrait' in value ? { portrait } : {}) };
 }
 
 function shade(hex: string, fraction: number) {
