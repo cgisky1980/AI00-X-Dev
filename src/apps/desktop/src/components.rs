@@ -59,6 +59,19 @@ fn contract(kind: &str, m: &Value) -> R<Version> {
     {
         return Err("incompatible runtime manifest".into());
     }
+    if kind == "engine" && m.get("guiFormat").is_some() {
+        if m["guiFormat"] != "engine-v3-f16"
+            || [("commit", 40), ("exeSha256", 64), ("guiModelSha256", 64)]
+                .iter()
+                .any(|(key, len)| {
+                    m[*key].as_str().is_none_or(|s| {
+                        s.len() != *len || !s.bytes().all(|b| b.is_ascii_hexdigit())
+                    })
+                })
+        {
+            return Err("incompatible GUI engine manifest".into());
+        }
+    }
     if kind == "dsh" {
         Version::parse(m["node"].as_str().ok_or("node")?)?;
         Version::parse(m["core"].as_str().ok_or("core")?)?;
@@ -120,7 +133,17 @@ fn bundle(dir: &Path, m: &Value) -> R<dsh_manager::RuntimeBundle> {
 fn select(kind: &str) -> R<()> {
     let base = root(kind);
     let s = activate(&base, kind)?;
-    load(&base, kind, s)
+    if let Err(err) = load(&base, kind, &s) {
+        if kind != "engine" || s.previous.is_none() {
+            return Err(err);
+        }
+        log::warn!("Engine validation failed, reverting to previous version: {err}");
+        let mut fallback = s;
+        fallback.active = fallback.previous.take();
+        load(&base, kind, &fallback)?;
+        save(&base, &fallback)?;
+    }
+    Ok(())
 }
 fn activate(base: &Path, kind: &str) -> R<State> {
     let mut s = read(base)?;
@@ -137,8 +160,22 @@ fn activate(base: &Path, kind: &str) -> R<State> {
     }
     Ok(s)
 }
-fn load(base: &Path, kind: &str, s: State) -> R<()> {
-    let Some(v) = s.active else { return Ok(()) };
+fn verify_engine(exe: &Path, m: &Value) -> R<()> {
+    use sha2::{Digest, Sha256};
+    if !exe.is_file() {
+        return Err("engine missing".into());
+    }
+    if let Some(expected) = m.get("exeSha256") {
+        let mut hash = Sha256::new();
+        std::io::copy(&mut fs::File::open(exe)?, &mut hash)?;
+        if format!("{:x}", hash.finalize()) != expected.as_str().ok_or("invalid engine digest")? {
+            return Err("engine executable digest mismatch".into());
+        }
+    }
+    Ok(())
+}
+fn load(base: &Path, kind: &str, s: &State) -> R<()> {
+    let Some(v) = &s.active else { return Ok(()) };
     let dir = base.join(v.to_string());
     let bytes = fs::read(dir.join("signed.json"))?;
     jev_evolve::distribution::verify_manifest(
@@ -146,14 +183,12 @@ fn load(base: &Path, kind: &str, s: State) -> R<()> {
         &fs::read_to_string(dir.join("signed.sig"))?,
     )?;
     let m: Value = serde_json::from_slice(&bytes)?;
-    if contract(kind, &m)? != v {
+    if &contract(kind, &m)? != v {
         return Err("version mismatch".into());
     }
     if kind == "engine" {
         let exe = dir.join("ai00-engine.exe");
-        if !exe.is_file() {
-            return Err("engine missing".into());
-        }
+        verify_engine(&exe, &m)?;
         let _ = ENGINE.set(exe);
     } else {
         let _ = dsh_manager::RUNTIME_BUNDLE.set(bundle(&dir, &m)?);
@@ -217,7 +252,32 @@ fn unpack(file: &Path, dir: &Path) -> R<()> {
 async fn probe(kind: &str, dir: &Path, m: &Value) -> Result<(), String> {
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mut cmd = if kind == "engine" {
-        let mut c = tokio::process::Command::new(dir.join("ai00-engine.exe"));
+        let exe = dir.join("ai00-engine.exe");
+        verify_engine(&exe, m).map_err(|e| e.to_string())?;
+        if m.get("guiFormat").is_some() {
+            let mut gui = tokio::process::Command::new(&exe);
+            #[cfg(windows)]
+            gui.creation_flags(0x08000000);
+            let out = tokio::time::timeout(
+                std::time::Duration::from_secs(15),
+                gui.args(["gui-parse", "--help"])
+                    .current_dir(tmp.path())
+                    .kill_on_drop(true)
+                    .output(),
+            )
+            .await
+            .map_err(|_| "GUI probe timeout")?
+            .map_err(|e| e.to_string())?;
+            let help = String::from_utf8_lossy(&out.stdout);
+            if !out.status.success()
+                || !["--stream", "cuda", "vulkan", "ocr"]
+                    .iter()
+                    .all(|s| help.contains(s))
+            {
+                return Err("GUI engine self-test failed".into());
+            }
+        }
+        let mut c = tokio::process::Command::new(exe);
         c.args(["hidden", "--help"]);
         c
     } else {

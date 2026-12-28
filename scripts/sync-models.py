@@ -43,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -247,7 +248,26 @@ def collect_signed_updates(root: Path) -> dict[str, int]:
                     raise ValueError("invalid JEV archive")
                 add(folder, asset["file"], asset)
         else:
-            add(folder, f"{kind}-{data['version']}-windows-x86_64.zip", data)
+            archive = f"{kind}-{data['version']}-windows-x86_64.zip"
+            add(folder, archive, data)
+            if kind == "engine":
+                if (data.get("guiFormat") != "engine-v3-f16"
+                        or data.get("protocol") != 1 or data.get("format") != 1
+                        or data.get("target") != "windows-x86_64"
+                        or not re.fullmatch(r"[0-9a-f]{40}", data.get("commit", ""))
+                        or not re.fullmatch(r"[0-9a-f]{64}", data.get("guiModelSha256", ""))):
+                    raise ValueError("invalid GUI engine metadata")
+                with zipfile.ZipFile(folder / archive) as bundle:
+                    entries = [item for item in bundle.infolist() if not item.is_dir()]
+                    names = [item.filename.removeprefix("./") for item in entries]
+                    if sorted(names) != sorted(["ai00-engine.exe", "LICENSE-APACHE", "LICENSE-MIT", "NOTICE.md"]):
+                        raise ValueError("unexpected engine package contents")
+                    with bundle.open(entries[names.index("ai00-engine.exe")]) as exe:
+                        digest = hashlib.sha256()
+                        for chunk in iter(lambda: exe.read(1024 * 1024), b""):
+                            digest.update(chunk)
+                        if digest.hexdigest() != data.get("exeSha256"):
+                            raise ValueError("engine executable digest mismatch")
     if (root / "local-models-manifest.json").exists():
         add(root, "local-models-manifest.json")
         add(root, "local-models-manifest.json.sig")
@@ -615,6 +635,17 @@ def push_to_huggingface(
     if dry:
         return
     try:
+        if not upload_model_manifest and any(p.endswith(".json.sig") for p in files):
+            from huggingface_hub import CommitOperationAdd
+
+            api.create_commit(
+                repo_id=HF_REPO, repo_type="model",
+                operations=[CommitOperationAdd(path_in_repo=p, path_or_fileobj=str(src_of(p)))
+                            for p in changed],
+                commit_message="sync signed updates and manifests together",
+            )
+            log("HuggingFace signed updates committed")
+            return
         for p in changed:
             api.upload_file(
                 path_or_fileobj=release_files[p] if release_files and p in release_files else str(src_of(p)),

@@ -44,12 +44,23 @@ if (process.argv[3] === '--verify') {
       const root = prefix+'-'+type;
       for (const rel of readdirSync(root,{recursive:true})) {
         const path = join(root,rel);
-        if (statSync(path).isFile()) files.set(basename(rel),path);
+        if (!statSync(path).isFile()) continue;
+        const name = basename(rel);
+        if (files.has(name) && /\.(sig|json|zip|exe|msi|AppImage|tar\.gz|dmg|deb|rpm)$/i.test(name)) {
+          assert.equal(await digest(path),await digest(files.get(name)), 'Conflicting asset: '+name);
+        }
+        files.set(name,path);
       }
     }
     const resource = json(files.get('resources-manifest-'+platform+'.json'));
     for (const key of ['main','underlay','cua-driver','dsh-plugins']) assert(resource.resources[key],key);
     for (const [key,entry] of Object.entries(resource.resources)) {
+      if (['main','underlay','sounds','dsh-plugins'].includes(key)) {
+        assert.equal(entry.version,tag.slice(1),matrix+' '+key+' version mismatch');
+        assert.equal(entry.file,key+'.zip');
+      }
+      if (key==='cua-driver') assert.equal(entry.file,'cua-driver-'+platform+'.zip');
+      assert(entry.size>0,entry.file);
       const path = files.get(entry.file);
       assert.equal(await digest(path),entry.sha256,entry.file);
       assert.equal(statSync(path).size,entry.size);
@@ -72,6 +83,11 @@ if (process.argv[3] === '--verify') {
     resource.targetFile='resources-manifest-'+runtime+'.json';
     resource.hostVersion=tag.slice(1);
     save(resource.targetFile,resource);
+    if (process.argv[3] === '--unsigned') {
+      const installer = {windows:/\.(exe|msi)$/i,linux:/\.(AppImage|deb|rpm)$/i,macos:/\.dmg$/i}[matrix.split('-')[0]];
+      assert([...files].some(([name,path])=>installer.test(name) && statSync(path).size>0),matrix);
+      continue;
+    }
     const latest = json(files.get('latest-'+platform+'.json'));
     assert.equal(latest.version,tag.slice(1));
     const update = latest.platforms[platform];
@@ -80,6 +96,7 @@ if (process.argv[3] === '--verify') {
     assert(update.signature && update.signature===readFileSync(files.get(asset+'.sig'),'utf8').trim());
     // macOS updater archives can have identical names on Intel and Apple Silicon.
     const name = matrix+'-'+asset.replace(/[^A-Za-z0-9._-]/g,'-');
+    assert(statSync(files.get(asset)).size>0,asset);
     put(files.get(asset),name);
     put(files.get(asset+'.sig'),name+'.sig');
     update.url=update.url.slice(0,update.url.lastIndexOf('/')+1)+name;
