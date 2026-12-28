@@ -1,36 +1,49 @@
+import { BackHair, Behind, Fringe, SideHair } from './ChestnutBob';
+
 export type BaseDirection = 'F' | 'B' | 'L' | 'R';
+export interface BaseLook {
+  hair: boolean;
+  top: boolean;
+  skirt: boolean;
+}
 
 // Approved B proportions. Keep the origin on the body centerline for wearable layers.
-export function BaseAvatar({ direction, dressed = false }: { direction: BaseDirection; dressed?: boolean }) {
+export function BaseAvatar({ direction, look }: { direction: BaseDirection; look: BaseLook }) {
   const side = direction === 'L' || direction === 'R';
   return (
     <svg viewBox="-180 0 360 360" width="100%" height="100%" aria-hidden="true"
       strokeLinecap="round" strokeLinejoin="round" fill="#56454a">
       {side ? (
         <g transform={direction === 'R' ? 'scale(-1 1)' : undefined}>
-          <Profile dressed={dressed} />
+          <Profile look={look} />
+          {look.hair && <SideHair />}
         </g>
       ) : (
         <>
+          {look.hair && direction === 'F' && <Behind />}
           {direction === 'B' ? <Back /> : <Body />}
-          {dressed && <SummerSet direction={direction} />}
+          <Clothing direction={direction} look={look} />
           <Head />
           {direction === 'F' && <Expression />}
+          {look.hair && (direction === 'F' ? <Fringe /> : <BackHair />)}
         </>
       )}
     </svg>
   );
 }
 
-function SummerSet({ direction }: { direction: BaseDirection }) {
+function Clothing({ direction, look }: { direction: BaseDirection; look: BaseLook }) {
   const side = direction === 'L' || direction === 'R';
   const neckline = direction === 'B' ? 'Q0 192 -15 184Z' : 'Q0 214 -15 184Z';
   return (
-    <g data-part="summer" stroke="#432834" strokeWidth="2.7">
+    <g stroke="#432834" strokeWidth="2.7">
+      {look.top && <g data-part="top">
       <path fill="#ffaf75" d={side
         ? 'M-19 183Q-39 200 -35 251H30L27 206Q24 189 15 183Z'
         : 'M-15 184L-30 185Q-29 209 -42 217L-43 250Q0 259 43 250L42 217Q29 209 30 185L15 184' + neckline} />
       {direction === 'F' && <path fill="#fff6dc" stroke="none" d="M0 208L5 217L16 219L7 226L9 236L0 231L-9 236L-7 226L-16 219L-5 217Z" />}
+      </g>}
+      {look.skirt && <g data-part="skirt">
       <path fill="#426780" d={side
         ? 'M-35 243H30L46 291Q0 303 -49 291Z'
         : 'M-44 242Q0 250 44 242L64 292Q0 307 -64 292Z'} />
@@ -40,6 +53,7 @@ function SummerSet({ direction }: { direction: BaseDirection }) {
       <path fill="none" stroke="#294359" strokeWidth="2" d={side
         ? 'M-21 259L-28 285M18 259L24 285'
         : 'M-29 257L-39 287M-10 260L-14 290M10 260L14 290M29 257L39 287'} />
+      </g>}
     </g>
   );
 }
@@ -179,7 +193,7 @@ function SideExpression() {
   );
 }
 
-function Profile({ dressed }: { dressed: boolean }) {
+function Profile({ look }: { look: BaseLook }) {
   return (
     <g data-part="side">
       <g data-part="side-leg">
@@ -196,7 +210,7 @@ function Profile({ dressed }: { dressed: boolean }) {
           <path d="M-30 243H24" fill="none" stroke="#eef6f6" strokeWidth="1.6"/>
         </g>
       </g>
-      {dressed && <SummerSet direction="L" />}
+      <Clothing direction="L" look={look} />
       <g data-part="side-arm">
         <path d="M-14 206Q-14 187 1 187Q17 188 13 210L6 248Q10 262 5 266Q-4 275 -13 265Q-20 257 -12 246Z" fill="#ffdfcc" stroke="#432834" strokeWidth="2.7"/>
         <path d="M-14 263Q-10 265 -9 255M-5 269L-5 265M0 268V265" fill="none" stroke="#432834" strokeWidth="1.2"/>
