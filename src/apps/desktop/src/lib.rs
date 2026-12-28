@@ -36,6 +36,8 @@ pub mod island_launch;
 mod island_summon;
 pub mod island_telemetry;
 pub mod jev;
+mod channels;
+mod components;
 pub mod kv_store;
 pub mod llama_server_manager;
 pub mod logging;
@@ -227,6 +229,7 @@ pub async fn run() {
         .manage(overlay::OverlayState::default())
         .manage(api::gesture_api::GestureState::default())
         .setup(move |app| {
+            components::initialize();
             tokio::spawn(embedding::relations::run());
             // 岛内 Computer Use：低频记录最后一个非本应用前台窗口，
             // 用户点开岛输入后仍能定位到刚才在看的窗口。
@@ -576,7 +579,7 @@ pub async fn run() {
             island_telemetry::island_cua_evolve,
             island_telemetry::island_cua_rollback,
             island_telemetry::island_cua_verify_release,
-            jev::update::jev_model_update,
+            components::loader_updates,
             island_telemetry::island_cua_recent_samples,
             island_telemetry::island_cua_revoke_sample,
             browser_state::island_browser_state_bind,
@@ -626,8 +629,6 @@ pub async fn run() {
             resource_manager::resources_download,
             resource_manager::resources_download_all,
             resource_manager::resources_overall_progress,
-            api::update_api::check_app_update,
-            api::update_api::install_app_update,
             model_init::init_all_runtimes_cmd,
             model_init::get_engine_init_status,
             model_init::init_asr_engine,

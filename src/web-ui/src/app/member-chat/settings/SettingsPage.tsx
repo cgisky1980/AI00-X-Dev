@@ -6,7 +6,7 @@
  * - 个人形象：形象编辑器从账号资料拆出，单独一页
  * - 安全：修改密码 / 退出登录
  * - 数据与设备：设备绑定、聊天记录备份
- * - 通知与隐私 / 关于（含检查更新与许可证）；外观只在「设置」里维护
+ * - 通知与隐私 / 关于（含许可证）；外观只在「设置」里维护
  *
  * 工作台用 memberChatStore.initAccount() 轻量装数据（不建 WS）。
  */
@@ -34,7 +34,6 @@ import {
   Smile,
   User,
 } from 'lucide-react';
-import { invoke } from '@tauri-apps/api/core';
 import { formatVersion, getVersionInfo } from '@/shared/utils/version';
 import { tokenManager } from '@/infrastructure/auth/TokenManager';
 import { AvatarProfileEditor } from '@/infrastructure/config/components/AvatarProfileEditor';
@@ -83,16 +82,6 @@ interface AccountMe {
   details?: AccountDetails;
 }
 
-interface AppUpdateInfo {
-  version: string;
-  current_version: string;
-  notes: string | null;
-}
-
-interface AppUpdateStatus {
-  update_available: boolean;
-  info: AppUpdateInfo | null;
-}
 
 const renderUsageBar = (used: number, limit: number, unlimitedText: string): React.ReactNode => {
   if (limit <= 0) return <span className="ai00-x-account-config__unlimited">{unlimitedText}</span>;
@@ -454,43 +443,10 @@ const NotificationsSection: React.FC = () => {
   );
 };
 
-/* ===== 关于（原设置·关于：应用信息 + 检查更新 + 许可证） ===== */
+/* ===== 关于（应用信息 + 许可证） ===== */
 const AboutSection: React.FC<{ serverUrl: string }> = ({ serverUrl }) => {
   const { t } = useI18n();
   const version = getVersionInfo();
-  const [checking, setChecking] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  const [newVersion, setNewVersion] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const check = async (): Promise<void> => {
-    setChecking(true);
-    setMessage(null);
-    setNewVersion(null);
-    try {
-      const status = await invoke<AppUpdateStatus>('check_app_update');
-      if (status.update_available && status.info) {
-        setNewVersion(status.info.version);
-      } else {
-        setMessage(t('memberChat.updateUpToDate', { defaultValue: '已是最新版本' }));
-      }
-    } catch (e) {
-      setMessage(`${t('memberChat.updateFailed', { defaultValue: '检查更新失败' })}: ${e}`);
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const install = async (): Promise<void> => {
-    setInstalling(true);
-    setMessage(null);
-    try {
-      await invoke('install_app_update');
-    } catch (e) {
-      setMessage(`${t('memberChat.updateFailed', { defaultValue: '检查更新失败' })}: ${e}`);
-      setInstalling(false);
-    }
-  };
 
   return (
     <div className="member-chat__settings-content">
@@ -520,35 +476,6 @@ const AboutSection: React.FC<{ serverUrl: string }> = ({ serverUrl }) => {
         </p>
       </div>
 
-      <div className="member-chat__settings-group">
-        <span className="member-chat__settings-label">
-          {t('memberChat.updateGroup', { defaultValue: '更新' })}
-        </span>
-        <div className="member-chat__settings-actions">
-          {newVersion ? (
-            <Button variant="primary" size="small" disabled={installing} onClick={() => void install()}>
-              {installing
-                ? t('memberChat.updateInstalling', { defaultValue: '下载安装中…' })
-                : t('memberChat.updateInstall', {
-                    defaultValue: `下载并安装 v${newVersion}`,
-                    version: newVersion,
-                  })}
-            </Button>
-          ) : (
-            <Button
-              variant="secondary"
-              size="small"
-              disabled={checking || installing}
-              onClick={() => void check()}
-            >
-              {checking
-                ? t('memberChat.updateChecking', { defaultValue: '检查中…' })
-                : t('memberChat.updateCheck', { defaultValue: '检查更新' })}
-            </Button>
-          )}
-        </div>
-        {message && <p className="member-chat__settings-hint">{message}</p>}
-      </div>
     </div>
   );
 };

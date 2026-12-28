@@ -69,7 +69,9 @@ if (process.argv[3] === '--verify') {
       }
     }
     const runtime = platform.replace('darwin','macos').replace('arm64','aarch64');
-    save('resources-manifest-'+runtime+'.json',resource);
+    resource.targetFile='resources-manifest-'+runtime+'.json';
+    resource.hostVersion=tag.slice(1);
+    save(resource.targetFile,resource);
     const latest = json(files.get('latest-'+platform+'.json'));
     assert.equal(latest.version,tag.slice(1));
     const update = latest.platforms[platform];

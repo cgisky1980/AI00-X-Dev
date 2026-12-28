@@ -350,6 +350,7 @@ dependencies = [
  "safetensors",
  "salvo",
  "screenshots",
+ "semver",
  "serde",
  "serde_json",
  "serde_yaml",

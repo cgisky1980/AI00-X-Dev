@@ -548,6 +548,9 @@ pub(crate) fn find_engine_exe() -> Option<PathBuf> {
             candidates.push(PathBuf::from(explicit));
         }
     }
+    if let Some(path) = crate::components::ENGINE.get() {
+        candidates.push(path.clone());
+    }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join(exe_name));

@@ -20,7 +20,6 @@ pub fn init_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let open_workbench = MenuItem::with_id(app, "open-workbench", "工作台", true, None::<&str>)?;
     let engine_terminal =
         MenuItem::with_id(app, "engine-terminal", "引擎终端", true, None::<&str>)?;
-    let check_update = MenuItem::with_id(app, "check-update", "检查更新", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出 Ai00-X", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -31,8 +30,6 @@ pub fn init_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             &open_community,
             &open_workbench,
             &engine_terminal,
-            &PredefinedMenuItem::separator(app)?,
-            &check_update,
             &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
@@ -65,12 +62,6 @@ pub fn init_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                         log::warn!("[tray] open engine terminal failed: {e}");
                     }
                 });
-            }
-            // 前端更新调度器（overlay）监听后复用其检查/安装流
-            "check-update" => {
-                if let Some(overlay) = app.get_webview_window("overlay") {
-                    let _ = overlay.emit("tray://check-update", ());
-                }
             }
             "quit" => crate::shutdown::shutdown_app(app),
             _ => {}

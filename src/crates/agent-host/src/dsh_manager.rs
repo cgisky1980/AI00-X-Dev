@@ -94,7 +94,28 @@ fn node_root() -> PathBuf {
 }
 
 /// 托管 node 版本目录。
+pub struct RuntimeBundle {
+    pub root: PathBuf,
+    pub node: String,
+    pub spec: String,
+    pub patches: std::collections::HashMap<String, String>,
+    pub ready: fn(),
+}
+pub static RUNTIME_BUNDLE: std::sync::OnceLock<RuntimeBundle> = std::sync::OnceLock::new();
+fn node_release() -> &'static str {
+    RUNTIME_BUNDLE
+        .get()
+        .map_or(NODE_VERSION, |b| b.node.as_str())
+}
+fn core_spec() -> &'static str {
+    RUNTIME_BUNDLE
+        .get()
+        .map_or(DSH_NPM_SPEC, |b| b.spec.as_str())
+}
 fn node_dir() -> PathBuf {
+    if let Some(b) = RUNTIME_BUNDLE.get() {
+        return b.root.clone();
+    }
     node_root().join(format!("v{NODE_VERSION}"))
 }
 
@@ -295,6 +316,9 @@ fn install_marker() -> PathBuf {
 /// → dev 布局 `client/dsh-plugins/<name>` / `client/packages/<name>`
 /// （从 target/release 反推；后者用于已抽为独立 workspace 子包的插件）。
 fn bundled_plugin_dir(name: &str) -> Option<PathBuf> {
+    if let Some(b) = RUNTIME_BUNDLE.get() {
+        return Some(b.root.join("plugins").join(name));
+    }
     if let Ok(dir) = std::env::var("AI00X_DSH_PLUGINS_DIR") {
         let p = PathBuf::from(dir).join(name);
         if p.join("package.json").exists() {
@@ -409,8 +433,8 @@ fn fingerprint() -> Option<InstallFingerprint> {
         .unwrap_or(0)
         .to_string();
     Some(InstallFingerprint {
-        node: NODE_VERSION.to_string(),
-        dsh: DSH_NPM_SPEC.to_string(),
+        node: node_release().to_string(),
+        dsh: core_spec().to_string(),
         plugin_marker,
     })
 }
@@ -448,7 +472,7 @@ fn installed_dsh_version_matches() -> bool {
         return false;
     };
     // spec 形如 "@deepseek-ai/dsh@0.1.5-rc.2"：取最后一个 '@' 后为版本
-    match DSH_NPM_SPEC.rsplit_once('@') {
+    match core_spec().rsplit_once('@') {
         Some((_, want)) => installed == want,
         None => false,
     }
@@ -493,6 +517,11 @@ async fn output_within(
 /// 确保环境就绪（幂等）：缺失则安装，已完成则直接返回。
 /// 由启动序列后台调用；UI 打开 dsh 场景时也可显式触发。
 pub async fn ensure_environment() -> Result<(), String> {
+    if RUNTIME_BUNDLE.get().is_some()
+        && (!node_exe().is_file() || !dsh_cmd().is_file() || !installed_dsh_version_matches())
+    {
+        return Err("DSH runtime incomplete".into());
+    }
     let mgr = get();
     if environment_ready() {
         // marker 匹配也做 profile 校验（幂等修复：manifest 缺 web-app 等历史损伤）
@@ -949,7 +978,8 @@ async fn ensure_profile() -> Result<(), String> {
             .get("dependencies")
             .and_then(|d| d.as_object())
             .is_some_and(|d| d.contains_key(*pkg_name));
-        if !deps_declared {
+        let linked = dir.join("node_modules").join(pkg_name).canonicalize().ok();
+        if !deps_declared || linked != plugin_dir.canonicalize().ok() {
             let dsh = dsh_cmd();
             let mut cmd = process_manager::create_tokio_command(&dsh);
             cmd.args(["plugin", "--profile"])
@@ -1015,6 +1045,10 @@ async fn ensure_profile() -> Result<(), String> {
                     "[DshManager] profile deps synced to {version} ({})",
                     outdated.join(", ")
                 ),
+                Ok(out) if RUNTIME_BUNDLE.get().is_some() => {
+                    return Err(format!("DSH dependency sync failed: {}", out.status))
+                }
+                Err(e) if RUNTIME_BUNDLE.get().is_some() => return Err(e.to_string()),
                 Ok(out) => log::warn!(
                     "[DshManager] profile deps sync failed: {}",
                     String::from_utf8_lossy(&out.stderr)
@@ -1029,7 +1063,7 @@ async fn ensure_profile() -> Result<(), String> {
     Ok(())
 }
 
-fn default_profile_manifest() -> serde_json::Value {
+pub fn default_profile_manifest() -> serde_json::Value {
     serde_json::json!({
         "name": format!("dsh-profile-{}", dsh_profile()),
         "private": true,
@@ -2062,7 +2096,7 @@ async fn ensure_orchestration_patch() -> Result<(), String> {
 
 /// 从 DSH_NPM_SPEC 提取纯版本号（"@deepseek-ai/dsh@0.2.0-rc.2" → "0.2.0-rc.2"）。
 pub(crate) fn dsh_version() -> Result<&'static str, String> {
-    DSH_NPM_SPEC
+    core_spec()
         .rsplit('@')
         .next()
         .filter(|v| !v.is_empty())
@@ -2074,6 +2108,13 @@ pub(crate) fn dsh_version() -> Result<&'static str, String> {
 /// 必须新建 `patches/<新版本>/` 目录、对照上游变更逐行核对后重建
 /// （纪律与模板说明见各版本目录内 INTENT.md）。
 fn load_patch_asset(file: &str) -> Result<&'static str, String> {
+    if let Some(b) = RUNTIME_BUNDLE.get() {
+        return b
+            .patches
+            .get(file)
+            .map(String::as_str)
+            .ok_or_else(|| format!("missing patch: {file}"));
+    }
     let version = dsh_version()?;
     match (version, file) {
         ("0.2.2-rc.5", "orchestration-head.patch.yml") => Ok(include_str!(
@@ -3559,8 +3600,8 @@ pub async fn dsh_status() -> Result<DshStatus, String> {
     };
     Ok(DshStatus {
         phase,
-        node_version: node_exe().exists().then(|| NODE_VERSION.to_string()),
-        dsh_version: dsh_cmd().exists().then(|| DSH_NPM_SPEC.to_string()),
+        node_version: node_exe().exists().then(|| node_release().to_string()),
+        dsh_version: dsh_cmd().exists().then(|| core_spec().to_string()),
         port,
         environment_ready: environment_ready(),
     })
@@ -3771,6 +3812,8 @@ pub fn spawn_bootstrap() {
             // headless 消费方（mkt-agent）只靠轮询 phase 感知结果，
             // 失败必须落 Failed 态，否则轮询方永远停在 Installing 等到超时。
             get().set_phase(DshPhase::Failed { error: e });
+        } else if let Some(bundle) = RUNTIME_BUNDLE.get() {
+            (bundle.ready)();
         }
     });
 }
