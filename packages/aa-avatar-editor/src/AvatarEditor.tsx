@@ -29,6 +29,7 @@ import type {
   AvatarEditorStyleOption,
   AvatarPreviewProps,
 } from './types';
+import { BaseAvatar } from './BaseAvatar';
 import './editor.css';
 
 export interface AvatarEditorProps {
@@ -458,6 +459,8 @@ export function AvatarEditor({
   const ready = effectiveContract.ok && readiness.ready;
   const selection = ready && effectiveContract.ok ? effectiveContract.value : undefined;
   const [direction, setDirection] = useState<ClipDirection>('F');
+  const [previewBase, setPreviewBase] = useState(false);
+  const [dressed, setDressed] = useState(false);
   const [categoryId, setCategoryId] = useState<string>();
   const [slotId, setSlotId] = useState<string>();
   const [actionErrors, setActionErrors] = useState<readonly string[]>([]);
@@ -541,7 +544,7 @@ export function AvatarEditor({
   };
 
   const save = () => {
-    if (!ready || !effectiveContract.ok) return;
+    if (previewBase || !ready || !effectiveContract.ok) return;
     const latest = getAvatarSaveReadiness(effectiveValue, model);
     if (latest.ready && effectiveContract.ok) onSave(effectiveContract.value);
   };
@@ -550,8 +553,9 @@ export function AvatarEditor({
     <section className={`aa-avatar-editor${compact ? ' aa-avatar-editor--compact' : ''}`} aria-labelledby={`${editorId}-title`}>
       <header className="aa-avatar-editor__header">
         <h2 id={`${editorId}-title`}>{label('avatarEditor.title', '形象编辑')}</h2>
-        <span className="aa-avatar-editor__status" role="status" data-ready={ready}>
-          {ready ? label('avatarEditor.ready', '可保存') : label('avatarEditor.blocked', '需要处理')}
+        <span className="aa-avatar-editor__status" role="status" data-ready={ready && !previewBase}>
+          {previewBase ? label('avatarEditor.baseOnly', '新版素体 · 仅预览')
+            : ready ? label('avatarEditor.ready', '可保存') : label('avatarEditor.blocked', '需要处理')}
         </span>
       </header>
 
@@ -560,9 +564,9 @@ export function AvatarEditor({
           {previewHeader && <div className="aa-avatar-editor__preview-header">{previewHeader}</div>}
           <div className="aa-avatar-editor__stage">
             <div className="aa-avatar-editor__viewport" role="region" aria-label={label('avatarEditor.preview', '形象预览')}>
-              {renderPreview({ selection: selection ?? null, direction, ready })}
+              {previewBase ? <BaseAvatar direction={direction} dressed={dressed} /> : renderPreview({ selection: selection ?? null, direction, ready })}
             </div>
-            <div className="aa-avatar-editor__skin">
+            {!previewBase && <div className="aa-avatar-editor__skin">
               <ColorField
                 field={{ key: 'Arm', channel: 'primary' }}
                 value={avatarEditorSkinColor(selection)}
@@ -573,7 +577,7 @@ export function AvatarEditor({
                 onSelect={(color) => commit(setAvatarSkinColor(effectiveValue, model, color))}
                 onReset={() => commit(resetAvatarSkinColor(effectiveValue, model))}
               />
-            </div>
+            </div>}
           </div>
           <div className="aa-avatar-editor__directions" role="group" aria-label={label('avatarEditor.directions', '预览方向')}>
             {AVATAR_EDITOR_DIRECTIONS.map((item) => (
@@ -597,6 +601,14 @@ export function AvatarEditor({
           </div>
         </div>
 
+        {previewBase ? (
+          <div className="aa-avatar-editor__panel" role="status">
+            {label('avatarEditor.baseHint', '用方向按钮查看新版素体。返回装扮后可继续编辑和保存原形象。')}
+            <Button type="button" aria-pressed={dressed} onClick={() => setDressed(current => !current)}>
+              {dressed ? label('avatarEditor.removeSummer', '查看打底') : label('avatarEditor.trySummer', '试穿无袖上衣和短裙')}
+            </Button>
+          </div>
+        ) : (
         <div className="aa-avatar-editor__panel">
           {categories.length > 1 ? (
             <nav className="aa-avatar-editor__categories" role="tablist" aria-label={label('avatarEditor.categories', '分类')}>
@@ -808,6 +820,7 @@ export function AvatarEditor({
             )}
           </div>
         </div>
+        )}
       </div>
 
       {actionErrors.length > 0 && (
@@ -830,7 +843,10 @@ export function AvatarEditor({
       )}
 
       <footer className="aa-avatar-editor__footer">
-        <Button variant="primary" disabled={!ready} onClick={save}>{label('avatarEditor.save', '保存形象')}</Button>
+        <Button type="button" onClick={() => setPreviewBase(current => !current)}>
+          {previewBase ? label('avatarEditor.returnToLook', '返回装扮') : label('avatarEditor.previewBase', '预览新版素体')}
+        </Button>
+        <Button variant="primary" disabled={!ready || previewBase} onClick={save}>{label('avatarEditor.save', '保存形象')}</Button>
       </footer>
     </section>
   );
