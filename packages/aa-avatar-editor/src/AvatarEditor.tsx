@@ -29,7 +29,8 @@ import type {
   AvatarEditorStyleOption,
   AvatarPreviewProps,
 } from './types';
-import { BaseAvatar } from './BaseAvatar';
+import { AnimatedBase } from './AnimatedBase';
+import { motions, type Motion } from './motion';
 import { baseLookDefault, defaultDyes } from './wardrobe';
 import './editor.css';
 
@@ -462,29 +463,7 @@ export function AvatarEditor({
   const [direction, setDirection] = useState<ClipDirection>('F');
   const [previewBase, setPreviewBase] = useState(false);
   const [baseLook, setBaseLook] = useState(baseLookDefault);
-  const [waving, setWaving] = useState(false);
-  const [progress, setProgress] = useState(0);
-  useEffect(() => {
-    if (!waving) return;
-    if (!previewBase || direction !== 'F') {
-      setWaving(false);
-      setProgress(0);
-      return;
-    }
-    const start = performance.now();
-    let frame = requestAnimationFrame(tick);
-    function tick(now: number) {
-      const t = Math.max(0, now - start) / 2350;
-      if (t >= 1) {
-        setWaving(false);
-        setProgress(0);
-        return;
-      }
-      setProgress(t);
-      frame = requestAnimationFrame(tick);
-    }
-    return () => cancelAnimationFrame(frame);
-  }, [waving, direction, previewBase]);
+  const [motion, setMotion] = useState<Motion>('still');
   const [categoryId, setCategoryId] = useState<string>();
   const [slotId, setSlotId] = useState<string>();
   const [actionErrors, setActionErrors] = useState<readonly string[]>([]);
@@ -588,7 +567,7 @@ export function AvatarEditor({
           {previewHeader && <div className="aa-avatar-editor__preview-header">{previewHeader}</div>}
           <div className="aa-avatar-editor__stage">
             <div className="aa-avatar-editor__viewport" role="region" aria-label={label('avatarEditor.preview', '形象预览')}>
-              {previewBase ? <BaseAvatar direction={direction} look={baseLook} progress={progress} /> : renderPreview({ selection: selection ?? null, direction, ready })}
+              {previewBase ? <AnimatedBase direction={direction} look={baseLook} action={motion} /> : renderPreview({ selection: selection ?? null, direction, ready })}
             </div>
             {!previewBase && <div className="aa-avatar-editor__skin">
               <ColorField
@@ -629,9 +608,16 @@ export function AvatarEditor({
           <div className="aa-avatar-editor__panel">
             <div className="aa-avatar-editor__studio">
             {label('avatarEditor.baseHint', '用方向按钮查看新版素体。返回装扮后可继续编辑和保存原形象。')}
-            <Button type="button" disabled={waving} onClick={() => { setDirection('F'); setWaving(true); }}>
-              {label('avatarEditor.wave', '正面挥手')}
-            </Button>
+            <div className="aa-avatar-editor__parts">
+              {(Object.keys(motions) as Motion[]).map(id => (
+                <Button key={id} type="button" size="sm" aria-pressed={motion === id}
+                  variant={motion === id ? 'primary' : 'default'}
+                  onClick={() => {
+                    if (id === 'wave') setDirection('F');
+                    setMotion(current => current === id ? 'still' : id);
+                  }}>{motions[id].name}</Button>
+              ))}
+            </div>
             {([
               ['hair', label('avatarEditor.bob', '栗色短发')],
               ['top', label('avatarEditor.summerTop', '无袖星星上衣')],
