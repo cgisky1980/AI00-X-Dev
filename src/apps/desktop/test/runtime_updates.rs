@@ -23,7 +23,12 @@ fn failed_trial_restores_last_good_and_keeps_high_water_mark() {
 }
 #[test]
 fn rejects_wrong_component_target_protocol_and_version() {
-    let m = json!({"component":"engine","target":"windows-x86_64","protocol":1,"version":"1.2.3","size":15,"format":1,"sha256":"a".repeat(64),"notes":"test"});
+    let channel = if crate::channels::BETA {
+        "beta"
+    } else {
+        "stable"
+    };
+    let m = json!({"channel":channel,"component":"engine","target":"windows-x86_64","protocol":1,"version":"1.2.3","size":15,"format":1,"sha256":"a".repeat(64),"notes":"test"});
     assert!(contract("engine", &m).is_ok());
     assert!(contract("dsh", &m).is_err());
     for (k, v) in [
@@ -44,6 +49,7 @@ fn gui_engine_requires_compatible_metadata_and_unchanged_executable() {
     let exe = tmp.path().join("ai00-engine.exe");
     fs::write(&exe, b"original").unwrap();
     let mut m = json!({"component":"engine","target":"windows-x86_64","protocol":1,
+        "channel": if crate::channels::BETA { "beta" } else { "stable" },
         "version":"1.1.0","size":100,"format":1,"notes":"GUI","sha256":"a".repeat(64),
         "guiFormat":"engine-v3-f16","commit":"b".repeat(40),"guiModelSha256":"c".repeat(64),
         "exeSha256":format!("{:x}",Sha256::digest(b"original"))});
@@ -89,7 +95,12 @@ async fn local_candidates() {
         } else {
             base.clone()
         };
-        let dir = PathBuf::from(root).join(format!("{kind}-stable"));
+        let channel = if crate::channels::BETA {
+            "beta"
+        } else {
+            "stable"
+        };
+        let dir = PathBuf::from(root).join(format!("{kind}-{channel}"));
         let bytes = fs::read(dir.join(format!("{kind}-manifest.json"))).unwrap();
         let sig = fs::read_to_string(dir.join(format!("{kind}-manifest.json.sig"))).unwrap();
         jev_evolve::distribution::verify_manifest(&bytes, &sig).unwrap();

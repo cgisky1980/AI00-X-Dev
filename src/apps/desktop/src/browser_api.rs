@@ -27,7 +27,7 @@ use crate::internal_api::{authorize, err, no_cache, parse_body, SCOPE_BROWSER};
 fn screenshot_dir() -> std::path::PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("Ai00-X")
+        .join(ai00_x_core::APP_DATA_NAME)
         .join("browser-cdp")
         .join("shots")
 }

@@ -83,6 +83,7 @@ function tsPortConst(key) {
 function updateTauriConf(localPorts) {
   let conf = fs.readFileSync(TAURI_CONF, 'utf-8');
   const before = conf;
+  conf = conf.replace(/("url":\s*"http:\/\/127\.0\.0\.1:)\d+(\/")/, `$1${localPorts.embeddedServer}$2`);
   conf = conf.replace(
     /("devUrl":\s*"http:\/\/localhost:)\d+(")/,
     `$1${localPorts.loaderDev}$2`
@@ -103,6 +104,12 @@ function main() {
   const endpoints = data.endpoints;
   const localHost = data.localHost;
   const localPorts = data.localPorts;
+  if (process.env.AI00_BETA) {
+    for (const key of ['ai00_s_base_url', 'ai00_s_web_app_url']) {
+      endpoints[key] = endpoints[key + '_test'];
+    }
+    localPorts.embeddedServer = 2110;
+  }
 
   // ---- Generate Rust ----
   const rustFn = [];

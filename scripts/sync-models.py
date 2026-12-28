@@ -216,7 +216,7 @@ def collect_jev_release_files(local_dir: Path, version: str) -> dict[str, bytes]
     return result
 
 
-def collect_signed_updates(root: Path) -> dict[str, int]:
+def collect_signed_updates(root: Path, channel: str = "stable") -> dict[str, int]:
     """Collect only release assets referenced by fixed channel manifests."""
     files = {}
 
@@ -229,10 +229,15 @@ def collect_signed_updates(root: Path) -> dict[str, int]:
         size = file.stat().st_size
         if not size or (meta and (meta["size"] != size or meta["sha256"] != sha256_of(file))):
             raise ValueError(f"invalid asset: {name}")
+        if name.endswith(".json"):
+            data = json.loads(file.read_bytes())
+            entries = data if isinstance(data, list) else [data]
+            if not entries or any(entry.get("channel", "stable") != channel for entry in entries):
+                raise ValueError(f"wrong update channel: {name}")
         files["resources/" + file.relative_to(root).as_posix()] = size
 
     for kind in ("engine", "dsh", "jev"):
-        folder = root / f"{kind}-stable"
+        folder = root / f"{kind}-{channel}"
         if not folder.exists():
             continue
         name = f"{kind}-manifest.json"
@@ -268,6 +273,11 @@ def collect_signed_updates(root: Path) -> dict[str, int]:
                             digest.update(chunk)
                         if digest.hexdigest() != data.get("exeSha256"):
                             raise ValueError("engine executable digest mismatch")
+    if (root / "models-manifest.json").exists():
+        if channel != "beta":
+            raise ValueError("models-manifest.json requires beta channel")
+        add(root, "models-manifest.json")
+        add(root, "models-manifest.json.sig")
     if (root / "local-models-manifest.json").exists():
         add(root, "local-models-manifest.json")
         add(root, "local-models-manifest.json.sig")
@@ -520,7 +530,7 @@ def push_to_modelscope(
     release_files: dict[str, bytes] | None = None,
 ) -> None:
     def src_of(p: str) -> Path:
-        return (resources_dir / p[len("resources/"):]) if p.startswith("resources/") else local_dir / p
+        return (resources_dir / p.removeprefix("resources/").removeprefix("beta/")) if p.startswith("resources/") else local_dir / p
 
     remote = ms_remote_files()
     changed, manifest, manifest_changed = plan_upload("ms", remote, files, manifest, upload_model_manifest)
@@ -612,7 +622,7 @@ def push_to_huggingface(
     from huggingface_hub import HfApi
 
     def src_of(p: str) -> Path:
-        return (resources_dir / p[len("resources/"):]) if p.startswith("resources/") else local_dir / p
+        return (resources_dir / p.removeprefix("resources/").removeprefix("beta/")) if p.startswith("resources/") else local_dir / p
 
     api = HfApi()
     try:
@@ -700,7 +710,10 @@ def main() -> int:
         metavar="GLOB",
         help="skip files matching glob (relative path, repeatable), e.g. --exclude 'rwkv/router-0.1B.st'",
     )
+    ap.add_argument("--channel", choices=["stable", "beta"], default="stable")
     args = ap.parse_args()
+    if args.channel == "beta" and not args.signed_updates:
+        ap.error("beta requires --signed-updates")
 
     local_dir = Path(args.local_dir).resolve()
     if args.signed_updates and (not args.only_resources or not args.resources_dir or args.exclude):
@@ -727,7 +740,9 @@ def main() -> int:
         log(f"no model files under {local_dir}")
         return 1
     if resources_dir is not None:
-        res = collect_signed_updates(resources_dir) if args.signed_updates else collect_resource_files(resources_dir)
+        res = collect_signed_updates(resources_dir, args.channel) if args.signed_updates else collect_resource_files(resources_dir)
+        if args.channel == "beta":
+            res = {p.replace("resources/", "resources/beta/", 1): size for p, size in res.items()}
         if not res:
             log(f"warn: no resource zips found under {resources_dir}")
         files.update(res)

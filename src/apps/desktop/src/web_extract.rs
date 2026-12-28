@@ -488,7 +488,11 @@ fn is_allowed_research_root(dir: &std::path::Path) -> bool {
 fn research_allowed_roots() -> Vec<std::path::PathBuf> {
     let mut roots = Vec::new();
     if let Some(data_dir) = dirs::data_dir() {
-        roots.push(data_dir.join("Ai00-X").join("workbenches"));
+        roots.push(
+            data_dir
+                .join(ai00_x_core::APP_DATA_NAME)
+                .join("workbenches"),
+        );
     }
     if let Ok(exe_dir) = ai00_x_core::infrastructure::PathManager::exe_dir() {
         roots.push(exe_dir.join("data").join("workspaces"));

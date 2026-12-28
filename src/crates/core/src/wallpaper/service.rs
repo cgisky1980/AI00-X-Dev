@@ -14,7 +14,7 @@ use crate::service::config::server_endpoints::{LOCAL_EMBEDDED_SERVER_PORT, LOCAL
 fn wallpaper_root() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("Ai00-X")
+        .join(crate::APP_DATA_NAME)
         .join("wallpapers")
 }
 

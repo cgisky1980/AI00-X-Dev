@@ -17,7 +17,7 @@ use tokio::sync::Mutex;
 use crate::mirror_hosts::{self, MeasuredSpeed};
 use crate::model_init::DOWNLOAD_MANAGER;
 
-const RELEASE_BASE: &str = "https://github.com/cgisky1980/AI00-X/releases/latest/download";
+use crate::channels::RELEASE_BASE;
 
 /// GitHub mirrors.
 const MIRRORS: &[&str] = &[
@@ -27,10 +27,13 @@ const MIRRORS: &[&str] = &[
 ];
 
 /// Resource prefix inside the unified model repos (ms first — CN CDN).
-const MS_RESOURCE_BASE: &str =
-    "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master/resources";
-const HF_MIRROR_RESOURCE_BASE: &str = "https://hf-mirror.com/cgisky/ai00-x/resolve/main/resources";
-const HF_RESOURCE_BASE: &str = "https://huggingface.co/cgisky/ai00-x/resolve/main/resources";
+const MS_RESOURCE_BASE: &str = crate::channels::MIRRORS[0];
+const HF_MIRROR_RESOURCE_BASE: &str = if crate::channels::BETA {
+    "https://hf-mirror.com/cgisky/ai00-x/resolve/main/resources/beta"
+} else {
+    "https://hf-mirror.com/cgisky/ai00-x/resolve/main/resources"
+};
+const HF_RESOURCE_BASE: &str = crate::channels::MIRRORS[1];
 
 /// All candidate hosts for a resource file, in static fallback order.
 fn host_urls(file: &str) -> Vec<(String, String)> {
@@ -241,7 +244,10 @@ async fn fetch_remote_manifest() -> Result<ResourcesManifest, String> {
             jev_evolve::distribution::verify_manifest(&bytes, std::str::from_utf8(&sig).ok()?)
                 .ok()?;
             let meta: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-            if meta["targetFile"] != target || meta["hostVersion"] != env!("CARGO_PKG_VERSION") {
+            if !crate::channels::accepts(&meta)
+                || meta["targetFile"] != target
+                || meta["hostVersion"] != env!("CARGO_PKG_VERSION")
+            {
                 return None;
             }
             serde_json::from_value::<ResourcesManifest>(meta).ok()

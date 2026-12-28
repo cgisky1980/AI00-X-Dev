@@ -3,10 +3,30 @@ use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 use tokio::io::AsyncWriteExt;
 
-pub const MIRRORS: [&str; 2] = [
-    "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master/resources",
-    "https://huggingface.co/cgisky/ai00-x/resolve/main/resources",
-];
+pub const BETA: bool = option_env!("AI00_BETA").is_some();
+pub const RELEASE_BASE: &str = if BETA {
+    "https://github.com/cgisky1980/AI00-X/releases/download/desktop-beta"
+} else {
+    "https://github.com/cgisky1980/AI00-X/releases/latest/download"
+};
+pub const MIRRORS: [&str; 2] = if BETA {
+    [
+        "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master/resources/beta",
+        "https://huggingface.co/cgisky/ai00-x/resolve/main/resources/beta",
+    ]
+} else {
+    [
+        "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master/resources",
+        "https://huggingface.co/cgisky/ai00-x/resolve/main/resources",
+    ]
+};
+
+pub fn accepts(meta: &Value) -> bool {
+    match meta.get("channel") {
+        None => !BETA,
+        Some(c) => c == if BETA { "beta" } else { "stable" },
+    }
+}
 fn sources(channel: &str) -> Vec<String> {
     vec![
         format!("https://github.com/cgisky1980/AI00-X/releases/download/{channel}"),
@@ -14,6 +34,7 @@ fn sources(channel: &str) -> Vec<String> {
         format!("{}/{channel}", MIRRORS[1]),
     ]
 }
+
 pub fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .https_only(true)
@@ -56,7 +77,8 @@ pub struct Index {
 pub async fn index(component: &str) -> Result<Index, String> {
     let c = client()?;
     let mut jobs = tokio::task::JoinSet::new();
-    let origins = sources(&format!("{component}-stable"));
+    let channel = if BETA { "beta" } else { "stable" };
+    let origins = sources(&format!("{component}-{channel}"));
     for base in origins.clone() {
         let url = format!("{base}/{component}-manifest.json");
         let c = c.clone();
@@ -78,7 +100,7 @@ pub async fn index(component: &str) -> Result<Index, String> {
     let mut missing = 0;
     while let Some(job) = jobs.join_next().await {
         match job {
-            Ok(Ok(v)) if v.4["component"] == component => valid.push(v),
+            Ok(Ok(v)) if v.4["component"] == component && accepts(&v.4) => valid.push(v),
             Ok(Err(e)) if e == "404" => missing += 1,
             _ => {}
         }
@@ -156,4 +178,18 @@ pub async fn download_urls(
         }
     }
     Err(format!("All downloads failed validation: {name}"))
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::*;
+    #[test]
+    fn reject_cross_channel_and_unknown_manifests() {
+        for (marker, allowed) in [("stable", !BETA), ("beta", BETA), ("nightly", false)] {
+            assert_eq!(accepts(&serde_json::json!({"channel":marker})), allowed);
+        }
+        assert_eq!(accepts(&serde_json::json!({})), !BETA);
+        assert_eq!(RELEASE_BASE.contains("desktop-beta"), BETA);
+        assert!(MIRRORS.iter().all(|base| base.ends_with("/beta") == BETA));
+    }
 }

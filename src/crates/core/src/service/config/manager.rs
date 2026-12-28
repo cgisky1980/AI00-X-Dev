@@ -130,6 +130,11 @@ impl ConfigManager {
             }
             None => None,
         };
+        let mode = if option_env!("AI00_BETA").is_some() {
+            Some("test")
+        } else {
+            mode
+        };
         let Some(mode) = mode else { return };
 
         match mode {

@@ -16,7 +16,7 @@ use tokio::fs;
 fn todo_store_path() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("Ai00-X")
+        .join(ai00_x_core::APP_DATA_NAME)
         .join("todo")
         .join("data.json")
 }

@@ -25,7 +25,7 @@ struct State {
 fn root(kind: &str) -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(crate::runtime::get_app_root_dir)
-        .join("Ai00-X")
+        .join(ai00_x_core::APP_DATA_NAME)
         .join("components")
         .join(kind)
 }
@@ -45,7 +45,8 @@ fn save(dir: &Path, state: &State) -> R<()> {
 }
 fn contract(kind: &str, m: &Value) -> R<Version> {
     let v = Version::parse(m["version"].as_str().ok_or("version")?)?;
-    if !v.pre.is_empty()
+    if !crate::channels::accepts(m)
+        || !v.pre.is_empty()
         || !v.build.is_empty()
         || m["component"] != kind
         || m["protocol"] != 1

@@ -11,7 +11,11 @@ async function digest(file) {
 }
 
 const tag = process.argv[2];
-assert(/^v\d+\.\d+\.\d+$/.test(tag));
+const beta = /^v\d+\.\d+\.\d+-beta\.\d+$/.test(tag);
+assert(beta || /^v\d+\.\d+\.\d+$/.test(tag));
+const windowsOnly = process.env.BETA_WINDOWS_ONLY === 'true';
+assert(!windowsOnly || beta);
+const channel = beta ? 'beta' : 'stable';
 const dir = 'release-assets';
 const json = file => JSON.parse(readFileSync(file));
 const save = (name,data) => writeFileSync(join(dir,name),JSON.stringify(data,null,2));
@@ -32,12 +36,20 @@ if (process.argv[3] === '--verify') {
   }
 } else {
   mkdirSync(dir);
+  const models = json('local-models-manifest.json');
+  save('local-models-manifest.json',models.map(model=>({...model,channel})));
+  if (beta) {
+    const catalog = json('beta-models-manifest.json');
+    assert.equal(catalog.channel,channel);
+    save('models-manifest.json', catalog);
+  }
   const put = (path,name) => {
     assert.equal(basename(name),name);
     assert(!/[\s\\]/.test(name));
     copyFileSync(path,join(dir,name),1);
   };
   for (const [matrix,platform] of Object.entries(platforms)) {
+    if (windowsOnly && matrix !== 'windows-x64') continue;
     const prefix = 'artifacts/ai00-x-'+tag+'-'+matrix;
     const files = new Map();
     for (const type of ['resources','bundle']) {
@@ -82,6 +94,7 @@ if (process.argv[3] === '--verify') {
     const runtime = platform.replace('darwin','macos').replace('arm64','aarch64');
     resource.targetFile='resources-manifest-'+runtime+'.json';
     resource.hostVersion=tag.slice(1);
+    resource.channel=channel;
     save(resource.targetFile,resource);
     if (process.argv[3] === '--unsigned') {
       const installer = {windows:/\.(exe|msi)$/i,linux:/\.(AppImage|deb|rpm)$/i,macos:/\.dmg$/i}[matrix.split('-')[0]];
@@ -90,6 +103,7 @@ if (process.argv[3] === '--verify') {
     }
     const latest = json(files.get('latest-'+platform+'.json'));
     assert.equal(latest.version,tag.slice(1));
+    latest.channel=channel;
     const update = latest.platforms[platform];
     const asset = decodeURIComponent(new URL(update.url).pathname.split('/').pop());
     assert.equal(update.url,'https://github.com/cgisky1980/AI00-X/releases/download/'+tag+'/'+encodeURIComponent(asset));

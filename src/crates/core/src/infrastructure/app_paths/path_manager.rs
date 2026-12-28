@@ -116,7 +116,11 @@ impl PathManager {
     fn compute_legacy_user_config_root() -> PathBuf {
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("ai00-x")
+            .join(if option_env!("AI00_BETA").is_some() {
+                "ai00-x-beta"
+            } else {
+                "ai00-x"
+            })
     }
 
     /// Get install-dir data root: `<exe_dir>/data/`
@@ -150,19 +154,19 @@ impl PathManager {
         if cfg!(target_os = "windows") {
             dirs::data_dir()
                 .unwrap_or_else(|| PathBuf::from("C:\\ProgramData"))
-                .join("Ai00-X")
+                .join(crate::APP_DATA_NAME)
                 .join("skills")
         } else if cfg!(target_os = "macos") {
             dirs::home_dir()
                 .unwrap_or_else(|| PathBuf::from("/tmp"))
                 .join("Library")
                 .join("Application Support")
-                .join("Ai00-X")
+                .join(crate::APP_DATA_NAME)
                 .join("skills")
         } else {
             dirs::data_local_dir()
                 .unwrap_or_else(|| PathBuf::from("/tmp"))
-                .join("Ai00-X")
+                .join(crate::APP_DATA_NAME)
                 .join("skills")
         }
     }
@@ -175,19 +179,19 @@ impl PathManager {
         if cfg!(target_os = "windows") {
             dirs::data_local_dir()
                 .unwrap_or_else(|| PathBuf::from("C:\\ProgramData"))
-                .join("Ai00-X")
+                .join(crate::APP_DATA_NAME)
                 .join("ssh")
         } else if cfg!(target_os = "macos") {
             dirs::home_dir()
                 .unwrap_or_else(|| PathBuf::from("/tmp"))
                 .join("Library")
                 .join("Application Support")
-                .join("Ai00-X")
+                .join(crate::APP_DATA_NAME)
                 .join("ssh")
         } else {
             dirs::data_local_dir()
                 .unwrap_or_else(|| PathBuf::from("/tmp"))
-                .join("Ai00-X")
+                .join(crate::APP_DATA_NAME)
                 .join("ssh")
         }
     }

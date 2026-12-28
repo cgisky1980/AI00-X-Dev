@@ -376,7 +376,16 @@ impl ModelChecker {
         &self,
         manifest_url: Option<&str>,
     ) -> Result<UnifiedManifest, String> {
-        let candidates = if let Some(url) = manifest_url {
+        let candidates = if crate::channels::BETA {
+            crate::channels::MIRRORS
+                .iter()
+                .map(|base| format!("{base}/models-manifest.json"))
+                .chain(std::iter::once(format!(
+                    "{}/models-manifest.json",
+                    crate::channels::RELEASE_BASE
+                )))
+                .collect()
+        } else if let Some(url) = manifest_url {
             vec![url.to_string()]
         } else {
             // ModelScope first: direct download without overseas CDN redirects,
@@ -407,6 +416,24 @@ impl ModelChecker {
     }
 
     async fn fetch_manifest_url(&self, url: &str) -> Result<UnifiedManifest, String> {
+        if crate::channels::BETA {
+            let client = crate::channels::client()?;
+            let (bytes, sig) = tokio::try_join!(
+                crate::channels::small(&client, url.to_string(), 1048576),
+                crate::channels::small(&client, format!("{url}.sig"), 4096)
+            )?;
+            jev_evolve::distribution::verify_manifest(
+                &bytes,
+                std::str::from_utf8(&sig).map_err(|e| e.to_string())?,
+            )
+            .map_err(|_| "invalid model catalog signature")?;
+            let data: serde_json::Value =
+                serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            if !crate::channels::accepts(&data) {
+                return Err("model channel mismatch".into());
+            }
+            return serde_json::from_value(data).map_err(|e| e.to_string());
+        }
         let response = self
             .client
             .get(url)

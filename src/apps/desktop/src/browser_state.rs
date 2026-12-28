@@ -21,7 +21,7 @@ const STATE_MAGIC: &[u8] = b"AI00BS1";
 fn state_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("Ai00-X")
+        .join(ai00_x_core::APP_DATA_NAME)
         .join("browser-cdp")
         .join("state")
 }

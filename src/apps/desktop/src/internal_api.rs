@@ -1341,7 +1341,10 @@ async fn xp_report(req: &mut Request, res: &mut Response) {
 /// 调引擎 unary RPC —— 走宿主自己的 `/dsh-api/*` 反代（与 webview 同一条通路：
 /// 反代负责注入签名 cookie 并剥 Origin）；直连 3210 会因 Host/Origin 栅栏 401。
 async fn dsh_rpc(method: &str, args: Value) -> Result<Value, String> {
-    let url = format!("http://127.0.0.1:2100/dsh-api/{method}");
+    let url = format!(
+        "http://127.0.0.1:{}/dsh-api/{method}",
+        ai00_x_core::service::config::server_endpoints::LOCAL_EMBEDDED_SERVER_PORT
+    );
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())

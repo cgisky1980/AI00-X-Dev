@@ -74,7 +74,11 @@ impl TerminalState {
     fn get_scripts_dir() -> PathBuf {
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("ai00-x")
+            .join(if option_env!("AI00_BETA").is_some() {
+                "ai00-x-beta"
+            } else {
+                "ai00-x"
+            })
             .join("temp")
             .join("scripts")
     }
