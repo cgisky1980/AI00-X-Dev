@@ -3,6 +3,11 @@
 // Layers: Util -> Infrastructure -> Service (+ Routing / WebSearch)
 
 pub mod infrastructure;
+pub const APP_DATA_NAME: &str = if option_env!("AI00_BETA").is_some() {
+    "Ai00-X Beta"
+} else {
+    "Ai00-X"
+};
 pub mod miniapp;
 
 pub mod service;

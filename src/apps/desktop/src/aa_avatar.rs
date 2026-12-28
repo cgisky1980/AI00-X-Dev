@@ -37,7 +37,11 @@ const MAX_STATE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_MANIFESTS: usize = 256;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const REDIRECT_LIMIT: usize = 5;
-const BLOB_URL_TEMPLATE: &str = "http://127.0.0.1:2100/aa-avatar/blobs/{blobPath}";
+const BLOB_URL_TEMPLATE: &str = if crate::channels::BETA {
+    "http://127.0.0.1:2110/aa-avatar/blobs/{blobPath}"
+} else {
+    "http://127.0.0.1:2100/aa-avatar/blobs/{blobPath}"
+};
 const ALLOWED_URL_HOSTS: &[&str] = &[
     "ai00-x.com",
     "app.ai00-x.com",
@@ -283,7 +287,9 @@ fn avatar_origin_allowed(value: &str) -> bool {
     if !matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]") {
         return false;
     }
-    matches!(url.port_or_known_default(), Some(2100 | 1422 | 1423 | 1424))
+    url.port_or_known_default()
+        == Some(ai00_x_core::service::config::server_endpoints::LOCAL_EMBEDDED_SERVER_PORT)
+        || matches!(url.port_or_known_default(), Some(1422..=1424))
         || (url.scheme() == "tauri" && url.port_or_known_default().is_none())
 }
 
@@ -2462,7 +2468,8 @@ mod tests {
 
     #[test]
     fn blob_server_rejects_untrusted_origins() {
-        assert!(avatar_origin_allowed("http://127.0.0.1:2100"));
+        let port = ai00_x_core::service::config::server_endpoints::LOCAL_EMBEDDED_SERVER_PORT;
+        assert!(avatar_origin_allowed(&format!("http://127.0.0.1:{port}")));
         assert!(avatar_origin_allowed("http://localhost:1422"));
         assert!(avatar_origin_allowed("tauri://localhost"));
         assert!(avatar_origin_allowed("tauri://localhost/"));

@@ -111,10 +111,10 @@ pub async fn selected_local_info() -> (String, String, Option<u32>) {
     (reference.clone(), reference, None)
 }
 
-const SOURCES: &[&str] = &[
-    "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master/resources/local-models-manifest.json",
-    "https://huggingface.co/cgisky/ai00-x/resolve/main/resources/local-models-manifest.json",
-    "https://github.com/cgisky1980/AI00-X/releases/latest/download/local-models-manifest.json",
+const SOURCES: [&str; 3] = [
+    crate::channels::MIRRORS[0],
+    crate::channels::MIRRORS[1],
+    crate::channels::RELEASE_BASE,
 ];
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -338,6 +338,10 @@ fn merge_catalog(releases: &mut [ModelRelease], remote: Vec<ModelRelease>) {
 }
 fn signed_catalog(bytes: &[u8], sig: &str) -> Option<Vec<ModelRelease>> {
     jev_evolve::distribution::verify_manifest(bytes, sig).ok()?;
+    let entries: Vec<serde_json::Value> = serde_json::from_slice(bytes).ok()?;
+    if !entries.iter().all(crate::channels::accepts) {
+        return None;
+    }
     parse_catalog(bytes).ok()
 }
 fn cached_catalog() -> Vec<ModelRelease> {
@@ -361,6 +365,7 @@ async fn refresh_catalog() -> Vec<ModelRelease> {
     };
     let mut jobs = tokio::task::JoinSet::new();
     for (i, url) in SOURCES.iter().enumerate() {
+        let url = format!("{url}/local-models-manifest.json");
         let c = client.clone();
         jobs.spawn(async move {
             let (bytes, sig) = tokio::try_join!(

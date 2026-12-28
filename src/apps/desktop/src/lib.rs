@@ -131,7 +131,9 @@ pub async fn run() {
     {
         let pm = get_path_manager_arc();
         log::info!("[startup] running legacy path migration...");
-        path_migration::run_all_migrations(&pm).await;
+        if !channels::BETA {
+            path_migration::run_all_migrations(&pm).await;
+        }
     }
 
     if let Err(e) = ai00_x_core::service::config::initialize_global_config().await {
@@ -217,7 +219,7 @@ pub async fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
-                .app_name("Ai00-X")
+                .app_name(ai00_x_core::APP_DATA_NAME)
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())

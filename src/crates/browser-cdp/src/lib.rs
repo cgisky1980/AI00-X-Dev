@@ -384,7 +384,11 @@ fn profile_dir() -> PathBuf {
     }
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("Ai00-X")
+        .join(if option_env!("AI00_BETA").is_some() {
+            "Ai00-X Beta"
+        } else {
+            "Ai00-X"
+        })
         .join("browser-cdp-profile")
 }
 

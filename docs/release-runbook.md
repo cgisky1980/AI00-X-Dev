@@ -2,7 +2,7 @@
 
 适用于开发者和执行任务的 Agent。下文命令以 Windows PowerShell、当前目录为 `client/` 为准。先读 [客户端规范](../AGENTS.md)。更新机制和兼容边界见 [分级在线更新方案](online-update-plan.md)。
 
-**默认只交付用户指定的范围。** 修复代码可以按仓库规范提交推送。要求“上传代码”或“触发 GitHub 编译”时不公开 Release、不改稳定通道、不同步生产镜像。公开发版、替换稳定清单和上传权重分别确认授权范围。用户已明确授权的操作无需重复询问。
+**日常开发使用 `develop`，正式发布使用 `master`。** 推送 develop 代码自动生成公开 Windows Beta 预发布，纯 Markdown 和 docs 目录变更除外。只要求编译时对已推送的 SHA 使用 build。未经正式发布授权不晋升 master、不更新 Latest、不同步生产镜像。
 
 ## 1. 先选发布单元
 
@@ -35,7 +35,7 @@ git tag --merged HEAD --list 'v*' --sort=-version:refname
 gh repo view --json nameWithOwner,defaultBranchRef
 ```
 
-核对客户端远端为 `cgisky1980/AI00-X`，云端打包从 `master` 触发。记录已有修改和暂存文件。不擅自建分支、worktree、移动标签、重置工作区或清理别人的文件。先看同类实现和测试，再修改。遇到失败先查原因，同一问题连续三次失败按工作区规范停下报告。
+核对客户端远端为 `cgisky1980/AI00-X`，日常代码推送 `develop`，正式版只从 `master` 发布。记录已有修改和暂存文件。不擅自建分支、worktree、移动标签、重置工作区或清理别人的文件。先看同类实现和测试，再修改。遇到失败先查原因，同一问题连续三次失败按工作区规范停下报告。
 
 选择已发布稳定标签作比较基线，排除 nightly、草稿和组件预发布。以下变量需在同一个 PowerShell 会话中设置，尖括号表示需要替换的路径或编号。
 
@@ -82,32 +82,42 @@ git diff --cached --stat
 git diff --cached --check
 git diff --cached -- $files
 git commit --only -m "fix: 简述改动和原因" -- $files
-git push origin master
-git fetch origin master
+git push origin develop
+git fetch origin develop
 git status -sb
 git rev-parse HEAD
-git rev-parse origin/master
+git rev-parse origin/develop
 ```
 
-示例假定当前分支就是 master。部分文件同时含别人的修改时，改用 `git add -p` 选择片段，逐块核对索引，不能再用按整文件提交的 `--only`。已有无关暂存项时先隔离提交范围，不能夹带。拒绝非快进时先检查远端差异，在工作区允许时 `git pull --rebase origin master`，解决冲突并重测后推送，禁止强推。两端 SHA 相同才算代码已同步。其他未提交修改单独说明。
+示例假定当前分支就是 develop。部分文件同时含别人的修改时，改用 `git add -p` 选择片段，逐块核对索引，不能再用按整文件提交的 `--only`。已有无关暂存项时先隔离提交范围，不能夹带。拒绝非快进时先检查远端差异，在工作区允许时 `git pull --rebase origin develop`，解决冲突并重测后推送，禁止强推。两端 SHA 相同才算代码已同步。其他未提交修改单独说明。
 
 ## 5. 一键构建、草稿和公开发布
 
-本机有 Publisher 时，在客户端目录运行 `pnpm --dir tools/publisher run build`，再用 `pnpm --dir tools/publisher run start`。在「云端构建发布」刷新 master，核对提交、版本和变更范围。**控制台默认生成草稿，只编译时显式选「仅构建」。** 控制台不在 Git 仓库，其他机器可直接用 GitHub Actions 或下列 gh 命令。
+本机控制台执行 `pnpm --dir tools/publisher run build` 后用 `pnpm --dir tools/publisher run start` 启动。控制台仅留本地，默认仅构建。刷新前先 `git fetch origin --tags`，对比基线默认取 `origin/master`。
 
 ### 5.1 仅编译，默认选择
 
 ```powershell
-git fetch origin master
+git fetch origin develop
 $sha = git rev-parse HEAD
-if ((git branch --show-current) -ne 'master' -or $sha -ne (git rev-parse origin/master)) { throw '先核对 master 和远端 SHA' }
-gh workflow run desktop-package.yml --ref master -f mode=build -f expected_sha=$sha
+if ((git branch --show-current) -ne 'develop' -or $sha -ne (git rev-parse origin/develop)) { throw '先核对 develop 和远端 SHA' }
+gh workflow run desktop-package.yml --ref develop -f mode=build -f expected_sha=$sha
 gh run list --workflow desktop-package.yml --commit $sha --limit 5 --json databaseId,createdAt,status,conclusion,url
 ```
 
 也可从 [Desktop Package](https://github.com/cgisky1980/AI00-X/actions/workflows/desktop-package.yml) 选 master、build。云端只读取已推送内容。记录这次请求对应的运行 ID，列表可能延迟，同一提交可能有多次运行，不要立即重复触发。
 
-### 5.2 生成 Release 草稿
+### 5.2 测试版与正式晋升
+
+- Beta 版本为源码下一补丁版本加 `-beta.N`。N 取 `git rev-list --first-parent --count HEAD`，从仓库根提交开始，包含文档提交，合并只计一次。使用完整历史，同 SHA 重跑不涨号，不允许强推改写计数。运行 `pnpm exec node scripts/ci/beta-version.mjs` 可预览。
+- develop 推送或手动 beta 仅发布 Windows x64。先验签和核对版本化预发布资产，再更新 `desktop-beta` 预发布入口，不占 Latest。手动 build 验证五平台，无公开发布。首次晋升前 GitHub 默认分支可能尚未列出 beta 选项，使用 develop 推送触发。已有版本标签不得覆盖。
+- Beta 安装包使用 `com.ai00-x.desktop.beta`、Ai00-X Beta 数据目录、测试服、2110 和 3220 端口。配置只在临时 runner 中生成，裸跑本地源码不等同于安装 Beta。测试时不要用同一环境变量强制两个客户端共用数据、模型或 DSH 目录。
+- 组件通道为 `engine-beta`、`dsh-beta`、`jev-beta`，独立三段版本。签名清单含 channel。Beta 的模型快照取自 `beta-models-manifest.json`，兼容的远端权重可复用。Beta 镜像命令在第 8 节参数后加 `--channel beta`，目标为 `resources/beta/`。正式版只读 stable 或旧版未标通道清单。
+- 验收后在 develop 的本地控制台选择「合并并发布正式版」。同 SHA 的 CI、五平台 build 必须成功，master 必须是 develop 的祖先。默认正式补丁号加一，可指定更高版本。确认后在隔离目录同步版本和锁文件，原子快进远端 master、develop，触发正式版本发布。随后本地执行 `git pull --ff-only origin develop`。普通 Git 合并不自动改版本。若工作流失败，先查草稿和标签，不重复晋升。
+
+### 5.3 生成正式 Release 草稿
+
+以下正式版命令切到 master 并重新核对 `$sha = git rev-parse origin/master` 后使用。不要与控制台晋升同版本并行执行。
 
 先确认没有同版本草稿、标签或并发任务。版本输入使用三段数字，不带 v，各段不超过 65535，不低于源码版本且高于已有稳定标签。下面命令沿用已核对的 `$sha`。
 
@@ -122,7 +132,7 @@ gh workflow run desktop-package.yml --ref master -f mode=draft -f version=$versi
 
 工作流在 runner 内同步版本，不回写本地。完成后用 `gh release view "v$version" --json isDraft,isPrerelease,targetCommitish,assets,url` 核对。检查五平台附件、安装升级和签名后，在已授权的情况下公开这份草稿。已有草稿不要再用 publish 重建同版本。
 
-### 5.3 自动公开，以下路径只选一种
+### 5.4 自动公开，以下路径只选一种
 
 - **手动触发自动发布**。没有同版本草稿时，用上节命令将 `mode=draft` 改为 `mode=publish`。工作流创建草稿，上传并比对远端附件数量、状态、大小、SHA-256，复核版本后公开成 Latest。
 - **推送版本号自动发布**。仅在明确要求正式发布时改客户端根 `package.json` 的 version，执行 `pnpm run sync-version`，审核生成差异并验证后推送 master。[Release On Version Bump](../.github/workflows/release-please.yml) 会检测版本变化并在标签不存在时调用 publish。普通推送的版本检测成功可能只代表跳过，必须核对实际 Release。
@@ -165,7 +175,7 @@ cargo test --release --locked -p ai00-x-desktop --lib -- components::tests::loca
 
 变量指向包含通道文件夹的父目录。未设置第一个变量时用例会直接返回，不能把它计作真实签名包验收。测试完成后恢复这两个进程环境变量原值。
 
-4. **上架**。有授权后更新 GitHub 同名预发布标签 `engine-stable`、`dsh-stable` 或 `jev-stable`，保持非 Latest。先上传带版本归档并回读校验，最后切换签名与清单。保留旧归档，验证公共入口实际返回匹配的文件对。本地签名完成不代表已经上架。
+4. **上架**。有授权后更新 GitHub 同名预发布标签，正式通道使用 `engine-stable`、`dsh-stable` 或 `jev-stable`，测试通道使用 `engine-beta`、`dsh-beta` 或 `jev-beta`，保持非 Latest。先上传带版本归档并回读校验，最后切换签名与清单。保留旧归档，验证公共入口实际返回匹配的文件对。本地签名完成不代表已经上架。
 5. **模型**。先上架已授权权重到自有库，核对两站下载摘要，再更新对应目录或组件清单。JEV 主干和头一起验收。DeskForge 的主模型、mmproj、提示词、模板不能跨版本混搭。GUI 兼容更新保持白名单路径，格式变化需先准备兼容引擎和宿主。不要用下面的资源同步命令上传模型权重。
 
 ## 8. 国内外镜像与 Loader 验收

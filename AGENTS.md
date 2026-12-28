@@ -1,5 +1,7 @@
 # AGENTS.md
 
+日常开发在 `develop`，代码推送会自动构建 Windows Beta 并公开为预发布。Beta 序号取完整第一父链提交数。正式版在 `master`，经授权用本地控制台「合并并发布正式版」自动递增补丁号。禁止将 Beta 清单同步到正式镜像。
+
 **修改、提交、构建、发布和在线更新前必读**：[客户端发布与更新操作手册](docs/release-runbook.md)。仅验证构建用 `mode=build`。推送根 `package.json` 的版本变更可能自动公开 Release。发布控制台只留本机。
 
 ## Project Overview

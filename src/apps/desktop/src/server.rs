@@ -39,7 +39,7 @@ fn static_dir_candidates(rel_from_dist: &str, public_rel: Option<&str>) -> Vec<s
 fn wallpaper_dir() -> String {
     dirs::data_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("Ai00-X")
+        .join(ai00_x_core::APP_DATA_NAME)
         .join("wallpapers")
         .to_string_lossy()
         .to_string()

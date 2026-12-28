@@ -34,7 +34,11 @@ use dsh_versions_gen::{BUNDLED_PLUGINS, DSH_NPM_SPEC, NODE_VERSION, NPM_REGISTRY
 /// sidecar 专用 profile 名（bundles: base + web-app + ai-bridge）。
 const DSH_PROFILE: &str = "ai00x";
 /// sidecar 端口（避开用户手跑 dsh web 的默认 3080）。
-const DSH_PORT: u16 = 3210;
+const DSH_PORT: u16 = if option_env!("AI00_BETA").is_some() {
+    3220
+} else {
+    3210
+};
 
 /// 安装/运行阶段（推给前端 `dsh://phase` 事件）。
 #[derive(Debug, Clone, Serialize)]
@@ -154,7 +158,7 @@ pub fn dsh_home() -> PathBuf {
     }
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("Ai00-X")
+        .join(ai00_x_core::APP_DATA_NAME)
         .join("dsh")
 }
 
@@ -1899,7 +1903,11 @@ fn cua_proxy_script() -> Option<String> {
 }
 
 pub fn managed_vision_file() -> Option<PathBuf> {
-    Some(dirs::data_dir()?.join("Ai00-X").join("agent-vision.json"))
+    Some(
+        dirs::data_dir()?
+            .join(ai00_x_core::APP_DATA_NAME)
+            .join("agent-vision.json"),
+    )
 }
 
 /// 岛内 CUA 本地视觉（`window_vision action:"ground"`）环境变量：
@@ -1996,7 +2004,9 @@ pub fn resolve_vision_gguf_ref() -> Option<String> {
     }
     let mut candidates = Vec::new();
     if let Some(data_dir) = dirs::data_dir() {
-        let file = data_dir.join("Ai00-X").join("gguf-model-dirs.json");
+        let file = data_dir
+            .join(ai00_x_core::APP_DATA_NAME)
+            .join("gguf-model-dirs.json");
         if let Ok(text) = std::fs::read_to_string(file) {
             if let Ok(dirs) = serde_json::from_str::<Vec<String>>(&text) {
                 for dir in dirs {
@@ -3194,7 +3204,10 @@ async fn spawn_sidecar() -> Result<(), String> {
         .arg("--port")
         .arg(dsh_port().to_string())
         .arg("--trusted-host")
-        .arg("127.0.0.1:2100")
+        .arg(format!(
+            "127.0.0.1:{}",
+            ai00_x_core::service::config::server_endpoints::LOCAL_EMBEDDED_SERVER_PORT
+        ))
         .arg("--trusted-host")
         .arg("tauri.localhost")
         .env("DSH_HOME", dsh_home())

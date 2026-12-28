@@ -1,0 +1,412 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-28T11:08:51.593734+00:00",
+  "components": {
+    "asr": {
+      "models": {
+        "Qwen3-ASR-0.6B-Q8_0": {
+          "name": "Qwen3-ASR-0.6B-Q8_0.gguf",
+          "size": 804749536,
+          "hash": "sha256:05c9e10cecb37f6fc0cac0e786195dba82f12c15021f0b8a09473dbf3b6f090d",
+          "url": "asr/Qwen3-ASR-0.6B-Q8_0.gguf",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "mmproj-Qwen3-ASR-0.6B-Q8_0": {
+          "name": "mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
+          "size": 214392544,
+          "hash": "sha256:3b5e371a03e7d14bc1b5a66f38ff3c5eec3a99b3f96deb72b3814da9adafb16d",
+          "url": "asr/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        }
+      }
+    },
+    "embedding": {
+      "models": {
+        "config": {
+          "name": "config.json",
+          "size": 287,
+          "hash": "sha256:a6fabae6eeeb6389eb9c66ad2930853df83a2754978a66ee763bf70ae717378f",
+          "url": "embedding/embeddinggemma-model2vec-256d/config.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "model": {
+          "name": "model.safetensors",
+          "size": 130934872,
+          "hash": "sha256:9ea4f9cc0ddc3b614ecab48742f02f0abf507bb9f4f6c0640aac96e8b5bbacea",
+          "url": "embedding/embeddinggemma-model2vec-256d/model.safetensors",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "modules": {
+          "name": "modules.json",
+          "size": 278,
+          "hash": "sha256:a68dcbed0429dcdd5bfdca92b0b03cc30d09122c0a3fcf4758787d4b244e45b2",
+          "url": "embedding/embeddinggemma-model2vec-256d/modules.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "README": {
+          "name": "README.md",
+          "size": 3974,
+          "hash": "sha256:678519434fa4da0de353bdf5ac8ecec1570e2395e69634f65b7cea43218434e3",
+          "url": "embedding/embeddinggemma-model2vec-256d/README.md",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tokenizer": {
+          "name": "tokenizer.json",
+          "size": 8620006,
+          "hash": "sha256:d0e66a0ca8561df199c34a415ef7735a6a7ce108a166368eb5016e006eb1b2f7",
+          "url": "embedding/embeddinggemma-model2vec-256d/tokenizer.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        }
+      }
+    },
+    "llm": {
+      "models": {
+        "MiniCPM5-2B-Q8_0": {
+          "name": "MiniCPM5-2B-Q8_0.gguf",
+          "size": 2679710688,
+          "hash": "sha256:c5415f8989bf88a8288f1b55a3cc371af53c07b0faa220a63bd7a990cfaba078",
+          "url": "llm/MiniCPM5-2B-Q8_0.gguf",
+          "required": true
+        },
+        "Qwen3.8-27B-UD-Q4_K_M": {
+          "name": "Qwen3.8-27B-UD-Q4_K_M.gguf",
+          "size": 16464440224,
+          "hash": "sha256:322e194ff79741c7baa497c240f677f54b201b0efab44ca8e50f122b39123482",
+          "url": "llm/Qwen3.8-27B-UD-Q4_K_M.gguf",
+          "required": true
+        },
+        "Spark-X2.5-4B-Q8_0": {
+          "name": "Spark-X2.5-4B-Q8_0.gguf",
+          "size": 4375021152,
+          "hash": "sha256:5c2c3c190e4337e1016b8593ca8e26e8b18c972200b107385d4ec61a25d9dea2",
+          "url": "llm/Spark-X2.5-4B-Q8_0.gguf",
+          "required": true
+        }
+      }
+    },
+    "rwkv": {
+      "models": {
+        "router-0.1B-int8": {
+          "name": "router-0.1B-int8.st",
+          "size": 251173624,
+          "hash": "sha256:d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+          "url": "rwkv/router-0.1B-int8.st",
+          "required": true
+        },
+        "router_head": {
+          "name": "router_head.json",
+          "size": 4263041,
+          "hash": "sha256:a8bb5d6d6bd2a354f8013cd64793db37cc8c1a9c92d3b3dfe4e3cf78b53ff69b",
+          "url": "rwkv/router_head.json",
+          "required": true
+        },
+        "rwkv7-3B-int8": {
+          "name": "rwkv7-3B-int8.st",
+          "size": 3295783296,
+          "hash": "sha256:b5c717ed4ebe3d6e41e1def629f7279dcbbd5d8fd77f86cd17023d6c228ccd8d",
+          "url": "rwkv/rwkv7-3B-int8.st",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "rwkv7-7B-int8": {
+          "name": "rwkv7-7B-int8.st",
+          "size": 7898815456,
+          "hash": "sha256:62c9be179be5b16657f4fb3477c6595b1dd4eadc554409c9d35191799c2610b7",
+          "url": "rwkv/rwkv7-7B-int8.st",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "vocab": {
+          "name": "vocab.json",
+          "size": 1585757,
+          "hash": "sha256:d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0",
+          "url": "rwkv/vocab.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        }
+      }
+    },
+    "sa3": {
+      "models": {
+        "bottleneck_params": {
+          "name": "bottleneck_params.json",
+          "size": 11935,
+          "hash": "sha256:05e88a3a73433ead135a24f6c8595b1f2f7472748287e577e15f32379569e51b",
+          "url": "sa3/bottleneck_params.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "decoder_fused_wn": {
+          "name": "decoder_fused_wn.mnn",
+          "size": 55427556,
+          "hash": "sha256:8643643ed6b610078fb9ee2b2cd3430030d0dc7754418d37c8c8563037af93b7",
+          "url": "sa3/decoder_fused_wn.mnn",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "dit_music_int8": {
+          "name": "dit_music_int8.mnn",
+          "size": 466816568,
+          "hash": "sha256:fa0ec85cf950960764c02ab23c4c0f12308b4cd91bba3b0fbe7c1543ddd88e51",
+          "url": "sa3/dit_music_int8.mnn",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "dit_sfx_int8": {
+          "name": "dit_sfx_int8.mnn",
+          "size": 466816568,
+          "hash": "sha256:2b9f63c2581ff4d4f5ff28ba1bc4aa6ca0e1f4723c9fe2037cf729019267cb96",
+          "url": "sa3/dit_sfx_int8.mnn",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "encoder_int8": {
+          "name": "encoder_int8.mnn",
+          "size": 54733576,
+          "hash": "sha256:455254e8e271a050c01bf55451f85633dadf7e38e0f868936b9fd7cccf2328b0",
+          "url": "sa3/encoder_int8.mnn",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "MNN": {
+          "name": "MNN.dll",
+          "size": 25745920,
+          "hash": "sha256:297ca130caec34b1ce3546fa610ecd74b292c276a7c3f17c5004f311c5188584",
+          "url": "sa3/MNN.dll",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "mnn_dit_bridge": {
+          "name": "mnn_dit_bridge.dll",
+          "size": 33280,
+          "hash": "sha256:2a7b1970de281a48fc987bcd7175a982b7d078e6fadb1c1902d93f4646b1e32b",
+          "url": "sa3/mnn_dit_bridge.dll",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "number_conditioner_music_int8": {
+          "name": "number_conditioner_music_int8.mnn",
+          "size": 210348,
+          "hash": "sha256:e95c900fd2a450a335931dd7b3209ec17667247da871b4529aa5fddac567bb6c",
+          "url": "sa3/number_conditioner_music_int8.mnn",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "number_conditioner_sfx_int8": {
+          "name": "number_conditioner_sfx_int8.mnn",
+          "size": 210348,
+          "hash": "sha256:c0e99db44025b16b037092919f555d5f81e2ada220f2356fda1ab40827125326",
+          "url": "sa3/number_conditioner_sfx_int8.mnn",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "text_encoder_int4": {
+          "name": "text_encoder_int4.mnn",
+          "size": 564322808,
+          "hash": "sha256:e74c1285c7ecb34cee5866da38fc8a0b53a885cb1c61b4f72ea16194d38e44af",
+          "url": "sa3/text_encoder_int4.mnn",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tokenizer": {
+          "name": "tokenizer.json",
+          "size": 34362429,
+          "hash": "sha256:7794135caa3ea73918949c902a781cc61dab674a4b59c17d85931c77c1114cbd",
+          "url": "sa3/tokenizer.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        }
+      }
+    },
+    "tts": {
+      "models": {
+        "qwen3_assets": {
+          "name": "qwen3_assets.gguf",
+          "size": 406374528,
+          "hash": "sha256:57bd3102826753051790750e7ac03439b04827e6cb24d1d28d6b1124e765bce3",
+          "url": "tts/gguf_q4_k_m/qwen3_assets.gguf",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "qwen3_tts_predictor": {
+          "name": "qwen3_tts_predictor.gguf",
+          "size": 151124320,
+          "hash": "sha256:42c89bdea05c42afa5ea8f5d97ece0d7e62114416ab4262c8524531688c890c0",
+          "url": "tts/gguf_q4_k_m/qwen3_tts_predictor.gguf",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "qwen3_tts_talker": {
+          "name": "qwen3_tts_talker.gguf",
+          "size": 854988000,
+          "hash": "sha256:d3d765be5e9e1da8d502651544b99c245c69f73e7e080927831a8db90891aeec",
+          "url": "tts/gguf_q4_k_m/qwen3_tts_talker.gguf",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "aiden": {
+          "name": "aiden.json",
+          "size": 34801,
+          "hash": "sha256:8d0fd5776770b65b70343aa0da90fa6396c572e3a8c8fc6ef274abe5fcce9ae5",
+          "url": "tts/preset_speakers/aiden.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "dylan": {
+          "name": "dylan.json",
+          "size": 34891,
+          "hash": "sha256:79792811dd2c55be7ca59da9c529cac838a0b98c7e00cd5f2333592b0ea92ac1",
+          "url": "tts/preset_speakers/dylan.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "eric": {
+          "name": "eric.json",
+          "size": 34778,
+          "hash": "sha256:b14c5345edb4a5f7cffd72f2c12c8446852199c1733d3b2f25aa983753c67f47",
+          "url": "tts/preset_speakers/eric.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "index": {
+          "name": "index.json",
+          "size": 829,
+          "hash": "sha256:e3414dfcca8b72236b5d871956582aba97516ca0db7f3c27e475964428746e75",
+          "url": "tts/preset_speakers/index.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "ono_anna": {
+          "name": "ono_anna.json",
+          "size": 34838,
+          "hash": "sha256:15d9af99bc148e404a151baf7ea434526822ffb280b4094fda0f14acafda378d",
+          "url": "tts/preset_speakers/ono_anna.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "ryan": {
+          "name": "ryan.json",
+          "size": 34802,
+          "hash": "sha256:9c87c5e8132105cbac8ae589c2b072340201304add3eea133339cb967d8a8c52",
+          "url": "tts/preset_speakers/ryan.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "serena": {
+          "name": "serena.json",
+          "size": 34911,
+          "hash": "sha256:cf0b1efd55475d40bcc474dbe1547e224a485b87214855364065731082e24e1f",
+          "url": "tts/preset_speakers/serena.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "sohee": {
+          "name": "sohee.json",
+          "size": 34804,
+          "hash": "sha256:442f97f60cc0affd23953067a67a3d370b340a217ca899207e75f398fc72d8bf",
+          "url": "tts/preset_speakers/sohee.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "uncle_fu": {
+          "name": "uncle_fu.json",
+          "size": 34818,
+          "hash": "sha256:29fdad8631355619130a76a771970436c68de650d59149e40ba0f8294ddb3690",
+          "url": "tts/preset_speakers/uncle_fu.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "vivian": {
+          "name": "vivian.json",
+          "size": 34862,
+          "hash": "sha256:fbb63526a45172a28aebdb6cb6639ceaf9b22a9839fde1bacdef12a3c15498d0",
+          "url": "tts/preset_speakers/vivian.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tokenizer": {
+          "name": "tokenizer.json",
+          "size": 11423986,
+          "hash": "sha256:09267689b8362020b9763b65dd5be7e086b31e28d72e02837a9e781de9a91bc7",
+          "url": "tts/tokenizer/tokenizer.json",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "qwen3_tts_mtmd_decoder": {
+          "name": "mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf",
+          "size": 446422912,
+          "hash": "sha256:6fd65188839bcd6ecc91b277ad471e22a0edfada4699a0fe82f1165c18cfcce2",
+          "url": "tts/mtmd/mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        }
+      }
+    },
+    "gui": {
+      "version": "3.0.0",
+      "models": {
+        "ai00-gui-v3-f16": {
+          "name": "ai00-gui-v3-f16.gguf",
+          "size": 80435203,
+          "hash": "sha256:da6899cd542154ae47f6e609c68b777c8080c9a2b0ee1777736e80804dbcacce",
+          "url": "gui/ai00-gui-v3-f16.gguf",
+          "required": true
+        }
+      }
+    }
+  },
+  "hosts": {
+    "ms": {
+      "name": "ModelScope",
+      "base": "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master"
+    },
+    "hf": {
+      "name": "HuggingFace",
+      "base": "https://huggingface.co/cgisky/ai00-x/resolve/main"
+    }
+  },
+  "channel": "beta"
+}

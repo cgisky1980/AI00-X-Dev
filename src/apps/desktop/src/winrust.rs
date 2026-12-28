@@ -237,7 +237,15 @@ fn detect() -> WinrustStatus {
 /// Local cache for downloaded WinRust installers.
 fn installer_cache_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
-        .map(|p| PathBuf::from(p).join("com.ai00-x.desktop").join("winrust"))
+        .map(|p| {
+            PathBuf::from(p)
+                .join(if option_env!("AI00_BETA").is_some() {
+                    "com.ai00-x.desktop.beta"
+                } else {
+                    "com.ai00-x.desktop"
+                })
+                .join("winrust")
+        })
         .unwrap_or_else(|| std::env::temp_dir().join("ai00-x-winrust"))
 }
 

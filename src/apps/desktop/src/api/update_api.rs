@@ -11,7 +11,7 @@ async fn latest(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>,
     let target = tauri_plugin_updater::target().ok_or("unsupported platform")?;
     let mut jobs = tokio::task::JoinSet::new();
     for base in [
-        "https://github.com/cgisky1980/AI00-X/releases/latest/download",
+        crate::channels::RELEASE_BASE,
         crate::channels::MIRRORS[0],
         crate::channels::MIRRORS[1],
     ] {
@@ -30,7 +30,16 @@ async fn latest(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>,
             let meta: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
             let artifact = &meta["platforms"][&platform];
             let v = semver::Version::parse(meta["version"].as_str()?).ok()?;
-            if !v.pre.is_empty() || !v.build.is_empty() {
+            let beta = crate::channels::BETA;
+            let valid_pre = if beta {
+                v.pre
+                    .as_str()
+                    .strip_prefix("beta.")
+                    .is_some_and(|n| n.parse::<u64>().is_ok())
+            } else {
+                v.pre.is_empty()
+            };
+            if !crate::channels::accepts(&meta) || !valid_pre || !v.build.is_empty() {
                 return None;
             }
             if v <= semver::Version::parse(&handle.package_info().version.to_string()).ok()? {
@@ -56,11 +65,10 @@ async fn latest(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>,
                 {
                     return None;
                 }
-                if !u
-                    .download_url
-                    .as_str()
-                    .starts_with("https://github.com/cgisky1980/AI00-X/releases/download/")
-                {
+                let tag = format!("v{v}");
+                if !u.download_url.as_str().starts_with(&format!(
+                    "https://github.com/cgisky1980/AI00-X/releases/download/{tag}/"
+                )) {
                     return None;
                 }
             }
