@@ -8,8 +8,12 @@ export interface BaseLook {
 }
 
 // Approved B proportions. Keep the origin on the body centerline for wearable layers.
-export function BaseAvatar({ direction, look }: { direction: BaseDirection; look: BaseLook }) {
+export function BaseAvatar({ direction, look, progress = 0 }: { direction: BaseDirection; look: BaseLook; progress?: number }) {
   const side = direction === 'L' || direction === 'R';
+  const t = direction === 'F' ? progress : 0;
+  const lift = Math.sin(Math.PI / 2 * Math.min(1, t * 5, (1 - t) * 4)) ** 2;
+  const sway = Math.sin((t - 0.2) * Math.PI * 8) * lift;
+  const tilt = `translate(0 ${-3 * lift + sway}) rotate(${-5 * lift + sway} 0 175)`;
   return (
     <svg viewBox="-180 0 360 360" width="100%" height="100%" aria-hidden="true"
       strokeLinecap="round" strokeLinejoin="round" fill="#56454a">
@@ -24,12 +28,14 @@ export function BaseAvatar({ direction, look }: { direction: BaseDirection; look
         </g>
       ) : (
         <>
-          {look.hair && direction === 'F' && <Behind />}
-          {direction === 'B' ? <Back /> : <Body />}
+          {look.hair && direction === 'F' && <g transform={tilt}><Behind /></g>}
+          {direction === 'B' ? <Back /> : <Body lift={lift} sway={sway} />}
           <Clothing direction={direction} look={look} />
+          <g transform={tilt}>
           <Head />
-          {direction === 'F' && <Expression />}
+          {direction === 'F' && <Expression blink={Math.abs(t - 0.46) < 0.028} />}
           {look.hair && (direction === 'F' ? <Fringe /> : <BackHair />)}
+          </g>
         </>
       )}
     </svg>
@@ -86,15 +92,32 @@ function Back() {
   );
 }
 
-function Body() {
+function Body({ lift, sway }: { lift: number; sway: number }) {
+  // Elbow leads the wrist. The hand rotates about the end of the forearm.
+  const angle = (-23 - 142 * lift + 12 * sway) * Math.PI / 180;
+  const ex = 53 + 21 * lift;
+  const ey = 222 - 13 * lift;
+  const x = ex - 27 * Math.sin(angle);
+  const y = ey + 27 * Math.cos(angle);
+  const dx = 8 * Math.cos(angle);
+  const dy = 8 * Math.sin(angle);
+  const arm = lift ? `L39 218Q${ex - 6} ${ey + 16} ${ex + 9 * lift - 6} ${ey + 9}
+    Q${ex + 18 * lift - 9} ${ey + 8} ${x - dx} ${y - dy}L${x + dx} ${y + dy}
+    L${ex + 9 - 16 * lift} ${ey - 9}Q46 183 16 185` :
+    'L39 218L57 249Q52 259 59 263L64 269Q73 273 78 265Q83 257 71 246L55 212Q45 183 16 185';
   return (
     <g data-part="body">
       <g data-part="silhouette">
-        <path d="M-15 165L-16 185Q-45 183 -55 212L-71 246Q-83 257 -78 265Q-73 273 -64 269L-59 263Q-52 259 -57 249L-39 218L-39 245Q-47 277 -39 323L-48 334Q-53 346 -38 346H-23Q-15 345 -18 335L-19 317L-7 286H7L19 317L18 335Q15 345 23 346H38Q53 346 48 334L39 323Q47 277 39 245L39 218L57 249Q52 259 59 263L64 269Q73 273 78 265Q83 257 71 246L55 212Q45 183 16 185L15 165Z" fill="#ffdfcc" stroke="#432834" strokeWidth="2.7"/>
+        <path d={`M-15 165L-16 185Q-45 183 -55 212L-71 246Q-83 257 -78 265Q-73 273 -64 269L-59 263Q-52 259 -57 249L-39 218L-39 245Q-47 277 -39 323L-48 334Q-53 346 -38 346H-23Q-15 345 -18 335L-19 317L-7 286H7L19 317L18 335Q15 345 23 346H38Q53 346 48 334L39 323Q47 277 39 245${arm}L15 165Z`} fill="#ffdfcc" stroke="#432834" strokeWidth="2.7"/>
         <path d="M-58 261Q-67 264 -62 254M-76 263L-73 265M-71 266L-69 267" fill="none" stroke="#432834" strokeWidth="1.1"/>
-        <g transform="scale(-1 1)">
+        {lift > 0 ? (
+          <g transform={`translate(${x} ${y}) rotate(${angle * 180 / Math.PI + sway * 10})`}>
+            <ellipse rx="7.6" ry="4" fill="#ffdfcc" />
+            <path d="M-8 -2Q-15 5 -16 11Q-15 16 -10 12L-8 10L-8 23Q-6 29 -3 23L-2 15L0 26Q4 30 5 24L5 15L8 23Q12 26 12 20L10 12Q16 21 17 14L9 1L8 -2" fill="#ffdfcc" stroke="#432834" strokeWidth="2.5"/>
+          </g>
+        ) : <g transform="scale(-1 1)">
           <path d="M-58 261Q-67 264 -62 254M-76 263L-73 265M-71 266L-69 267" fill="none" stroke="#432834" strokeWidth="1.1"/>
-        </g>
+        </g>}
         <path d="M-14 177V187Q0 194 14 187V177Z" fill="#efa597"/>
       </g>
       <g data-part="briefs">
@@ -125,9 +148,10 @@ function Head() {
   );
 }
 
-function Expression() {
+function Expression({ blink }: { blink: boolean }) {
   return (
     <g data-part="expression">
+      {blink ? <path d="M-51 124Q-34 110 -17 124M17 124Q34 110 51 124" fill="none" stroke="#351e27" strokeWidth="4"/> : <>
       <g transform="translate(-34 121) rotate(3)">
         <path d="M-20 3Q-20 -19 0 -18Q18 -18 19 5Q10 18 -10 15Q-16 14 -20 3" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
         <ellipse cx="1" cy="0" rx="14" ry="16" fill="#191727" stroke="#351e27" strokeWidth="0"/>
@@ -156,6 +180,7 @@ function Expression() {
           <path d="M-18 -26Q-6 -34 11 -27" fill="none" stroke="#282235" strokeWidth="2.3"/>
         </g>
       </g>
+      </>}
       <ellipse cx="-52" cy="142" rx="13" ry="6" fill="#ffad9e" stroke="#351e27" strokeWidth="0"/>
       <path d="M-59 143L-56 139M-53 144L-50 140M-47 144L-44 140" fill="none" stroke="#e97d78" strokeWidth="1.1"/>
       <g transform="scale(-1 1)">
