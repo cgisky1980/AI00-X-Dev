@@ -79,7 +79,6 @@ ai00-run = { workspace = true }
 # 无头浏览器抓取（headless_fetch.rs）
 chromiumoxide = { workspace = true }
 bytes = "1"
-win32job = "2"
 tokio-tungstenite = "0.24"
 once_cell = { workspace = true }
 zip = { workspace = true }
@@ -134,7 +133,6 @@ base64 = { workspace = true }
 fx-torrent = { version = "0.9", features = ["ed25519-dalek"] }
 # fx-torrent 的 Callback trait 需要 fx-callback 在作用域内才能调用 torrent.subscribe()
 fx-callback = "2.0"
-uiautomation = "0.25.1"
 tauri-plugin-clipboard-manager = "2.3.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -152,6 +150,7 @@ objc2-vision = { version = "0.3.2", features = ["VNRecognizeTextRequest", "VNReq
 objc2-metal = { version = "0.3", features = ["MTLDevice", "std"] }
 
 [target.'cfg(windows)'.dependencies]
+uiautomation = "0.25.1"
 webview2-com = "0.38.2"
 wv-windows = { package = "windows", version = "0.61" }
 win32job = { workspace = true }
