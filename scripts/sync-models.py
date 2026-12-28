@@ -91,6 +91,7 @@ JEV_RELEASE_HEADS = {
 }
 JEV_VERSION_RE = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}"
 JEV_MANIFEST = "jev/manifest.json"
+GUI_MODEL = "gui/ai00-gui-v3-f16.gguf"
 JEV_COMPANIONS = {"rwkv/rwkv-3B-int8.st", "rwkv/vocab.json", "rwkv/states/chat.safetensors"}
 
 
@@ -132,6 +133,9 @@ def collect_local_files(local_dir: Path) -> dict[str, int]:
         for name in sorted(names):
             p = Path(root) / name
             if name.startswith(".") or name == "manifest.json" or not p.is_file():
+                continue
+            rel = p.relative_to(local_dir).as_posix()
+            if rel.startswith("gui/") and rel != GUI_MODEL:
                 continue
             if p.resolve().is_relative_to(local_dir / "jev"):
                 raise ValueError(f"unexpected link into JEV: {p}")
@@ -379,7 +383,7 @@ def build_manifest(local_dir: Path, files: dict[str, int], prev: dict,
         # A JEV head can be replaced in place without changing its byte size.
         # Always recompute its digest so a stale manifest cannot bless changed
         # weights.  Other model entries retain the historical fast path.
-        if old and old.get("size") == size and not path.startswith("jev/") and path not in companions:
+        if old and old.get("size") == size and not path.startswith(("jev/", "gui/")) and path not in companions:
             # path+size unchanged: reuse the semantic key and cached hash
             entry = dict(old)
             key = old_key
@@ -401,6 +405,9 @@ def build_manifest(local_dir: Path, files: dict[str, int], prev: dict,
                 "required": bool(old.get("required", True)) if old else True,
             }
         comp["models"][key] = entry
+        if path == GUI_MODEL:
+            comp["version"] = "3.0.0"
+            entry["required"] = True
 
     return {
         "version": prev.get("version", "2.0.0"),
@@ -459,6 +466,12 @@ def plan_upload(host: str, remote: dict[str, int], files: dict[str, int],
     if not isinstance(prev, dict) or not isinstance(prev.get("components"), dict):
         raise ValueError(f"invalid {host} manifest")
     components = merge_jev(manifest["components"], files, prev)
+    if GUI_MODEL not in files and "gui" in prev["components"]:
+        components["gui"] = prev["components"]["gui"]
+    elif GUI_MODEL in files:
+        before = prev["components"].get("gui", {}).get("models", {}).get(Path(GUI_MODEL).stem, {})
+        if before.get("hash") != components["gui"]["models"][Path(GUI_MODEL).stem]["hash"]:
+            changed.add(GUI_MODEL)
     manifest = {**manifest, "components": components}
     for component in ("jev", "rwkv") if JEV_MANIFEST in files else ("jev",):
         previous = prev["components"].get(component, {}).get("models", {})
