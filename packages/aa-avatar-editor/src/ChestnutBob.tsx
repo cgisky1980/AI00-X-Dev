@@ -41,14 +41,12 @@ export function BackHair() {
 export function SideHair() {
   return (
     <g data-part="SideHair">
-      <path d="M-91 112Q-103 67 -63 32C-14 -8 79 6 85 87Q87 146 98 159L85 152Q83 192 21 189L30 183Q1 192 -23 181L0 150L-19 129L-29 158Q-41 134 -36 78L-53 93L-46 65Q-53 87 -91 112Z" fill="#502c31" stroke="#351e27" strokeWidth="3.6"/>
+      <path d="M-91 112Q-103 67 -63 32C-14 -8 79 6 85 87Q87 146 98 159L85 152Q83 192 21 189L30 183Q1 192 -23 181Q-4 164 3 137L1 111Q-14 110 -18 128L-29 150Q-41 134 -36 78L-53 93L-46 65Q-53 87 -91 112Z" fill="#502c31" stroke="#351e27" strokeWidth="3.6"/>
       <path d="M12 143Q-4 172 -17 180Q28 175 36 135Q42 164 26 178Q72 176 72 119Q92 193 27 185L33 178L-12 183Z" fill="#321e28"/>
       <path d="M-82 76Q-56 11 14 21Q-49 24 -82 76M23 25Q70 33 78 93Q63 39 23 25M-28 55Q9 33 53 61L34 55L41 62L16 53L23 59L4 55L-9 59L-4 53Z" fill="#814846"/>
       <path d="M-14 33L0 30M5 30L9 30M32 51L40 54" fill="none" stroke="#ffe2c9" strokeWidth="2.7"/>
       <path d="M-74 83Q-66 59 -44 46M40 39Q73 67 67 111M-26 68L-20 103" fill="none" stroke="#321e28" strokeWidth="1.2"/>
       <path d="M-26 71L-5 84M-28 80L-9 92" fill="none" stroke="#fff2cc" strokeWidth="3"/>
-      <ellipse cx="5" cy="130" rx="15" ry="17" fill="#ffdfcc" stroke="#351e27" strokeWidth="2.7"/>
-      <path d="M-4 130Q2 111 14 129Q7 125 6 139Z" fill="#ed9b8c"/>
     </g>
   );
 }
