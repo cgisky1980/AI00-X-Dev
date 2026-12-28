@@ -28,6 +28,7 @@ jobs:
       nightly_version: ${{ steps.check.outputs.nightly_version }}
     steps:
       - uses: actions/checkout@v4
+        with:
           fetch-depth: 0
 
       - name: Check for recent changes
