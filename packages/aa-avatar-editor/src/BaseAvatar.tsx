@@ -73,10 +73,10 @@ function Clothing({ colors, direction, look }: { colors: Palette; direction: Bas
 function lowerBody(pose: Pose, rear: boolean) {
   const leg = (sign: number) => {
     const raise = Math.max(0, pose.swing * sign) * 13;
-    const foot = 346 - 33 * pose.sit - raise - 3 * pose.sit;
-    const x = sign * (29 + pose.sit * 13);
-    const knee = 308 - pose.sit * 20 - raise * 0.5;
-    const ankle = foot - 20 + 6 * pose.sit;
+    const foot = 346 - 33 * pose.sit - raise + 2 * pose.step ** 2;
+    const x = sign * (29 + pose.sit * 8 + pose.step * 3);
+    const knee = 308 - pose.sit * 24 - raise * 0.5;
+    const ankle = foot - 20 + 4 * pose.sit;
     const outside = `${x + sign * 10} ${ankle}`;
     const inside = `${x - sign * 10} ${ankle}`;
     const toe = x + sign * (rear ? 13 : 22);
@@ -88,14 +88,22 @@ function lowerBody(pose: Pose, rear: boolean) {
   return leg(-1) + leg(1);
 }
 
+function armContour(pose: Pose, right: boolean) {
+  const delta = (right ? 1 : -1) * pose.step * 7 - pose.sit * 8;
+  const y = 249 + delta;
+  return right
+    ? `L39 218L57 ${y}q-5 10 2 14l5 6q9 4 14 -4q5 -8 -7 -19L55 212Q45 183 16 185`
+    : `M-15 165L-16 185Q-45 183 -55 212L-71 ${y - 3}q-12 11 -7 19q5 8 14 4l5 -6q7 -4 2 -14L-39 218L-39 245`;
+}
+
 function Back({ colors, pose }: { colors: Palette; pose: Pose }) {
   return (
     <g data-part="back">
       <g data-part="silhouette">
-        <path d={`M-15 165L-16 185Q-45 183 -55 212L-71 246Q-83 257 -78 265Q-73 273 -64 269L-59 263Q-52 259 -57 249L-39 218L-39 245${pose.sit || pose.step || pose.swing ? lowerBody(pose, true) : 'Q-47 277 -39 323Q-46 346 -34 346H-22Q-14 346 -20 322L-7 286H7L20 322Q14 346 22 346H34Q46 346 39 323Q47 277 39 245'}L39 218L57 249Q52 259 59 263L64 269Q73 273 78 265Q83 257 71 246L55 212Q45 183 16 185L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
-        <path d="M-76 265L-72 261M-72 268L-68 264" fill="none" stroke="#432834" strokeWidth="1.1"/>
+        <path d={`${armContour(pose, false)}${pose.sit || pose.step || pose.swing ? lowerBody(pose, true) : 'Q-47 277 -39 323Q-46 346 -34 346H-22Q-14 346 -20 322L-7 286H7L20 322Q14 346 22 346H34Q46 346 39 323Q47 277 39 245'}${armContour(pose, true)}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
+        <path transform={`translate(0 ${-pose.step * 7 - pose.sit * 8})`} d="M-76 265L-72 261M-72 268L-68 264" fill="none" stroke="#432834" strokeWidth="1.1"/>
         <g transform="scale(-1 1)">
-          <path d="M-76 265L-72 261M-72 268L-68 264" fill="none" stroke="#432834" strokeWidth="1.1"/>
+          <path transform={`translate(0 ${pose.step * 7 - pose.sit * 8})`} d="M-76 265L-72 261M-72 268L-68 264" fill="none" stroke="#432834" strokeWidth="1.1"/>
         </g>
         <path d="M-14 177V187Q0 194 14 187V177Z" fill={colors.skinShade}/>
       </g>
@@ -124,19 +132,19 @@ function Body({ colors, lift, sway, pose }: { pose: Pose; colors: Palette; lift:
   const arm = lift ? `L39 218Q${ex - 6} ${ey + 16} ${ex + 9 * lift - 6} ${ey + 9}
     Q${ex + 18 * lift - 9} ${ey + 8} ${x - dx} ${y - dy}L${x + dx} ${y + dy}
     L${ex + 9 - 16 * lift} ${ey - 9}Q46 183 16 185` :
-    'L39 218L57 249Q52 259 59 263L64 269Q73 273 78 265Q83 257 71 246L55 212Q45 183 16 185';
+    armContour(pose, true);
   return (
     <g data-part="body">
       <g data-part="silhouette">
-        <path d={`M-15 165L-16 185Q-45 183 -55 212L-71 246Q-83 257 -78 265Q-73 273 -64 269L-59 263Q-52 259 -57 249L-39 218L-39 245${pose.sit || pose.step || pose.swing ? lowerBody(pose, false) : 'Q-47 277 -39 323L-48 334Q-53 346 -38 346H-23Q-15 345 -18 335L-19 317L-7 286H7L19 317L18 335Q15 345 23 346H38Q53 346 48 334L39 323Q47 277 39 245'}${arm}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
-        <path d="M-58 261Q-67 264 -62 254M-76 263L-73 265M-71 266L-69 267" fill="none" stroke="#432834" strokeWidth="1.1"/>
+        <path d={`${armContour(pose, false)}${pose.sit || pose.step || pose.swing ? lowerBody(pose, false) : 'Q-47 277 -39 323L-48 334Q-53 346 -38 346H-23Q-15 345 -18 335L-19 317L-7 286H7L19 317L18 335Q15 345 23 346H38Q53 346 48 334L39 323Q47 277 39 245'}${arm}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
+        <path transform={`translate(0 ${-pose.step * 7 - pose.sit * 8})`} d="M-58 261Q-67 264 -62 254M-76 263L-73 265M-71 266L-69 267" fill="none" stroke="#432834" strokeWidth="1.1"/>
         {lift > 0 ? (
           <g transform={`translate(${x} ${y}) rotate(${angle * 180 / Math.PI + sway * 10})`}>
             <ellipse rx="7.6" ry="4" fill={colors.skin} />
             <path d="M-8 -2Q-15 5 -16 11Q-15 16 -10 12L-8 10L-8 23Q-6 29 -3 23L-2 15L0 26Q4 30 5 24L5 15L8 23Q12 26 12 20L10 12Q16 21 17 14L9 1L8 -2" fill={colors.skin} stroke="#432834" strokeWidth="2.5"/>
           </g>
         ) : <g transform="scale(-1 1)">
-          <path d="M-58 261Q-67 264 -62 254M-76 263L-73 265M-71 266L-69 267" fill="none" stroke="#432834" strokeWidth="1.1"/>
+          <path transform={`translate(0 ${pose.step * 7 - pose.sit * 8})`} d="M-58 261Q-67 264 -62 254M-76 263L-73 265M-71 266L-69 267" fill="none" stroke="#432834" strokeWidth="1.1"/>
         </g>}
         <path d="M-14 177V187Q0 194 14 187V177Z" fill={colors.skinShade}/>
       </g>
@@ -244,7 +252,7 @@ function Profile({ colors, look, pose }: { pose: Pose; colors: Palette; look: Ba
   return (
     <g data-part="side">
       {[-1, 1].map(sign => (
-        <g key={sign} data-part="side-leg" transform={`translate(0 ${-Math.max(0, sign * pose.swing) * 9}) rotate(${sign * pose.step * 27 + pose.sit * 73} 0 274)`}>
+        <g key={sign} data-part="side-leg" transform={`translate(0 ${-Math.max(0, sign * pose.swing) * 9}) rotate(${sign * pose.step * 19 + pose.sit * 73} 0 274)`}>
 
         <path d="M-25 262Q-24 299 -17 316L-18 325L-36 334Q-45 344 -32 346H9Q19 346 14 333Q11 324 16 310L24 261Z" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <path d="M-35 338L-32 341" fill="none" stroke={colors.skinShade} strokeWidth="1.2"/>
@@ -261,7 +269,7 @@ function Profile({ colors, look, pose }: { pose: Pose; colors: Palette; look: Ba
         </g>
       </g>
       <Clothing colors={colors} direction="L" look={look} />
-      <g data-part="side-arm" transform={`rotate(${-pose.step * 34 + pose.sit * 23} 0 202)`}>
+      <g data-part="side-arm" transform={`rotate(${-pose.step * 25 + pose.sit * 23} 0 202)`}>
         <path d="M-14 206Q-14 187 1 187Q17 188 13 210L6 248Q10 262 5 266Q-4 275 -13 265Q-20 257 -12 246Z" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <path d="M-14 263Q-10 265 -9 255M-5 269L-5 265M0 268V265" fill="none" stroke="#432834" strokeWidth="1.2"/>
       </g>
