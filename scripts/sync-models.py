@@ -244,6 +244,9 @@ def collect_signed_updates(root: Path) -> dict[str, int]:
                 add(folder, asset["file"], asset)
         else:
             add(folder, f"{kind}-{data['version']}-windows-x86_64.zip", data)
+    if (root / "local-models-manifest.json").exists():
+        add(root, "local-models-manifest.json")
+        add(root, "local-models-manifest.json.sig")
     for pattern in ("latest-*.json", "resources-manifest-*.json"):
         for path in root.glob(pattern):
             add(root, path.name)

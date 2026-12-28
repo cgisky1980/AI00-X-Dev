@@ -8,6 +8,7 @@ import { getMyProfile, type MemberProfileV1Response } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { storage } from "@/lib/storage";
 import { OnboardingPanel } from "@/pages/OnboardingPanel";
+import { AgentModelSetup } from "@/pages/AgentModelSetup";
 
 // Dev builds skip the (slow) model check; release builds always check so
 // first-run users get ASR/TTS/RWKV models downloaded from the manifest
@@ -76,7 +77,8 @@ export function HomePage() {
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [startupState, setStartupState] = useState<StartupState>("booting");
   const cancelledRef = useRef(false);
-  const initialized = startupState === "ready";
+  const [agentReady, setAgentReady] = useState(import.meta.env.DEV);
+  const initialized = startupState === "ready" && agentReady;
   const initFailed = startupState === "failed";
 
   // 服务端资料是头像门禁的唯一真相；本地旧头像缓存不参与判定。
@@ -493,6 +495,9 @@ export function HomePage() {
     };
   }, [navigate, t, loadProfile]);
 
+  if (startupState === "ready" && editMode && !agentReady) {
+    return <AgentModelSetup done={() => setAgentReady(true)} />;
+  }
   return (
     <div className="h-full min-h-0 w-full p-6">
       <OnboardingPanel

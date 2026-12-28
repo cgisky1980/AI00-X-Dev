@@ -67,7 +67,8 @@ fn local_ref_available(reference: &str) -> bool {
         return false;
     }
     if let Some(key) = reference.strip_prefix("local-model:") {
-        return crate::llama_server_manager::builtin_gguf_entry(key).is_some();
+        return crate::llama_server_manager::builtin_gguf_entry(key).is_some()
+            || (valid_id(key) && installed(key).is_some());
     }
     if let Some(path) = reference.strip_prefix("gguf-local:") {
         return Path::new(path).is_file()
@@ -80,6 +81,14 @@ fn local_ref_available(reference: &str) -> bool {
 pub async fn selected_local_info() -> (String, String, Option<u32>) {
     let reference = selected_local_ref().await;
     if let Some(key) = reference.strip_prefix("local-model:") {
+        if valid_id(key) {
+            if let Some((model, path)) = installed(key) {
+                let cw =
+                    crate::gguf_context::effective_context_window(&path.join(&model.files[0].name))
+                        .await;
+                return (reference, model.name, cw.or(model.context_window));
+            }
+        }
         if let Some(entry) = crate::llama_server_manager::builtin_gguf_entry(key) {
             let path = builtin_model_path(entry);
             let cw = crate::gguf_context::effective_context_window(&path)
@@ -106,9 +115,9 @@ pub async fn selected_local_info() -> (String, String, Option<u32>) {
 }
 
 const SOURCES: &[&str] = &[
-    "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master/local-models-manifest.json",
-    "https://huggingface.co/cgisky/ai00-x/resolve/main/local-models-manifest.json",
-    "https://raw.githubusercontent.com/cgisky1980/AI00-X/master/local-models-manifest.json",
+    "https://modelscope.cn/models/cgisky/Ai00-X/resolve/master/resources/local-models-manifest.json",
+    "https://huggingface.co/cgisky/ai00-x/resolve/main/resources/local-models-manifest.json",
+    "https://github.com/cgisky1980/AI00-X/releases/latest/download/local-models-manifest.json",
 ];
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -161,6 +170,84 @@ static CATALOG: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 fn root() -> PathBuf {
     crate::runtime::get_models_dir().join("curated")
+}
+
+fn disk_free() -> Option<u64> {
+    let path = root();
+    let parent = path.ancestors().find(|p| p.exists())?;
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    disks
+        .list()
+        .iter()
+        .filter(|d| parent.starts_with(d.mount_point()))
+        .max_by_key(|d| d.mount_point().as_os_str().len())
+        .map(|d| d.available_space())
+}
+
+fn hardware() -> serde_json::Value {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    let gpu = crate::vram_monitor::enumerate_gpus()
+        .into_iter()
+        .max_by_key(|g| g.memory.map(|m| m.free_bytes));
+    let memory = gpu.as_ref().and_then(|g| g.memory);
+    serde_json::json!({
+        "ram":system.total_memory(),"freeRam":system.available_memory(),
+        "gpu":gpu.map(|g|g.name),"vram":memory.map(|m|m.total_bytes),
+        "freeVram":memory.map(|m|m.free_bytes),"disk":disk_free(),
+        "engine":crate::llama_server_manager::find_engine_exe().is_some()
+    })
+}
+
+#[tauri::command]
+pub async fn agent_model_setup() -> Result<serde_json::Value, String> {
+    let service =
+        ai00_x_core::service::config::get_global_config_service().map_err(|e| e.to_string())?;
+    let config = service
+        .get_config::<ai00_x_core::service::config::GlobalConfig>(None)
+        .await
+        .map_err(|e| e.to_string())?;
+    let selected = config.ai.local_model.as_deref().unwrap_or_default();
+    let current = selected
+        .strip_prefix("local-model:")
+        .filter(|id| bundled_ids().contains(*id));
+    if current.is_none()
+        && (root().join("skip-agent").exists() || !selected_local_ref().await.is_empty())
+    {
+        return Ok(serde_json::Value::Null);
+    }
+    let (spec, models) = tokio::join!(
+        tokio::task::spawn_blocking(hardware),
+        local_model_catalog(current.is_some())
+    );
+    Ok(
+        serde_json::json!({"hardware":spec.map_err(|e|e.to_string())?,"models":models,"current":current}),
+    )
+}
+
+#[tauri::command]
+pub async fn select_agent_model(id: Option<String>) -> Result<(), String> {
+    let Some(id) = id else {
+        tokio::fs::create_dir_all(root())
+            .await
+            .map_err(|e| e.to_string())?;
+        return tokio::fs::write(root().join("skip-agent"), b"1")
+            .await
+            .map_err(|e| e.to_string());
+    };
+    if !bundled_ids().contains(&id) {
+        return Err("Unknown model".into());
+    }
+    let (release, path) = installed(&id).ok_or("Model not installed")?;
+    if !crate::llama_server_manager::engine_arch_supported(&path.join(&release.files[0].name)) {
+        return Err("Unsupported GGUF".into());
+    }
+    let service =
+        ai00_x_core::service::config::get_global_config_service().map_err(|e| e.to_string())?;
+    service
+        .set_config("ai.local_model", format!("local-model:{id}"))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 fn valid_id(id: &str) -> bool {
@@ -225,63 +312,71 @@ fn bundled_ids() -> HashSet<String> {
         .collect()
 }
 
-fn cached_catalog() -> Vec<ModelRelease> {
-    let allowed = bundled_ids();
-    std::fs::read(root().join("catalog.json"))
-        .ok()
-        .and_then(|data| parse_catalog(&data).ok())
-        .unwrap_or_else(bundled_catalog)
-        .into_iter()
-        .filter(|release| allowed.contains(&release.id))
-        .collect()
+fn merge_catalog(releases: &mut [ModelRelease], remote: Vec<ModelRelease>) {
+    for next in remote {
+        if let Some(old) = releases
+            .iter_mut()
+            .find(|r| r.id == next.id && next.version > r.version && r.backend == next.backend)
+        {
+            *old = next;
+        }
+    }
 }
-
-async fn refresh_catalog() -> Vec<ModelRelease> {
-    let _guard = CATALOG.lock().await;
-    let allowed = bundled_ids();
-    let mut releases = cached_catalog();
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .build();
-    if let Ok(client) = client {
-        for source in SOURCES {
-            let Ok(response) = client
-                .get(*source)
-                .send()
-                .await
-                .and_then(|r| r.error_for_status())
-            else {
-                continue;
-            };
-            let Ok(bytes) = response.bytes().await else {
-                continue;
-            };
-            let Ok(remote) = parse_catalog(&bytes) else {
-                continue;
-            };
-            for release in remote {
-                if !allowed.contains(&release.id) {
-                    continue;
-                }
-                if let Some(current) = releases.iter_mut().find(|current| current.id == release.id)
-                {
-                    if release.version > current.version && release.backend == current.backend {
-                        *current = release;
-                    }
-                } else {
-                    releases.push(release);
+fn signed_catalog(bytes: &[u8], sig: &str) -> Option<Vec<ModelRelease>> {
+    jev_evolve::distribution::verify_manifest(bytes, sig).ok()?;
+    parse_catalog(bytes).ok()
+}
+fn cached_catalog() -> Vec<ModelRelease> {
+    let mut releases = bundled_catalog();
+    for i in 0..SOURCES.len() {
+        if let Ok(bytes) = std::fs::read(root().join(format!("signed-catalog-{i}.json"))) {
+            if let Ok((data, sig)) = serde_json::from_slice::<(String, String)>(&bytes) {
+                if let Some(remote) = signed_catalog(data.as_bytes(), &sig) {
+                    merge_catalog(&mut releases, remote)
                 }
             }
         }
     }
-    if let Ok(bytes) = serde_json::to_vec(&releases) {
-        let dir = root();
-        if tokio::fs::create_dir_all(&dir).await.is_ok()
-            && tokio::fs::write(dir.join("catalog.tmp"), bytes)
-                .await
-                .is_ok()
-        {
-            let _ = tokio::fs::rename(dir.join("catalog.tmp"), dir.join("catalog.json")).await;
+    releases
+}
+async fn refresh_catalog() -> Vec<ModelRelease> {
+    let _guard = CATALOG.lock().await;
+    let mut releases = cached_catalog();
+    let Ok(client) = crate::channels::client() else {
+        return releases;
+    };
+    let mut jobs = tokio::task::JoinSet::new();
+    for (i, url) in SOURCES.iter().enumerate() {
+        let c = client.clone();
+        jobs.spawn(async move {
+            let (bytes, sig) = tokio::try_join!(
+                crate::channels::small(&c, url.to_string(), 262144),
+                crate::channels::small(&c, format!("{url}.sig"), 4096)
+            )
+            .ok()?;
+            let sig = String::from_utf8(sig).ok()?;
+            let remote = signed_catalog(&bytes, &sig)?;
+            let data = serde_json::to_vec(&(String::from_utf8(bytes).ok()?, sig)).ok()?;
+            Some((i, remote, data))
+        });
+    }
+    while let Some(job) = jobs.join_next().await {
+        if let Ok(Some((i, remote, data))) = job {
+            if remote.iter().any(|r| {
+                releases
+                    .iter()
+                    .any(|old| old.id == r.id && old.version > r.version)
+            }) {
+                continue;
+            }
+            merge_catalog(&mut releases, remote);
+            let dir = root();
+            let tmp = dir.join(format!("catalog-{i}.tmp"));
+            if tokio::fs::create_dir_all(&dir).await.is_ok()
+                && tokio::fs::write(&tmp, data).await.is_ok()
+            {
+                let _ = tokio::fs::rename(tmp, dir.join(format!("signed-catalog-{i}.json"))).await;
+            }
         }
     }
     releases
@@ -488,6 +583,14 @@ async fn install(release: &ModelRelease) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     let total: u64 = release.files.iter().map(|file| file.size).sum();
+    if tokio::task::spawn_blocking(disk_free)
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|free| free < total.saturating_add(512 * 1024 * 1024))
+    {
+        return Err("Insufficient disk space".into());
+    }
     let mut completed = 0;
     for file in &release.files {
         let target = staging.join(&file.name);
@@ -538,6 +641,9 @@ async fn install(release: &ModelRelease) -> Result<(), String> {
         completed += file.size;
     }
     let metadata = serde_json::to_vec(&[release]).map_err(|e| e.to_string())?;
+    if !crate::llama_server_manager::engine_arch_supported(&staging.join(&release.files[0].name)) {
+        return Err("Unsupported GGUF architecture".into());
+    }
     tokio::fs::write(staging.join("release.json"), metadata)
         .await
         .map_err(|e| e.to_string())?;
