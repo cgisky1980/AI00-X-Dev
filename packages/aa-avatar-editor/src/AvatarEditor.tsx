@@ -30,6 +30,7 @@ import type {
   AvatarPreviewProps,
 } from './types';
 import { BaseAvatar } from './BaseAvatar';
+import { baseLookDefault, defaultDyes } from './wardrobe';
 import './editor.css';
 
 export interface AvatarEditorProps {
@@ -460,7 +461,7 @@ export function AvatarEditor({
   const selection = ready && effectiveContract.ok ? effectiveContract.value : undefined;
   const [direction, setDirection] = useState<ClipDirection>('F');
   const [previewBase, setPreviewBase] = useState(false);
-  const [baseLook, setBaseLook] = useState({ hair: false, top: false, skirt: false });
+  const [baseLook, setBaseLook] = useState(baseLookDefault);
   const [waving, setWaving] = useState(false);
   const [progress, setProgress] = useState(0);
   useEffect(() => {
@@ -625,7 +626,8 @@ export function AvatarEditor({
         </div>
 
         {previewBase ? (
-          <div className="aa-avatar-editor__panel" role="status">
+          <div className="aa-avatar-editor__panel">
+            <div className="aa-avatar-editor__studio">
             {label('avatarEditor.baseHint', '用方向按钮查看新版素体。返回装扮后可继续编辑和保存原形象。')}
             <Button type="button" disabled={waving} onClick={() => { setDirection('F'); setWaving(true); }}>
               {label('avatarEditor.wave', '正面挥手')}
@@ -641,6 +643,16 @@ export function AvatarEditor({
                 {title}
               </Button>
             ))}
+            {([['skin', '肤色'], ['eyes', '瞳色'], ['hair', '发色'], ['top', '上衣'], ['skirt', '短裙']] as const)
+              .map(([key, title]) => (
+                <ColorField key={key} field={{ key, channel: 'primary' }} slotLabel={title}
+                  disabled={key !== 'skin' && key !== 'eyes' && !baseLook[key]}
+                  value={baseLook.dyes[key]} dualColor={false} allowCustom
+                  palette={avatarEditorColorPalette(key === 'skin' ? 'Arm' : 'Hair', model.dyePalette)}
+                  onSelect={color => setBaseLook(current => ({ ...current, dyes: { ...current.dyes, [key]: color } }))}
+                  onReset={() => setBaseLook(current => ({ ...current, dyes: { ...current.dyes, [key]: defaultDyes[key] } }))} />
+              ))}
+            </div>
           </div>
         ) : (
         <div className="aa-avatar-editor__panel">

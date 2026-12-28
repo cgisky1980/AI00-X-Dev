@@ -1,0 +1,43 @@
+export const defaultDyes = {
+  skin: '#ffdfcc', hair: '#502c31', eyes: '#934e39', top: '#ffaf75', skirt: '#426780',
+};
+export type Dyes = typeof defaultDyes;
+export interface BaseLook {
+  hair: boolean;
+  top: boolean;
+  skirt: boolean;
+  dyes: Dyes;
+}
+
+export const baseLookDefault: BaseLook = { hair: false, top: false, skirt: false, dyes: defaultDyes };
+
+export function readLook(value: unknown): BaseLook | undefined {
+  if (!value || typeof value !== 'object') return;
+  const { hair, top, skirt, dyes } = value as Partial<BaseLook>;
+  if (typeof hair !== 'boolean' || typeof top !== 'boolean' || typeof skirt !== 'boolean' || !dyes) return;
+  const clean = { ...defaultDyes };
+  for (const key of Object.keys(clean) as Array<keyof Dyes>) {
+    if (typeof dyes[key] !== 'string' || !/^#[a-f0-9]{6}$/i.test(dyes[key])) return;
+    clean[key] = dyes[key];
+  }
+  return { hair, top, skirt, dyes: clean };
+}
+
+function shade(hex: string, fraction: number) {
+  return '#' + [1, 3, 5].map(index => {
+    const channel = parseInt(hex.slice(index, index + 2), 16);
+    const target = fraction < 0 ? 0 : 255;
+    return Math.round(channel + (target - channel) * Math.abs(fraction)).toString(16).padStart(2, '0');
+  }).join('');
+}
+
+export function palette(dyes: Dyes) {
+  return {
+    ...dyes,
+    hairShade: shade(dyes.hair, -0.35), hairLight: shade(dyes.hair, 0.24),
+    hairGlint: shade(dyes.hair, 0.75), eyeLight: shade(dyes.eyes, 0.42),
+    skinShade: shade(dyes.skin, -0.18), skinLight: shade(dyes.skin, 0.4),
+    skirtShade: shade(dyes.skirt, -0.38), skirtTrim: shade(dyes.skirt, 0.64),
+  };
+}
+export type Palette = ReturnType<typeof palette>;

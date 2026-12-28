@@ -1,3 +1,11 @@
+.aa-avatar-editor__studio {
+  display: grid;
+  gap: var(--spacing-3);
+  min-block-size: 0;
+  overflow: auto;
+  align-content: start;
+}
+
 .aa-avatar-editor {
   display: flex;
   flex-direction: column;
