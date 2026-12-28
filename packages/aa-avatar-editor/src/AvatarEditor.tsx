@@ -460,7 +460,7 @@ export function AvatarEditor({
   const selection = ready && effectiveContract.ok ? effectiveContract.value : undefined;
   const [direction, setDirection] = useState<ClipDirection>('F');
   const [previewBase, setPreviewBase] = useState(false);
-  const [dressed, setDressed] = useState(false);
+  const [baseLook, setBaseLook] = useState({ hair: false, top: false, skirt: false });
   const [categoryId, setCategoryId] = useState<string>();
   const [slotId, setSlotId] = useState<string>();
   const [actionErrors, setActionErrors] = useState<readonly string[]>([]);
@@ -564,7 +564,7 @@ export function AvatarEditor({
           {previewHeader && <div className="aa-avatar-editor__preview-header">{previewHeader}</div>}
           <div className="aa-avatar-editor__stage">
             <div className="aa-avatar-editor__viewport" role="region" aria-label={label('avatarEditor.preview', '形象预览')}>
-              {previewBase ? <BaseAvatar direction={direction} dressed={dressed} /> : renderPreview({ selection: selection ?? null, direction, ready })}
+              {previewBase ? <BaseAvatar direction={direction} look={baseLook} /> : renderPreview({ selection: selection ?? null, direction, ready })}
             </div>
             {!previewBase && <div className="aa-avatar-editor__skin">
               <ColorField
@@ -604,9 +604,17 @@ export function AvatarEditor({
         {previewBase ? (
           <div className="aa-avatar-editor__panel" role="status">
             {label('avatarEditor.baseHint', '用方向按钮查看新版素体。返回装扮后可继续编辑和保存原形象。')}
-            <Button type="button" aria-pressed={dressed} onClick={() => setDressed(current => !current)}>
-              {dressed ? label('avatarEditor.removeSummer', '查看打底') : label('avatarEditor.trySummer', '试穿无袖上衣和短裙')}
-            </Button>
+            {([
+              ['hair', label('avatarEditor.bob', '栗色短发')],
+              ['top', label('avatarEditor.summerTop', '无袖星星上衣')],
+              ['skirt', label('avatarEditor.pleatedSkirt', '百褶短裙')],
+            ] as const).map(([key, title]) => (
+              <Button key={key} type="button" aria-pressed={baseLook[key]}
+                variant={baseLook[key] ? 'primary' : 'default'}
+                onClick={() => setBaseLook(current => ({ ...current, [key]: !current[key] }))}>
+                {title}
+              </Button>
+            ))}
           </div>
         ) : (
         <div className="aa-avatar-editor__panel">
