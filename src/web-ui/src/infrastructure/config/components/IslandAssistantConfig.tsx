@@ -1008,9 +1008,6 @@ export const IslandDiagnosticsPage: React.FC = () => {
   const [supervisor, setSupervisor] = useState<SupervisorState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [rollbackConfirm, setRollbackConfirm] = useState(false);
-  const [modelPlan, setModelPlan] = useState<{ id: string; version: string; bytes: number; backbone: boolean; snapshot: boolean }>();
-  const [modelBusy, setModelBusy] = useState(false);
-  const [modelMessage, setModelMessage] = useState('');
   const [releaseVerify, setReleaseVerify] = useState<{ ok: boolean; version?: string; files?: number; error?: string } | null>(null);
   const [rollingBack, setRollingBack] = useState(false);
   const [rollbackResult, setRollbackResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -1100,26 +1097,6 @@ export const IslandDiagnosticsPage: React.FC = () => {
     void refresh();
   }, [refresh]);
 
-  const updateModel = async () => {
-    if (modelBusy || !isTauri()) return;
-    setModelBusy(true);
-    setModelMessage('');
-    try {
-      const result = await invoke<NonNullable<typeof modelPlan>>('jev_model_update', { planId: modelPlan?.id ?? null });
-      if (!modelPlan) {
-        setModelPlan(result);
-      } else {
-        setModelPlan(undefined);
-        setModelMessage(t('islandDiagnostics.jev.modelInstalled', { version: result.version }));
-        await refresh();
-      }
-    } catch (error) {
-      setModelPlan(undefined);
-      setModelMessage(String(error) === 'JEV_NO_RELEASE' ? t('islandDiagnostics.jev.noRelease') : String(error));
-    } finally {
-      setModelBusy(false);
-    }
-  };
 
   const handleRollback = async () => {
     if (!rollbackConfirm) {
@@ -1359,7 +1336,7 @@ export const IslandDiagnosticsPage: React.FC = () => {
                   <Button
                     variant={rollbackConfirm ? 'danger' : 'secondary'}
                     size="small"
-                    disabled={rollingBack || modelBusy}
+                    disabled={rollingBack}
                     onClick={() => void handleRollback()}
                   >
                     {rollbackConfirm ? t('islandDiagnostics.jev.rollbackConfirm') : t('islandDiagnostics.jev.rollback')}
@@ -1374,20 +1351,6 @@ export const IslandDiagnosticsPage: React.FC = () => {
             </>
           ) : undefined}
         >
-          <ConfigPageRow label={t('islandDiagnostics.jev.modelUpdate')} align="center">
-            <div>
-              {modelPlan && <p>{t(modelPlan.backbone ? 'islandDiagnostics.jev.fullModel' : 'islandDiagnostics.jev.headsOnly', {
-                version: modelPlan.version, size: (modelPlan.bytes / 1048576).toFixed(2),
-              })} {modelPlan.snapshot && t('islandDiagnostics.jev.keepSnapshot')}</p>}
-              <Button variant="secondary" size="small" disabled={modelBusy || rollingBack || !isTauri()} onClick={() => void updateModel()}>
-                {t(modelBusy ? 'islandDiagnostics.jev.modelBusy' : modelPlan ? 'islandDiagnostics.jev.modelInstall' : 'islandDiagnostics.jev.modelCheck')}
-              </Button>
-              {modelPlan && !modelBusy && <Button variant="secondary" size="small" onClick={() => setModelPlan(undefined)}>
-                {t('islandDiagnostics.jev.rollbackCancel')}
-              </Button>}
-              {modelMessage && <p role="status">{modelMessage}</p>}
-            </div>
-          </ConfigPageRow>
           <ConfigPageRow label={t('islandDiagnostics.jev.configured')} align="center">
             <span className="ai00-x-island-assistant-config__status" data-ok={jev?.configured ? 'true' : 'false'}>
               {jev?.configured ? t('islandDiagnostics.yes') : t('islandDiagnostics.no')}

@@ -1,6 +1,6 @@
 # JEV 独立模型更新
 
-JEV 属于 L2。客户端在灵动岛诊断的 JEV 模型更新行手动检查、确认下载。GitHub 仓库 cgisky1980/AI00-X 的 jev-stable 预发布通道独立于桌面 Latest。未上架时可继续使用当前安装。
+JEV 属于 L2。正式版在 Loader 自动检查、下载和验证。GitHub 仓库 cgisky1980/AI00-X 的 jev-stable 预发布通道独立于桌面 Latest，并支持 ModelScope 和 Hugging Face 的 resources/jev-stable 镜像。未上架时继续使用当前安装。
 
 ## 版本与存储
 

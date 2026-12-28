@@ -212,10 +212,7 @@ async fn sha256_file(path: &Path) -> Result<String, String> {
 }
 
 async fn fetch_remote_manifest() -> Result<ResourcesManifest, String> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(5))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::channels::client()?;
 
     // Per-platform manifest (release assets share one flat namespace).
     let manifest_file = format!(
@@ -223,9 +220,6 @@ async fn fetch_remote_manifest() -> Result<ResourcesManifest, String> {
         std::env::consts::OS,
         std::env::consts::ARCH
     );
-    // 顺序按「国内可达性」排：GitHub 直连在国内普遍超时，放在国内镜像之后，
-    // 避免每次启动先白等一个连接超时（2026-11-26 实测：HF 该文件 404、GitHub
-    // 超时，加载页停在「检查资源组件...」）。
     let github = format!("{RELEASE_BASE}/{manifest_file}");
     let mut urls = vec![
         format!("{MS_RESOURCE_BASE}/{manifest_file}"),
@@ -234,27 +228,31 @@ async fn fetch_remote_manifest() -> Result<ResourcesManifest, String> {
         github.clone(),
     ];
     urls.extend(MIRRORS.iter().map(|mirror| format!("{mirror}/{github}")));
-
-    let mut last_err = String::from("no manifest urls");
-    for url in urls.drain(..) {
-        match client
-            .get(&url)
-            .timeout(std::time::Duration::from_secs(8))
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => {
-                let text = resp.text().await.map_err(|e| e.to_string())?;
-                match serde_json::from_str::<ResourcesManifest>(&text) {
-                    Ok(manifest) => return Ok(manifest),
-                    Err(error) => last_err = format!("invalid resources-manifest.json: {error}"),
-                }
+    let mut jobs = tokio::task::JoinSet::new();
+    for url in urls {
+        let c = client.clone();
+        let target = manifest_file.clone();
+        jobs.spawn(async move {
+            let (bytes, sig) = tokio::try_join!(
+                crate::channels::small(&c, url.clone(), 262144),
+                crate::channels::small(&c, format!("{url}.sig"), 4096)
+            )
+            .ok()?;
+            jev_evolve::distribution::verify_manifest(&bytes, std::str::from_utf8(&sig).ok()?)
+                .ok()?;
+            let meta: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+            if meta["targetFile"] != target || meta["hostVersion"] != env!("CARGO_PKG_VERSION") {
+                return None;
             }
-            Ok(resp) => last_err = format!("{url}: HTTP {}", resp.status()),
-            Err(e) => last_err = format!("{url}: {e}"),
+            serde_json::from_value::<ResourcesManifest>(meta).ok()
+        });
+    }
+    while let Some(result) = jobs.join_next().await {
+        if let Ok(Some(manifest)) = result {
+            return Ok(manifest);
         }
     }
-    Err(last_err)
+    Err("No compatible signed resource manifest".into())
 }
 
 /// Download a zip and extract it into `dest_dir` (zip contents at root).
@@ -548,11 +546,7 @@ async fn install_resource(key: &str, entry: &ResourceEntry) -> Result<String, St
             let dest = dir.join(&entry.file);
             let staged = dir.join(format!(".{}.staged", entry.file));
             std::fs::rename(&tmp_path, &staged).map_err(|e| e.to_string())?;
-            // Replace (best effort on Windows: existing file may be in use
-            // after an update — remove first).
-            if dest.exists() {
-                let _ = std::fs::remove_file(&dest);
-            }
+            // Rename replaces a regular file. If it is locked, keep the working copy.
             std::fs::rename(&staged, &dest).map_err(|e| e.to_string())?;
         }
         kind => {
@@ -572,8 +566,20 @@ async fn install_resource(key: &str, entry: &ResourceEntry) -> Result<String, St
             tokio::task::spawn_blocking(move || extract_zip(&zip, &staging_for_unzip))
                 .await
                 .map_err(|e| e.to_string())??;
-            let _ = std::fs::remove_dir_all(&dest_dir);
-            std::fs::rename(&staging_dir, &dest_dir).map_err(|e| e.to_string())?;
+            let backup = dir.join(format!(".{target}-previous"));
+            if dest_dir.exists() {
+                if backup.exists() {
+                    std::fs::remove_dir_all(&backup).map_err(|e| e.to_string())?;
+                }
+                std::fs::rename(&dest_dir, &backup).map_err(|e| e.to_string())?;
+            }
+            if let Err(e) = std::fs::rename(&staging_dir, &dest_dir) {
+                if backup.exists() {
+                    std::fs::rename(&backup, &dest_dir)
+                        .map_err(|restore| format!("{e}: {restore}"))?;
+                }
+                return Err(e.to_string());
+            }
             let _ = std::fs::remove_file(&tmp_path);
         }
     }

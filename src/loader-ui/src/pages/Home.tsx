@@ -241,6 +241,54 @@ export function HomePage() {
           }
         };
 
+        if (!import.meta.env.DEV && !cancelled()) {
+          setStatus(t("homeAutoUpdate"));
+          let unlisten: (() => void) | undefined;
+          let stopProgress: (() => void) | undefined;
+          let deferred = false;
+          try {
+            const transfers = new Map<string, string>();
+            const percentages = new Map<string, number>();
+            const label = (kind: string) => kind === "engine" ? "Ai00-X Engine" : kind === "dsh" ? "DSH" : kind;
+            const show = () => setStatus(Array.from(transfers.values()).join(" · "));
+            stopProgress = await listen<[string, number]>("loader-transfer", ({ payload: [kind, percent] }) => {
+              if (cancelled()) return;
+              transfers.set(kind, `${label(kind)} ${percent}%`);
+              show();
+              percentages.set(kind, percent);
+              setDownloadProgress(Math.round([...percentages.values()].reduce((sum, p) => sum + p, 0) / percentages.size));
+            }).catch(() => undefined);
+            unlisten = await listen<string>("loader-update", ({ payload }) => {
+              if (payload === "restart") return setStatus(t("homeUpdateRestart"));
+              if (payload.startsWith("unpack:")) {
+                const kind = payload.slice(7);
+                transfers.set(kind, `${label(kind)} · ${t("homeUnpack")}`);
+                show();
+              } else {
+                if (payload.startsWith("Ai00-X ")) {
+                  transfers.clear();
+                  percentages.clear();
+                  setDownloadProgress(0);
+                }
+                setStatus(payload);
+              }
+            }).catch(() => undefined);
+            deferred = await invoke<boolean>("loader_updates");
+          } catch (e) {
+            deferred = true;
+            warnInit(t("homeAutoUpdate"), e);
+          } finally {
+            unlisten?.();
+            stopProgress?.();
+            if (!cancelled()) setDownloadProgress(0);
+          }
+          if (cancelled()) return;
+          if (deferred) {
+            setStatus(t("homeUpdateDeferred"));
+            await new Promise(resolve => setTimeout(resolve, 1200));
+          }
+        }
+
         // Step 0: Split-installer resources (main.zip / underlay.zip /
         // sounds.zip / runtime-*.zip). The installer ships only the exe +
         // loader.zip; everything else is fetched here on first run / update.

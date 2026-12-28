@@ -14,7 +14,6 @@ import { TodoOverlay } from '../tools/todo';
 import { startAudioCommandBridge } from '@/tools/vrm/services/AudioCommandBridge';
 import { AgentTheaterWidget } from './components/AgentTheater/AgentTheaterWidget';
 import { SessionChatPanels } from './components/AgentTheater/SessionChatPanels';
-import { UpdatePromptBar } from './components/UpdatePromptBar/UpdatePromptBar';
 
 function App() {
   const { t } = useI18n('common');
@@ -203,7 +202,6 @@ function App() {
           <LyricsOverlay />
           <AgentTheaterWidget />
           <SessionChatPanels />
-          <UpdatePromptBar />
           <ContextMenuRenderer />
           <NotificationContainer />
           <ConfirmDialogRenderer />

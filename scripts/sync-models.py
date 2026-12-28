@@ -211,6 +211,61 @@ def collect_jev_release_files(local_dir: Path, version: str) -> dict[str, bytes]
     return result
 
 
+def collect_signed_updates(root: Path) -> dict[str, int]:
+    """Collect only release assets referenced by fixed channel manifests."""
+    files = {}
+
+    def add(folder: Path, name: str, meta: dict | None = None):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+            raise ValueError("invalid asset name")
+        file = folder / name
+        if not file.is_file() or file.resolve() != file.absolute():
+            raise ValueError(f"missing or linked update asset: {name}")
+        size = file.stat().st_size
+        if not size or (meta and (meta["size"] != size or meta["sha256"] != sha256_of(file))):
+            raise ValueError(f"invalid asset: {name}")
+        files["resources/" + file.relative_to(root).as_posix()] = size
+
+    for kind in ("engine", "dsh", "jev"):
+        folder = root / f"{kind}-stable"
+        if not folder.exists():
+            continue
+        name = f"{kind}-manifest.json"
+        add(folder, name)
+        add(folder, name + ".sig")
+        data = json.loads((folder / name).read_bytes())
+        if data["component"] != kind or not re.fullmatch(r"\d+\.\d+\.\d+", data["version"]):
+            raise ValueError("invalid channel")
+        if kind == "jev":
+            for key in ("backbone", "heads"):
+                asset = data[key]
+                if not re.fullmatch(r"jev-(backbone|heads)-\d+\.\d+\.\d+\.zip", asset["file"]):
+                    raise ValueError("invalid JEV archive")
+                add(folder, asset["file"], asset)
+        else:
+            add(folder, f"{kind}-{data['version']}-windows-x86_64.zip", data)
+    for pattern in ("latest-*.json", "resources-manifest-*.json"):
+        for path in root.glob(pattern):
+            add(root, path.name)
+            add(root, path.name + ".sig")
+            data = json.loads(path.read_bytes())
+            if pattern.startswith("latest"):
+                for platform in data["platforms"].values():
+                    name = platform["url"].rsplit("/", 1)[-1]
+                    if not name.endswith((".exe", ".msi", ".AppImage", ".tar.gz", ".zip", ".deb", ".rpm")):
+                        raise ValueError("invalid installer")
+                    add(root, name)
+                    add(root, name + ".sig")
+                    if (root / (name + ".sig")).read_text().strip() != platform["signature"]:
+                        raise ValueError("installer signature mismatch")
+            else:
+                for asset in data["resources"].values():
+                    if not asset["file"].endswith(".zip"):
+                        raise ValueError("invalid resource")
+                    add(root, asset["file"], asset)
+    return files
+
+
 def collect_resource_files(resources_dir: Path) -> dict[str, int]:
     """Installer resources from the build dist dir, mapped to resources/<file>.
 
@@ -390,6 +445,9 @@ def plan_upload(host: str, remote: dict[str, int], files: dict[str, int],
     """Use this host's deployed JEV release, independent of any local or other host cache."""
     changed = {p for p, size in files.items() if remote.get(p) != size}
     if not upload_model_manifest:
+        # Same-size replacements include signatures. Commit payloads before pointers.
+        if any(p.endswith(".json.sig") for p in files):
+            return sorted(files, key=lambda p: (p.endswith(".json"), p.endswith(".sig"), p)), manifest, False
         return sorted(changed), manifest, False
     old_text = remote_manifest_text(MANIFEST_HOSTS[host]["base"])
     if not old_text:
@@ -494,6 +552,9 @@ def push_to_modelscope(
                 json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
             )
         run(["git", "add", "-A"], cwd=work)
+        if not run(["git", "diff", "--cached", "--name-only"], cwd=work).stdout.strip():
+            log("ModelScope already matches")
+            return
         run(["git", "commit", "-m", "Sync models from local directory"], cwd=work)
         run(["git", *git_extra, "push", "origin", "master"], cwd=work, env=env)
         # keep the token out of the on-disk remote url before cleanup
@@ -556,6 +617,8 @@ def push_to_huggingface(
             )
         log("HuggingFace push done")
     except Exception as e:  # noqa: BLE001
+        if any(p.endswith(".json.sig") for p in files):
+            raise RuntimeError("signed HF mirror upload failed") from e
         log(f"warn: HF upload failed ({e}). A *write* token is required: "
             "https://huggingface.co/settings/tokens -> save to ~/.cache/huggingface/token")
 
@@ -570,6 +633,7 @@ def main() -> int:
     )
     ap.add_argument("--skip-ms", action="store_true", help="skip ModelScope upload")
     ap.add_argument("--skip-hf", action="store_true", help="skip HuggingFace upload")
+    ap.add_argument("--signed-updates", action="store_true", help="mirror a staged release or stable channel folders only")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument(
         "--only-resources",
@@ -592,7 +656,9 @@ def main() -> int:
     args = ap.parse_args()
 
     local_dir = Path(args.local_dir).resolve()
-    if not local_dir.is_dir():
+    if args.signed_updates and (not args.only_resources or not args.resources_dir or args.exclude):
+        ap.error("--signed-updates requires --only-resources --resources-dir without exclusions")
+    if not args.only_resources and not local_dir.is_dir():
         log(f"local dir not found: {local_dir} (pass --local-dir)")
         return 1
 
@@ -602,7 +668,7 @@ def main() -> int:
         return 1
 
     try:
-        files = collect_local_files(local_dir)
+        files = {} if args.only_resources else collect_local_files(local_dir)
         release_files = {}
         if args.publish_jev_release is not None:
             release_files = collect_jev_release_files(local_dir, args.publish_jev_release)
@@ -610,11 +676,11 @@ def main() -> int:
     except (OSError, ValueError, KeyError, TypeError, ImportError) as exc:
         log(f"cannot collect models: {exc}")
         return 1
-    if not files:
+    if not files and not args.only_resources:
         log(f"no model files under {local_dir}")
         return 1
     if resources_dir is not None:
-        res = collect_resource_files(resources_dir)
+        res = collect_signed_updates(resources_dir) if args.signed_updates else collect_resource_files(resources_dir)
         if not res:
             log(f"warn: no resource zips found under {resources_dir}")
         files.update(res)

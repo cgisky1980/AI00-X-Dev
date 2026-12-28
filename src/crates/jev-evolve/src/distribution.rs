@@ -104,25 +104,29 @@ fn installed_model(models: &Path) -> Option<PathBuf> {
 }
 
 pub struct Plan {
-    index: Value,
+    pub index: Value,
     baseline: Option<Vec<u8>>,
     pub id: String,
     pub files: Vec<(String, u64)>,
 }
 
+pub fn verify_manifest(bytes: &[u8], signature: &str) -> R<()> {
+    let config: Value =
+        serde_json::from_str(include_str!("../../../apps/desktop/tauri.conf.json"))?;
+    let key = config["plugins"]["updater"]["pubkey"]
+        .as_str()
+        .ok_or("missing public key")?;
+    let public = minisign_verify::PublicKey::decode(&String::from_utf8(STANDARD.decode(key)?)?)?;
+    let sig = minisign_verify::Signature::decode(&String::from_utf8(
+        STANDARD.decode(signature.trim())?,
+    )?)?;
+    public.verify(bytes, &sig, false)?;
+    Ok(())
+}
+
 impl Plan {
     pub fn check(models: &Path, bytes: &[u8], signature: &str) -> R<Self> {
-        let config: Value =
-            serde_json::from_str(include_str!("../../../apps/desktop/tauri.conf.json"))?;
-        let key = config["plugins"]["updater"]["pubkey"]
-            .as_str()
-            .ok_or("missing public key")?;
-        let public =
-            minisign_verify::PublicKey::decode(&String::from_utf8(STANDARD.decode(key)?)?)?;
-        let sig = minisign_verify::Signature::decode(&String::from_utf8(
-            STANDARD.decode(signature.trim())?,
-        )?)?;
-        public.verify(bytes, &sig, false)?;
+        verify_manifest(bytes, signature)?;
         let index: Value = serde_json::from_slice(bytes)?;
         let release = index["version"].as_str().ok_or("version missing")?;
         let next = version(release)?;

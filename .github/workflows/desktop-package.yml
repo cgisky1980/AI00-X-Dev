@@ -340,6 +340,17 @@ jobs:
         env:
           TAG: ${{ needs.prepare.outputs.release_tag }}
         run: node scripts/ci/stage-release.mjs "$TAG"
+      - name: Sign platform manifests after final asset renaming
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          corepack enable
+          for manifest in release-assets/latest-*.json release-assets/resources-manifest-*.json; do
+            pnpm dlx @tauri-apps/cli@2.10.0 signer sign "$manifest" >/dev/null
+            test -s "$manifest.sig"
+          done
       - name: Upload to draft and verify before publishing
         env:
           GH_TOKEN: ${{ github.token }}
