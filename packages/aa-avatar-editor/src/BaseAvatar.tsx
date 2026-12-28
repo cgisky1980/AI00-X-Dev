@@ -17,6 +17,10 @@ export function BaseAvatar({ direction, look }: { direction: BaseDirection; look
         <g transform={direction === 'R' ? 'scale(-1 1)' : undefined}>
           <Profile look={look} />
           {look.hair && <SideHair />}
+          <g data-part="ear">
+            <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill="#ffdfcc" stroke="#432834" strokeWidth="2.7"/>
+            <path d="M-5 122C-2 113 8 114 8 122Q8 128 1 133Q3 126 -4 125Q1 121 4 123Q3 117 -5 122Z" fill="#e99286"/>
+          </g>
         </g>
       ) : (
         <>
@@ -169,8 +173,6 @@ function ProfileFace() {
     <g data-part="profile">
       <path d="M-79 126C-93 60 -58 15 0 15C56 15 87 51 85 100Q85 144 41 160L9 170Q-64 205 -80 143Q-91 139 -79 126Z" fill="#ffdfcc" stroke="#432834" strokeWidth="3.2"/>
       <path d="M-75 91Q-66 25 8 20Q-61 16 -75 91" fill="#fff1df"/>
-      <ellipse cx="5" cy="130" rx="15" ry="17" fill="#ffdfcc" stroke="#432834" strokeWidth="2.7"/>
-      <path d="M-4 130Q2 111 14 129Q7 125 6 139Z" fill="#efa597"/>
     </g>
   );
 }
