@@ -1898,6 +1898,10 @@ fn cua_proxy_script() -> Option<String> {
         .then(|| script.to_string_lossy().to_string())
 }
 
+pub fn managed_vision_file() -> Option<PathBuf> {
+    Some(dirs::data_dir()?.join("Ai00-X").join("agent-vision.json"))
+}
+
 /// 岛内 CUA 本地视觉（`window_vision action:"ground"`）环境变量：
 /// 走桌面 AI 网关 + `llama_server_manager` 加载多模态 GGUF（不再启动 Python sidecar）。
 /// 显式 `CUA_RSI_VL_MODEL` 优先，不覆盖；否则从 `vl_config.json` / 自定义模型目录解析。
@@ -1919,6 +1923,11 @@ pub fn cua_visual_env() -> Vec<(String, String)> {
     if !explicit {
         if let Some(model_ref) = resolve_vision_gguf_ref() {
             env.push(("CUA_RSI_VL_MODEL".to_string(), model_ref));
+        } else if let Some(path) = managed_vision_file() {
+            env.push((
+                "AI00X_AGENT_VISION_FILE".into(),
+                path.to_string_lossy().into_owned(),
+            ));
         }
     }
     env

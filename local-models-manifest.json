@@ -1,76 +1,90 @@
 [
   {
-    "id": "qwen35-0-8b",
-    "name": "Qwen3.5-0.8B",
+    "id": "deskforge-4b-q4",
+    "name": "DeskForge Qwen3.5-4B · Q4_K_M",
     "backend": "gguf",
     "version": 1,
     "min_llama_build": 0,
     "files": [
       {
-        "name": "Qwen3.5-0.8B-Q4_K_M.gguf",
-        "size": 532517120,
-        "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+        "name": "DeskForge-Qwen3.5-4B-Q4_K_M.gguf",
+        "size": 2708805344,
+        "sha256": "6e6d694bb961eac006f134de95323edc1500fa563290a746059417efe01ad74f",
         "urls": [
-          "https://modelscope.cn/models/unsloth/Qwen3.5-0.8B-GGUF/resolve/master/Qwen3.5-0.8B-Q4_K_M.gguf",
-          "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
-          "https://hf-mirror.com/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf"
+          "https://hf-mirror.com/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/DeskForge-Qwen3.5-4B-Q4_K_M.gguf",
+          "https://huggingface.co/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/DeskForge-Qwen3.5-4B-Q4_K_M.gguf"
+        ]
+      },
+      {
+        "name": "mmproj-DeskForge-Qwen3.5-4B-F16.gguf",
+        "size": 672424192,
+        "sha256": "4eeb0415196a5cee884c9f0a9fe920a9bc94c9a58f3d63b8308988c8e5dd9ce6",
+        "urls": [
+          "https://hf-mirror.com/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/mmproj-DeskForge-Qwen3.5-4B-F16.gguf",
+          "https://huggingface.co/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/mmproj-DeskForge-Qwen3.5-4B-F16.gguf"
+        ]
+      },
+      {
+        "name": "system_prompt.txt",
+        "size": 1151,
+        "sha256": "51e8c668f5e1edbd843e3a1133e3038bf76ec09f404b59e533dd875e2554feff",
+        "urls": [
+          "https://hf-mirror.com/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/system_prompt.txt",
+          "https://huggingface.co/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/system_prompt.txt"
+        ]
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 7756,
+        "sha256": "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715",
+        "urls": [
+          "https://hf-mirror.com/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/chat_template.jinja",
+          "https://huggingface.co/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/chat_template.jinja"
         ]
       }
     ]
   },
   {
-    "id": "qwen35-2b",
-    "name": "Qwen3.5-2B",
+    "id": "deskforge-4b-q8",
+    "name": "DeskForge Qwen3.5-4B · Q8_0",
     "backend": "gguf",
     "version": 1,
     "min_llama_build": 0,
     "files": [
       {
-        "name": "Qwen3.5-2B-Q4_K_M.gguf",
-        "size": 1280835840,
-        "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+        "name": "DeskForge-Qwen3.5-4B-Q8_0.gguf",
+        "size": 4482404064,
+        "sha256": "82e8ad95c804063114153d6dbbf925d4f4473b5c36ca60c94754cbbc291c3b46",
         "urls": [
-          "https://modelscope.cn/models/unsloth/Qwen3.5-2B-GGUF/resolve/master/Qwen3.5-2B-Q4_K_M.gguf",
-          "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
-          "https://hf-mirror.com/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf"
+          "https://hf-mirror.com/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/DeskForge-Qwen3.5-4B-Q8_0.gguf",
+          "https://huggingface.co/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/DeskForge-Qwen3.5-4B-Q8_0.gguf"
         ]
-      }
-    ]
-  },
-  {
-    "id": "qwen35-4b",
-    "name": "Qwen3.5-4B",
-    "backend": "gguf",
-    "version": 1,
-    "min_llama_build": 0,
-    "files": [
+      },
       {
-        "name": "Qwen3.5-4B-Q4_K_M.gguf",
-        "size": 2740937888,
-        "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+        "name": "mmproj-DeskForge-Qwen3.5-4B-F16.gguf",
+        "size": 672424192,
+        "sha256": "4eeb0415196a5cee884c9f0a9fe920a9bc94c9a58f3d63b8308988c8e5dd9ce6",
         "urls": [
-          "https://modelscope.cn/models/unsloth/Qwen3.5-4B-GGUF/resolve/master/Qwen3.5-4B-Q4_K_M.gguf",
-          "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
-          "https://hf-mirror.com/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"
+          "https://hf-mirror.com/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/mmproj-DeskForge-Qwen3.5-4B-F16.gguf",
+          "https://huggingface.co/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/mmproj-DeskForge-Qwen3.5-4B-F16.gguf"
         ]
-      }
-    ]
-  },
-  {
-    "id": "qwen35-9b",
-    "name": "Qwen3.5-9B",
-    "backend": "gguf",
-    "version": 1,
-    "min_llama_build": 0,
-    "files": [
+      },
       {
-        "name": "Qwen3.5-9B-Q4_K_M.gguf",
-        "size": 5680522464,
-        "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        "name": "system_prompt.txt",
+        "size": 1151,
+        "sha256": "51e8c668f5e1edbd843e3a1133e3038bf76ec09f404b59e533dd875e2554feff",
         "urls": [
-          "https://modelscope.cn/models/unsloth/Qwen3.5-9B-GGUF/resolve/master/Qwen3.5-9B-Q4_K_M.gguf",
-          "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
-          "https://hf-mirror.com/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf"
+          "https://hf-mirror.com/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/system_prompt.txt",
+          "https://huggingface.co/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/system_prompt.txt"
+        ]
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 7756,
+        "sha256": "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715",
+        "urls": [
+          "https://hf-mirror.com/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/chat_template.jinja",
+          "https://huggingface.co/Hansda/DeskForge-Qwen3.5-4B-GGUF/resolve/main/chat_template.jinja"
         ]
       }
     ]
