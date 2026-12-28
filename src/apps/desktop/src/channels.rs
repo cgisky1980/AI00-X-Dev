@@ -110,16 +110,25 @@ pub async fn download(
     dest: &Path,
     progress: impl Fn(u64),
 ) -> Result<(), String> {
+    let urls = origins
+        .iter()
+        .map(|base| format!("{base}/{name}"))
+        .collect::<Vec<_>>();
+    download_urls(&urls, name, size, sha, dest, progress).await
+}
+
+pub async fn download_urls(
+    urls: &[String],
+    name: &str,
+    size: u64,
+    sha: &str,
+    dest: &Path,
+    progress: impl Fn(u64),
+) -> Result<(), String> {
     let c = client()?;
-    for base in origins {
+    for url in urls {
         let attempt = async {
-            let mut r = c
-                .get(format!("{base}/{name}"))
-                .send()
-                .await
-                .ok()?
-                .error_for_status()
-                .ok()?;
+            let mut r = c.get(url).send().await.ok()?.error_for_status().ok()?;
             let mut f = tokio::fs::File::create(dest).await.ok()?;
             let mut h = Sha256::new();
             let mut n = 0;
@@ -133,7 +142,7 @@ pub async fn download(
                 h.update(chunk);
                 let percent = n.saturating_mul(100) / size.max(1);
                 if percent != last {
-                    progress(percent);
+                    progress(percent.min(99));
                     last = percent;
                 }
             }
@@ -142,6 +151,7 @@ pub async fn download(
         }
         .await;
         if attempt.is_some() {
+            progress(100);
             return Ok(());
         }
     }

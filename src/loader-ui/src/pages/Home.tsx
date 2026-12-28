@@ -8,7 +8,6 @@ import { getMyProfile, type MemberProfileV1Response } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { storage } from "@/lib/storage";
 import { OnboardingPanel } from "@/pages/OnboardingPanel";
-import { AgentModelSetup } from "@/pages/AgentModelSetup";
 
 // Dev builds skip the (slow) model check; release builds always check so
 // first-run users get ASR/TTS/RWKV models downloaded from the manifest
@@ -77,8 +76,7 @@ export function HomePage() {
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [startupState, setStartupState] = useState<StartupState>("booting");
   const cancelledRef = useRef(false);
-  const [agentReady, setAgentReady] = useState(import.meta.env.DEV);
-  const initialized = startupState === "ready" && agentReady;
+  const initialized = startupState === "ready";
   const initFailed = startupState === "failed";
 
   // 服务端资料是头像门禁的唯一真相；本地旧头像缓存不参与判定。
@@ -429,6 +427,27 @@ export function HomePage() {
           }
         }
 
+        if (!import.meta.env.DEV && !cancelled()) {
+          setStatus(t("agentDetect"));
+          let stop: (() => void) | undefined;
+          try {
+            stop = await listen<[string, number]>("loader-transfer", ({ payload: [kind, percent] }) => {
+              if (cancelled() || kind !== "DeskForge") return;
+              setStatus(`${t("agentUpdating")} · ${percent}%`);
+              setDownloadProgress(percent);
+            });
+            if (!cancelled()) await invoke("agent_model_setup");
+          } catch (e) {
+            warnInit(t("agentDeferred"), e);
+            setStatus(t("agentDeferred"));
+            await new Promise(resolve => setTimeout(resolve, 1500));
+          } finally {
+            stop?.();
+            if (!cancelled()) setDownloadProgress(0);
+          }
+        }
+        if (cancelled()) return;
+
         // Step 2: Initialize runtimes (self-developed ai00-engine sidecars)
         setStatus(t("homeInitRuntime"));
         try {
@@ -495,9 +514,6 @@ export function HomePage() {
     };
   }, [navigate, t, loadProfile]);
 
-  if (startupState === "ready" && editMode && !agentReady) {
-    return <AgentModelSetup done={() => setAgentReady(true)} />;
-  }
   return (
     <div className="h-full min-h-0 w-full p-6">
       <OnboardingPanel
