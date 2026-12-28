@@ -531,7 +531,7 @@ async fn stop_internal(m: &LlamaServerManager) {
 
 /// 自研 Rust 引擎（`ai00-engine`）原生加载的 GGUF 架构（`general.architecture`）。
 /// 其余架构不再提供回退引擎，直接拒绝。
-const ENGINE_ARCHS: &[&str] = &["qwen35", "qwen35moe", "qwen4exp", "rwkv7"];
+const ENGINE_ARCHS: &[&str] = &["qwen35", "qwen35moe", "qwen4exp", "rwkv7", "spark2_5"];
 
 /// 定位自研引擎可执行文件：`AI00_ENGINE_EXE` 覆盖 > exe 同目录 / `runtime/engine/` >
 /// 开发目录（工作区独立仓库 `<workspace>/engines/ai00-engine/target/release`，兼容旧 `<client>/src/engines/...`）。
@@ -1118,9 +1118,7 @@ pub(crate) struct BuiltinCatalogModel {
 
 /// 内置 GGUF 目录（本地对话模型切换档）。
 ///
-/// 2026-12-22 起所有推理改由自研 `ai00-engine` 承担，本地对话/视觉槽位不再登记
-/// Spark-X2.6（`spark2_5` 架构仅 llama-server 支持），改为在 `gguf_builtin_catalog`
-/// 中列出「自研引擎支持且本机存在」的自定义目录 GGUF（如 DeskForge-Qwen3.5-4B）。
+/// Spark-X2.6 和 DeskForge 等本地模型由 gguf_builtin_catalog 按架构和文件扫描发现。
 /// 旧 llama-server 专属模型槽位已移除；下载目录保持为空，仅按本机文件就绪判定。
 const BUILTIN_GGUF: &[BuiltinCatalogModel] = &[];
 
