@@ -77,10 +77,10 @@ function Shoulder({ pose, sign, colors, dressed }: { pose: Pose; sign: number; c
   const inner = 198 + slope * (side - shoulder) + normal;
   const opening = Math.max(0, Math.min(1, (.8 - slope) * 2));
   const shoulderX = dressed ? 30 : 27;
-  const edge = `M${shoulderX} 185Q36 ${outer(36)} 44 ${outer(44)}`;
+  const edge = `M${shoulderX} 186C42 185 46 ${outer(46)} 54 ${outer(54)}`;
   const underarm = `M${side+5*opening} ${inner+5*slope*opening}Q${side} ${inner} ${side} ${inner+5*opening}`;
   return <g transform={`scale(${sign} 1)`} fill={colors.skin}>
-    <path d={`${edge}L40 ${outer(40)+7}L${side+5} ${inner+5*slope-2}Q${side} ${inner-1} ${side} ${inner+3}L20 ${inner+3}V186Z`}/>
+    <path d={`${edge}L51 ${outer(51)+5}L${side+6} ${inner+6*slope-2}Q${side} ${inner-1} ${side} ${inner+3}L20 ${inner+3}V186Z`}/>
     <path d={`${edge}${underarm}`} fill="none" stroke="#432834" strokeWidth="2.7"/>
   </g>;
 }
@@ -88,29 +88,31 @@ function Shoulder({ pose, sign, colors, dressed }: { pose: Pose; sign: number; c
 function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palette; direction: BaseDirection; look: BaseLook }) {
   const side = direction === 'L' || direction === 'R';
   const sleeved = look.sleeve === 'short' || look.sleeve === 'long';
+  const armhole = (sign: number) => {
+    const { shoulder, elbowX, elbowY } = armPose(pose, sign, false);
+    return 209 + 12 * Math.min(1, Math.max(0, (elbowY - 198) / (elbowX - shoulder)));
+  };
   const neckline = direction === 'B' ? 'Q0 192 -15 184Z' : 'Q0 214 -15 184Z';
   return (
     <g stroke="#432834" strokeWidth="2.7">
       {look.top && <g data-part="top">
       {sleeved && !side ? <>
         <path fill={colors.top} stroke="none" d={`M-15 184L-26 185L-42 210L-44 259Q0 268 44 259L42 210L26 185L15 184${neckline}`}/>
-        <path d={`M-26 185L-15 184${direction === 'B' ? 'Q0 192' : 'Q0 214'} 15 184L26 185`} fill="none"/>
+        <path d={`M-36 185L-15 184${direction === 'B' ? 'Q0 192' : 'Q0 214'} 15 184L36 185`} fill="none"/>
         {[-1,1].map(sign => {
           const { shoulder, elbowX, elbowY } = armPose(pose, sign, false);
           const slope = (elbowY - 198) / (elbowX - shoulder);
           const scale = Math.hypot(1, slope);
           const joinX = 42;
-          const opening = Math.max(0, Math.min(1, 1 - slope));
-          const cuffY = 198 + .69 * (elbowY - 198) + 14 / scale;
           const seam = 198 + (joinX - shoulder) * slope + (look.sleeve === 'short' ? 14 : 13) * scale;
           return <g key={sign} transform={`scale(${sign} 1)`}>
-            <path d={`M23 186L33 ${198 + slope*10 - 10}L${joinX} ${Math.min(226, seam-5)}L${joinX} ${Math.min(231,seam)}L42 246L27 231Z`} fill={colors.top} stroke="none"/>
-            <path d={`M42 ${look.sleeve === 'short' ? Math.min(seam, cuffY - 10 + 9 * opening) : seam}L44 259`} fill="none"/>
+            <path d={`M23 186L36 186L42 ${198 + slope*6 - 10}L${joinX} ${Math.min(226, seam-5)}L${joinX} ${Math.min(231,seam)}L42 246L27 231Z`} fill={colors.top} stroke="none"/>
+            <path d={`M42 ${seam}L44 259`} fill="none"/>
           </g>;
         })}
       </> : <path fill={colors.top} d={side
         ? 'M-19 183Q-39 200 -35 260H30L27 206Q24 189 15 183Z'
-        : 'M-15 184L-30 185Q-29 209 -42 217L-44 259Q0 268 44 259L42 217Q29 209 30 185L15 184' + neckline} />}
+        : `M-15 184L-30 185C-29 204 -34 ${armhole(-1)-4} -42 ${armhole(-1)}Q-39 240 -45 259Q0 268 45 259Q39 240 42 ${armhole(1)}C34 ${armhole(1)-4} 29 204 30 185L15 184` + neckline} />}
       {sleeved && !side && <path d="M-44 259Q0 268 44 259" fill="none"/>}
       <TopDetail look={look} side={side} rear={direction === 'B'}/>
       </g>}

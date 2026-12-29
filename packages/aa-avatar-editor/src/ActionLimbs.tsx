@@ -11,19 +11,19 @@ export function armPose(p: Pose, sign: number, side: boolean) {
   const stride = sign * p.step / 1.5;
   const wave = sign > 0 ? p.lift : 0;
   const angle = (23 - 154 * wave + p.sway * 22) * Math.PI / 180;
-  const shoulder = side ? 0 : 23;
+  const shoulder = side ? 0 : 36;
   const elbowX = side ? 7 * run + 24 * stride + 24 * crouch - 35 * reach - 13 * p.sit
-    : 52 + 10 * run + 13 * crouch + 21 * reach + 21 * wave;
+    : 59 + 6 * run + 10 * crouch + 18 * reach + 16 * wave;
   const elbowY = 226 - 4 * run - 9 * stride * run - 9 * crouch - 40 * reach - 17 * wave - 5 * p.sit;
   const handX = side ? elbowX - 5 - 25 * run + 18 * crouch - 23 * reach + 18 * stride * (1-run) - 15 * p.sit
-    : elbowX + 40 * Math.sin(angle) - 28 * run - 7 * (run - stride * run) + 13 * crouch - reach;
+    : elbowX + 32 * Math.sin(angle) - 28 * run - 7 * (run - stride * run) + 13 * crouch - reach;
   const handY = elbowY + (side ? 32 : 35 * Math.cos(angle)) - (side ? 39 : 29) * run
     + (side ? 23 : 21) * stride * run - 14 * crouch - 60 * reach - 5 * p.sit;
   const t = p.fitting;
   return { shoulder, wave,
-    elbowX: elbowX + ((side ? 0 : 66) - elbowX) * t,
+    elbowX: elbowX + ((side ? 0 : 75) - elbowX) * t,
     elbowY: elbowY + (198 - elbowY) * t,
-    handX: handX + ((side ? 0 : 100) - handX) * t,
+    handX: handX + ((side ? 0 : 109) - handX) * t,
     handY: handY + ((side ? 201 : 198) - handY) * t,
   };
 }

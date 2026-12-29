@@ -18,6 +18,8 @@ export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (ne
 export function TopDetail({ look, side, rear }: { look: BaseLook; side: boolean; rear: boolean }) {
   const trim = '#fff6dc';
   if (side) return <path d="M-34 243H28" stroke={trim} strokeWidth="4"/>;
+  const [r,g,b] = [1,3,5].map(i => parseInt(look.dyes.top.slice(i, i+2),16));
+  const emblem = .299*r + .587*g + .114*b > 218 ? '#936132' : trim;
   switch (look.topId) {
     case 'sailor': return <>
       <path d={rear ? 'M-29 186H29V218H-29Z' : 'M-29 186H-15L0 205L15 186H29L0 221Z'} fill="#385274" stroke="none"/>
@@ -34,7 +36,7 @@ export function TopDetail({ look, side, rear }: { look: BaseLook; side: boolean;
       <path d="M22 187L-34 251" stroke="#ac5062" strokeWidth="2"/>
       {[0,1,2].map(i => <path key={i} d="M-4 0Q0 -6 4 0Q0 6 -4 0" transform={`translate(${-3-i*9} ${214+i*10})`} fill="#ac5062" stroke="none"/>)}
     </>;
-    default: return rear ? null : <path fill={trim} stroke="none" d="M0 208L5 217L16 219L7 226L9 236L0 231L-9 236L-16 219L-5 217Z"/>;
+    default: return rear ? null : <path fill={emblem} stroke="none" d="M0 208L5 217L16 219L7 226L9 236L0 231L-9 236L-16 219L-5 217Z"/>;
   }
 }
 
