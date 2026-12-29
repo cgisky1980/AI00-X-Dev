@@ -56,16 +56,6 @@
     "queueRetry": "Retry",
     "queueStopKeeps": "Stopping only ends the current turn; {{count}} queued message(s) will continue",
     "queueActionFailed": "Queue action failed: {{message}}",
-    "promptModeration": {
-      "title": "Content review",
-      "guidance": "Please avoid prompts involving sexual content, graphic violence, hate speech, harm to minors, deepfakes or impersonation, and copyright or trademark infringement.",
-      "terms": "Terms of Service",
-      "policy": "Acceptable Use Policy",
-      "blocked": "This input did not pass content review. Edit it and try again.",
-      "review": "This input requires manual review and has not been sent. You can edit it and try again.",
-      "tooLong": "Your input exceeds 10,000 characters. Shorten it and try again.",
-      "unavailable": "Content review is temporarily unavailable. Your input has been kept. Try again later."
-    },
     "queueItemClaimed": "That message already started",
     "queueSteerUnavailable": "Steering is unavailable right now; the message stays queued",
     "stopTurn": "Stop current turn",
