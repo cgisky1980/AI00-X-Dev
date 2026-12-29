@@ -17,7 +17,7 @@ export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (ne
 
 export function TopDetail({ look, side, rear }: { look: BaseLook; side: boolean; rear: boolean }) {
   const trim = '#fff6dc';
-  if (side) return <path d="M-34 234H28" stroke={trim} strokeWidth="4"/>;
+  if (side) return <path d="M-34 243H28" stroke={trim} strokeWidth="4"/>;
   switch (look.topId) {
     case 'sailor': return <>
       <path d={rear ? 'M-29 186H29V218H-29Z' : 'M-29 186H-15L0 205L15 186H29L0 221Z'} fill="#385274" stroke="none"/>
@@ -26,12 +26,12 @@ export function TopDetail({ look, side, rear }: { look: BaseLook; side: boolean;
     </>;
     case 'track': return <>
       <path d="M-40 218L0 231L40 218" stroke={trim} strokeWidth="6" fill="none"/>
-      {!rear && <><path d="M0 200V245" strokeWidth="3"/><rect x="-3" y="204" width="6" height="9" rx="2" fill={trim} strokeWidth="1.2"/></>}
-      <path d="M-41 239Q0 246 41 239" stroke={trim} fill="none"/>
+      {!rear && <><path d="M0 200V253" strokeWidth="3"/><rect x="-3" y="204" width="6" height="9" rx="2" fill={trim} strokeWidth="1.2"/></>}
+      <path d="M-41 246Q0 253 41 246" stroke={trim} fill="none"/>
     </>;
     case 'blossom': return rear ? null : <>
-      <path d="M-17 187L8 216M18 187L-32 242" stroke={trim} strokeWidth="8"/>
-      <path d="M22 187L-27 242" stroke="#ac5062" strokeWidth="2"/>
+      <path d="M-17 187L8 216M18 187L-39 251" stroke={trim} strokeWidth="8"/>
+      <path d="M22 187L-34 251" stroke="#ac5062" strokeWidth="2"/>
       {[0,1,2].map(i => <path key={i} d="M-4 0Q0 -6 4 0Q0 6 -4 0" transform={`translate(${-3-i*9} ${214+i*10})`} fill="#ac5062" stroke="none"/>)}
     </>;
     default: return rear ? null : <path fill={trim} stroke="none" d="M0 208L5 217L16 219L7 226L9 236L0 231L-9 236L-16 219L-5 217Z"/>;
@@ -53,17 +53,17 @@ export function Bottom({ look, side, pose, colors: c }: { look: BaseLook; side: 
       </g>;
     })}
     <g transform={side ? 'scale(.79 1)' : undefined}>
-      <path fill={c.skirt} d={flare ? 'M-44 242Q0 248 44 242Q54 281 77 305Q61 321 42 314Q25 324 0 317Q-24 325 -42 314Q-62 322 -77 305Q-54 281 -44 242Z'
-        : side ? 'M-44 242H41L47 286Q0 295 -51 286Z'
-        : pants ? 'M-44 242H44L46 279H8L0 286L-8 279H-46Z'
-        : 'M-44 242Q0 249 44 242L52 297L5 301L0 285L-5 301L-52 297Z'}/>
-      <path d="M-43 250Q0 257 43 250" stroke={c.skirtTrim} fill="none" strokeWidth="3"/>
+      <path fill={c.skirt} d={flare ? 'M-44 251Q0 257 44 251Q54 281 77 305Q61 321 42 314Q25 324 0 317Q-24 325 -42 314Q-62 322 -77 305Q-54 281 -44 251Z'
+        : side ? 'M-44 251H41L47 286Q0 295 -51 286Z'
+        : pants ? 'M-44 251H44L46 279H8L0 286L-8 279H-46Z'
+        : 'M-44 251Q0 258 44 251L52 297L5 301L0 285L-5 301L-52 297Z'}/>
+      <path d="M-43 259Q0 266 43 259" stroke={c.skirtTrim} fill="none" strokeWidth="3"/>
       {flare ? <>
         <path d="M-68 301Q0 321 68 301" stroke={c.skirtTrim} fill="none" strokeWidth="4"/>
-        {[-1,1].map(sign => <path key={sign} transform={`scale(${sign} 1)`} d="M19 254L31 312L23 308ZM38 251L58 303L48 299Z" fill={c.skirtShade} opacity=".5" stroke="none"/>)}
-        <path d="M0 251L-19 244L-16 260L-3 255L-12 277L0 271L4 255L18 261L20 245Z" fill="#ffdbad" strokeWidth="1.6"/>
+        {[-1,1].map(sign => <path key={sign} transform={`scale(${sign} 1)`} d="M19 263L31 312L23 308ZM38 260L58 303L48 299Z" fill={c.skirtShade} opacity=".5" stroke="none"/>)}
+        <path transform="translate(0 9)" d="M0 251L-19 244L-16 260L-3 255L-12 277L0 271L4 255L18 261L20 245Z" fill="#ffdbad" strokeWidth="1.6"/>
       </> : <>
-        <path d="M-44 271Q-29 268 -25 256M43 271Q29 268 25 256" fill="none" stroke={c.skirtTrim}/>
+        <path d="M-44 277Q-29 275 -25 265M43 277Q29 275 25 265" fill="none" stroke={c.skirtTrim}/>
         {!pants && <path d={side ? 'M-48 280H44' : 'M-49 290L-7 294M7 294L49 290'} stroke={c.skirtTrim} strokeWidth="4"/>}
       </>}
     </g>
