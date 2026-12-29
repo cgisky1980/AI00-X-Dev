@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AvatarEditor, type AvatarPreviewProps as EditorPreviewProps } from 'aa-avatar-editor';
-import { AvatarPreview } from 'aa-avatar-host';
+import { AvatarEditor } from 'aa-avatar-editor';
 import type { AvatarSelection } from 'aa-avatar-contracts';
 import { Button } from '@/component-library';
 import {
@@ -48,25 +47,6 @@ export function AvatarProfileEditor({ profile, onUpdated }: AvatarProfileEditorP
       saveController.current?.abort();
     };
   }, [profile]);
-
-  const handlePreviewError = useCallback((reason: unknown) => {
-    setStatus('error');
-    setError(reason instanceof Error ? reason.message : String(reason));
-  }, []);
-
-  const renderPreview = useCallback((props: EditorPreviewProps) => (
-    <AvatarPreview
-      {...props}
-      source={host!.source}
-      width={448}
-      height={448}
-      scale={1}
-      zoom={1.75}
-      antialias
-      textureScaleMode="linear"
-      onError={handlePreviewError}
-    />
-  ), [host, handlePreviewError]);
 
   const save = async (next: AvatarSelection) => {
     if (!host || saving.current) return;
@@ -117,11 +97,7 @@ export function AvatarProfileEditor({ profile, onUpdated }: AvatarProfileEditorP
         <AvatarEditor
           value={selection}
           catalog={host.catalog}
-          onChange={setSelection}
           onSave={save}
-          renderPreview={renderPreview}
-          showActions={false}
-          hiddenGroups={['outfit', 'accessory']}
           compact
         />
       )}

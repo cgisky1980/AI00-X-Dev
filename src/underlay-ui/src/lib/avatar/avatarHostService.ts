@@ -1,3 +1,4 @@
+import { hasSvgAvatar } from 'aa-avatar-editor/svg';
 import { createProfileAvatarHost } from 'aa-avatar-host';
 import type { Neighbor } from '../api/types';
 import { buildNpcSelection } from './npcLooks';
@@ -17,13 +18,13 @@ if (typeof window !== 'undefined') {
   (window as any).__npcPreview = async (memberId: number, presetId?: string) => {
     npcPreviewHost ??= openAvatar({ avatarData: null, avatarSetupRequired: true });
     const host = await npcPreviewHost;
-    return buildNpcSelection(host.catalog, host.selection, { memberId, presetId });
+    return buildNpcSelection(host.selection, { memberId, presetId });
   };
 }
 
 /** 主角必须使用服务端精确安装的 aa-avatar；未设置或旧格式均不渲染。 */
 export function openUnderlayProfileAvatar(profile: UnderlayAvatarProfile, signal?: AbortSignal) {
-  if (profile.avatarSetupRequired || typeof profile.avatarData !== 'string' || !profile.avatarData) {
+  if (profile.avatarSetupRequired || !hasSvgAvatar(profile.avatarData)) {
     throw new Error('A configured aa-avatar is required before entering the desktop garden');
   }
   return openAvatar({ avatarData: profile.avatarData, avatarSetupRequired: false }, signal);
@@ -35,13 +36,13 @@ export function openNeighborAvatar(neighbor: Neighbor, signal?: AbortSignal) {
     const presetId = neighbor.avatarPreset;
     return openAvatar({ avatarData: null, avatarSetupRequired: true }, signal).then(host => ({
       ...host,
-      selection: buildNpcSelection(host.catalog, host.selection, {
+      selection: buildNpcSelection(host.selection, {
         memberId: neighbor.memberId,
         presetId,
       }),
     }));
   }
-  if (typeof neighbor.avatarData !== 'string' || !neighbor.avatarData) {
+  if (!hasSvgAvatar(neighbor.avatarData)) {
     throw new Error('Neighbor does not provide a valid aa-avatar selection');
   }
   return openAvatar({ avatarData: neighbor.avatarData, avatarSetupRequired: false }, signal);

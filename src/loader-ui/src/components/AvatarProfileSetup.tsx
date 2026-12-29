@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AvatarEditor, type AvatarPreviewProps as EditorPreviewProps } from 'aa-avatar-editor';
-import { AvatarPreview, createProfileAvatarHost, saveInstalledAvatar, type ProfileAvatarHost } from 'aa-avatar-host';
+import { useEffect, useRef, useState } from 'react';
+import { AvatarEditor } from 'aa-avatar-editor';
+import { createProfileAvatarHost, saveInstalledAvatar, type ProfileAvatarHost } from 'aa-avatar-host';
 import type { AvatarSelection } from 'aa-avatar-contracts';
 import { AvatarProfileConflictError, commitAvatarProfile, type MemberProfileV1Response } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -49,25 +49,6 @@ export function AvatarProfileSetup({ profile, onUpdated }: AvatarProfileSetupPro
     };
   }, [profile, retry]);
 
-  const handlePreviewError = useCallback((reason: unknown) => {
-    setStatus('error');
-    setError(reason instanceof Error ? reason.message : String(reason));
-  }, []);
-
-  const renderPreview = useCallback((props: EditorPreviewProps) => (
-    <AvatarPreview
-      {...props}
-      source={host!.source}
-      width={448}
-      height={448}
-      scale={1}
-      zoom={1.75}
-      antialias
-      textureScaleMode="linear"
-      onError={handlePreviewError}
-    />
-  ), [host, handlePreviewError]);
-
   const save = async (next: AvatarSelection) => {
     if (!host || saving.current) return;
     saving.current = true;
@@ -114,12 +95,9 @@ export function AvatarProfileSetup({ profile, onUpdated }: AvatarProfileSetupPro
       )}
       {host && selection && (
         <AvatarEditor
-          startWithSvg={profile.avatarSetupRequired}
           value={selection}
           catalog={host.catalog}
-          onChange={setSelection}
           onSave={save}
-          renderPreview={renderPreview}
           previewHeader={(
             <div className="flex items-center gap-2">
               <label htmlFor="aa-avatar-loader-nickname" className="shrink-0 text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
@@ -138,8 +116,6 @@ export function AvatarProfileSetup({ profile, onUpdated }: AvatarProfileSetupPro
               />
             </div>
           )}
-          showActions={false}
-          hiddenGroups={['outfit', 'accessory']}
           compact
         />
       )}
