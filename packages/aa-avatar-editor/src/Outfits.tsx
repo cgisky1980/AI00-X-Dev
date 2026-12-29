@@ -20,7 +20,7 @@ export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (ne
     </div></details>
     <button type="button" aria-pressed={tucked} onClick={() => onChange({...look, tucked: !tucked})}>衣摆 · {tucked ? '已塞入' : '外放'}</button>
     {(Object.keys(options) as (keyof Equipment)[]).map(slot=><details key={slot}>
-      <summary>{({ mood:'表情', prop:'手持物', hat:'帽子', glasses:'眼镜', ear:'耳饰', bag:'背包', shoes: '鞋子', socks: '袜子' })[slot]} · {look.gear?.[slot] === undefined ? '无' : options[slot][look.gear[slot]]}</summary>
+      <summary>{({ mood:'表情', hat:'帽子', glasses:'眼镜', ear:'耳饰', shoes: '鞋子', socks: '袜子' })[slot]} · {look.gear?.[slot] === undefined ? '无' : options[slot][look.gear[slot]]}</summary>
       <div className="aa-hair"><div>{options[slot].map((name,i)=><button type="button" key={name} aria-pressed={look.gear?.[slot] === i}
         onClick={()=>{
           const gear = {...look.gear};

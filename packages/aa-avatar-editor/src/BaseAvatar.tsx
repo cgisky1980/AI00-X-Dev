@@ -1,6 +1,6 @@
 import { ink } from './wardrobe';
-import { expression, Held } from './Interaction';
-import { Headwear, Bag } from './Accessories';
+import { expression } from './Interaction';
+import { Headwear } from './Accessories';
 import { Footwear } from './Footwear';
 import { longLeg } from './collection';
 import { ProfileBottom } from './ProfileBottom';
@@ -36,7 +36,6 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
       {side ? (
         <g transform={direction === 'R' ? 'scale(-1 1)' : undefined}>
           {look.hair && <g transform={tilt}><Hair {...hair} layer="profileBack"/></g>}
-          <Bag gear={look.gear} side/>
           <Profile direction={direction} pose={pose} colors={colors} look={look} />
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
@@ -49,7 +48,6 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           <Headwear gear={look.gear} side/>
           </g>
           <ActionArm sleeve={sleeve} pose={pose} colors={colors} side sign={1}/>
-          <Held gear={look.gear} pose={pose} side/>
         </g>
       ) : (
         <>
@@ -62,7 +60,6 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
             </g>;
           })}
           <Clothing pose={pose} colors={colors} direction={direction} look={look} />
-          <Bag gear={look.gear} rear={direction==='B'}/>
           {direction === 'F' && toeLift > 0 && [-1,1].map(sign => {
             const { x, foot } = frontLeg(pose, sign);
             return <g key={sign} data-part="sole" opacity={Math.min(1, toeLift * 3)} transform={`translate(${x} ${foot}) scale(${sign} ${.18 + .82 * toeLift})`}>
@@ -80,7 +77,6 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           {look.hair && <Hair {...hair} layer={direction === 'F' ? 'front' : 'back'}/>}
           <Headwear gear={direction==='B'?{hat:look.gear?.hat}:look.gear} rear={direction==='B'}/>
           </g>
-          <Held gear={look.gear} pose={pose} rear={direction==='B'}/>
           {direction === 'F' && pose.lift > 0 && <ActionArm sleeve={sleeve} sign={1} side={false} part="forearm" pose={pose} colors={colors}/>}
         </>
       )}
