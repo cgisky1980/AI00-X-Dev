@@ -1,3 +1,4 @@
+import { ProfileBottom } from './ProfileBottom';
 import { Bottom, TopDetail, frontLeg } from './Outfits';
 import { ActionArm, armPose, active, ProfileLeg } from './ActionLimbs';
 import { Eye } from './Eye';
@@ -83,8 +84,9 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
         : 'M-15 184L-30 185Q-29 209 -42 217L-43 250Q0 259 43 250L42 217Q29 209 30 185L15 184' + neckline} />}
       <TopDetail look={look} side={side} rear={direction === 'B'}/>
       </g>}
-      {look.skirt && look.bottomId && look.bottomId !== 'pleats' && <Bottom look={look} side={side} pose={pose} colors={colors}/>}
-      {look.skirt && (!look.bottomId || look.bottomId === 'pleats') && <g data-part="skirt">
+      {look.skirt && side && <ProfileBottom look={look} colors={colors} sit={pose.sit}/>}
+      {look.skirt && !side && look.bottomId && look.bottomId !== 'pleats' && <Bottom look={look} side={side} pose={pose} colors={colors}/>}
+      {look.skirt && !side && (!look.bottomId || look.bottomId === 'pleats') && <g data-part="skirt">
       <path fill={colors.skirt} d={side
         ? 'M-35 243H30L46 291Q0 303 -49 291Z'
         : 'M-44 242Q0 250 44 242L64 292Q0 307 -64 292Z'} />
