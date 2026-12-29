@@ -1,5 +1,5 @@
 import { BackHair, Behind, Fringe, SideHair } from './ChestnutBob';
-import { cuts, fringes, type HairStyle } from './hair';
+import { cuts, fringes, type Cut, type HairStyle } from './hair';
 import type { Palette } from './wardrobe';
 
 type Layer = 'behind' | 'front' | 'back' | 'side' | 'profileBack';
@@ -27,7 +27,39 @@ const frontCrown = {
   smooth: 'C98 42 54 6 1 8C-54 7 -99 40 -87 107',
 };
 
-function Cap({ style, colors, layer }: Props) {
+// Continue directly from the crown (87,107) to the root of the ear.
+// Long locks leave the near shoulder clear and bend only below the nape.
+function profileNape(cut: Cut, swing: number) {
+  const tip = cuts[cut];
+  const drift = swing * 1.6;
+  switch (cut) {
+    case 'close': return 'C86 135 62 156 29 159Q19 147 6 135';
+    case 'texture':
+    case 'spike': return 'Q89 131 96 140L79 135L78 154L66 148L55 166L50 157Q38 165 26 166Q23 149 6 135';
+    case 'puff': return 'Q98 134 76 142Q71 163 50 158Q22 176 6 135';
+    case 'bob': return 'C87 156 74 186 22 188Q32 182 34 174Q16 188 -9 182Q10 166 6 135';
+    case 'bell': return 'C87 146 110 197 54 204Q68 196 67 186Q46 212 11 197Q23 189 18 166Q11 177 -4 177Q12 154 6 135';
+    case 'flip': return 'C86 153 91 175 119 171Q103 197 69 190L77 199Q33 198 17 169Q13 180 -6 182Q12 162 6 135';
+    case 'lob':
+    case 'shoulder':
+    case 'long':
+      return `C87 155 ${91+drift} ${tip-38} ${106+drift} ${tip-16}
+        Q${94+drift} ${tip-11} ${82+drift} ${tip-24}
+        Q${84+drift} ${tip-11} ${90+drift} ${tip-5}
+        Q${60+drift} ${tip+4} 33 ${tip-4}
+        Q44 ${tip-26} 25 168Q17 177 5 180Q16 159 6 135`;
+    case 'wave':
+    case 'cascade':
+    case 'curls':
+      return `C85 153 130 168 ${99+drift} ${tip-61}
+        C${83+drift} ${tip-36} ${91+drift} ${tip-14} ${120+drift} ${tip-27}
+        Q${101+drift} ${tip+4} 68 ${tip-10}Q53 ${tip+4} 29 ${tip-6}
+        C65 ${tip-46} 14 209 22 166Q16 181 1 179Q16 160 6 135`;
+    default: return 'C87 140 62 161 26 163Q24 149 6 135';
+  }
+}
+
+function Cap({ style, colors, layer, swing = 0 }: Props) {
   const { cut, fringe } = style;
   const h = cuts[cut];
   const kind = cut === 'close' || cut === 'texture' || cut === 'spike' || cut === 'puff' ? cut : 'smooth';
@@ -45,7 +77,7 @@ function Cap({ style, colors, layer }: Props) {
   const front = layer === 'front';
   const side = layer === 'side';
   const bang = {
-    crop: 'L-57 68L-65 73L-87 65', blunt: 'L-53 81L-56 67L-60 83L-91 83',
+    crop: 'L-57 68L-65 73L-87 65', blunt: 'Q-47 81 -54 80L-56 70L-60 81Q-74 84 -88 80',
     spikes: 'L-51 60L-57 84L-67 68L-99 93L-84 54', jagged: 'L-57 51L-61 80L-78 67L-93 76',
     curtain: 'Q-62 70 -54 45Q-82 69 -88 96', arch: 'Q-76 37 -89 104',
     heart: 'Q-47 55 -68 65Q-86 71 -89 95', airy: 'L-51 58L-58 89L-64 60L-72 83L-80 65L-90 91',
@@ -56,8 +88,15 @@ function Cap({ style, colors, layer }: Props) {
     scallop: 'Q-48 86 -60 77Q-81 93 -92 73', v: 'L-52 68L-72 94L-95 61',
     sweep: 'Q-59 95 -95 94Q-82 86 -79 80L-92 82',
   }[fringe];
+  const profileTop = {
+    smooth: 'M-86 67C-76 25 -41 7 0 8C58 8 94 46 87 107',
+    close: 'M-87 65C-73 24 -45 12 0 12C52 10 92 45 87 107',
+    spike: 'M-82 62L-97 36L-63 48L-69 14L-33 30L-24 -4L4 16L32 -7L35 17L78 4L68 34L100 29L85 63L104 68L87 107',
+    texture: 'M-86 65L-91 48L-77 52Q-53 6 -10 15L13 2L11 11Q61 9 80 52L93 43L88 72L98 78L87 107',
+    puff: 'M-95 69Q-110 36 -75 30Q-70 2 -38 8Q-10 -11 12 5Q40 -6 57 14Q91 8 91 44Q115 51 98 80Q106 98 87 107',
+  }[kind];
   const path = front ? `M-76 122${fringes[fringe]}L87 107${frontCrown[kind]}Z`
-    : side ? `M-84 70${top}Q87 141 59 154Q41 157 26 153L5 127L0 110Q-15 111 -31 142Q-40 119 -38 78${bang}Q-90 68 -84 70Z`
+    : side ? `${profileTop}${profileNape(cut, swing)}Q-6 134 -10 114Q-23 123 -30 143Q-42 128 -38 78${bang}Z`
     : `M-87 107${top}${ends}Z`;
   return <g>
     <path d={path} fill={layer === 'behind' ? colors.hairShade : colors.hair} stroke={outline} strokeWidth="3.4"/>
@@ -65,7 +104,12 @@ function Cap({ style, colors, layer }: Props) {
       <path d="M-70 57Q-48 21 -4 19Q-49 30 -70 57M17 20Q56 21 74 68Q50 32 17 20" fill={colors.hairLight}/>
       <path d="M-65 51L-54 41M-48 37L-45 35M40 32L54 43" stroke={colors.hairGlint} fill="none" strokeWidth="2.6"/>
       <path d={side ? 'M55 35Q79 58 78 93' : 'M-75 69Q-74 58 -65 48M55 35Q79 58 78 93'} stroke={colors.hairShade} fill="none" strokeWidth="1.7"/>
-      {side && <path d="M-35 90Q-27 96 -30 126M31 54Q54 110 33 141" stroke={colors.hairShade} fill="none" strokeWidth="1.7"/>}
+      {side && <>
+        <path d="M-34 89Q-26 99 -31 125M-14 90Q-5 96 -8 106" stroke={colors.hairShade} fill="none" strokeWidth="1.5"/>
+        <path d={h >= 180 ? 'M6 137Q10 151 6 165Q25 155 26 112Q19 134 6 137' : 'M10 137Q20 145 26 158Q46 148 49 113Q33 141 10 137'} fill={colors.hairShade}/>
+        <path d={h >= 180 ? 'M24 44C60 93 49 152 29 166M52 58Q83 111 61 151' : 'M20 46Q48 89 34 127M44 66Q67 103 56 133'} stroke={colors.hairShade} fill="none" strokeWidth="1.8"/>
+        {h >= 210 && <path d={`M62 122Q96 172 ${58+swing} ${h-16}Q78 185 62 122`} fill={colors.hairShade}/>}
+      </>}
       {layer === 'back' && [-1,1].map(sign => <g key={sign} transform={`scale(${sign} 1)`}>
         <path d={`M18 67Q13 ${h-28} 36 ${h-10}M52 84Q78 ${h-25} 48 ${h-13}M72 85Q90 ${h-42} 72 ${h-26}`} stroke={colors.hairShade} strokeWidth="2" fill="none"/>
         <path d={`M34 ${h-11}Q69 ${h-33} 62 ${h-65}Q74 ${h-20} 34 ${h-11}`} fill={colors.hairLight}/>
@@ -89,11 +133,6 @@ function Locks({ style, colors, layer, swing = 0 }: Props) {
   const extent = cut === 'bunches' ? 92 : low ? 123 : 178;
   const pair = side || single ? [1] : [-1,1];
   if (!bun && !braid && !tied) {
-    if (layer === 'profileBack' && length < 180) return null;
-    if (layer === 'profileBack') return <g transform={`rotate(${swing} 54 120)`}>
-      <path d={cut === 'curls' || cut === 'wave' || cut === 'cascade' ? `M11 101L83 76C77 150 137 159 99 ${length-54}Q76 ${length-16} 119 ${length-25}Q89 ${length+10} 17 ${length-5}L0 160Z` : `M10 101L83 76Q96 ${length-32} ${cut === 'flip' ? 121 : 98} ${length-13}Q59 ${length+7} -15 ${length-3}Q5 ${length-26} 10 101Z`} fill={colors.hair} stroke={outline} strokeWidth="3"/>
-      <path d={`M59 118Q83 ${length-24} 34 ${length-13}Q65 ${length-30} 59 118`} fill={colors.hairShade}/>
-    </g>;
     if (layer !== 'front' || length < 188) return null;
     const tip = length - 8;
     return <>{[-1,1].map(sign => <g key={sign} transform={`scale(${sign} 1)`}>
