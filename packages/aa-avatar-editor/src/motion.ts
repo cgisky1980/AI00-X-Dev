@@ -42,7 +42,7 @@ export function samplePose(action: Motion, elapsed: number) {
   return {
     tailSwing: stride ? stride * (4 * Math.cos(phase - 1.28) + 2 * Math.sin(2 * phase - 1.9)) : hairSwing,
     run, crouch, reach, flight, hairSwing, lift, sway, step, swing, sit,
-    y: 33 * sit + 21 * crouch - 47 * flight + runBob - (1 - run) * 3 * step ** 2,
+    y: 55 * sit + 21 * crouch - 47 * flight + runBob - (1 - run) * 3 * step ** 2,
     nod: -5 * lift + sway + 2 * step + 3 * sit,
     rise: 4 * crouch - 3 * lift + sway - breath,
     blink: (action === 'wave' || action === 'idle') && Math.abs(t - 0.46) < 0.026 ? 1 : 0,
