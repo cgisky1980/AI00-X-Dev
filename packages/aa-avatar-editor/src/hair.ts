@@ -1,5 +1,5 @@
 // Stable IDs are persisted independently of the translated titles and display order.
-export const groups = ['利落短发', '波波短发', '披肩中发', '长发', '单马尾', '双马尾', '盘发', '编发', '男士短发', '男士造型', '男士长发'] as const;
+export const groups = ['男款', '女款'] as const;
 export const fringes = {
   crop: 'L-65 63L-37 70L-35 62L-4 69L6 60L38 65L41 59L67 68L76 122',
   blunt: 'L-65 81L-26 85L-20 68L-18 86L28 86L37 66L36 84L65 81L76 122',
@@ -74,17 +74,19 @@ const catalog: readonly (readonly Style[])[] = [
     ['ranger','层次长狼尾','shoulder','spikes'], ['ronin','浪人半束','lob','arch'], ['poet','偏分长直发','long','sweep'],
   ],
 ];
-const allStyles = catalog.flatMap((items, group) =>
-  items.map(([id, name, cut, fringe]) => ({ id, name, cut, fringe, group: groups[group] })));
-// Keep previous IDs readable even when they no longer appear in the picker.
-const featured = new Set([
-  'crew','flame','wool', 'chestnut','fin','bell', 'hime','linen','rose', 'rain','fall','mermaid',
-  'runner','tea','spray', 'idol','ribbon','cherry', 'ballet','panda','knot', 'rye','fields','ring',
-  'fade','bowl','rookie', 'pompadour','comma','hawk', 'ranger','ronin','poet',
-]);
-export const hairStyles = allStyles.filter(style => featured.has(style.id));
+// Keep the full catalog for saved looks. Only the starter styles appear in the picker.
+const starter = {
+  男款: ['fade', 'rookie', 'ranger', 'poet', 'ronin', 'jade'],
+  女款: ['chestnut', 'fin', 'rain', 'fall', 'idol', 'ballet'],
+};
+const allStyles = catalog.flatMap((items, index) =>
+  items.map(([id, name, cut, fringe]) => ({
+    id, name, cut, fringe,
+    group: index === 0 || index >= 8 || starter.男款.includes(id) ? groups[0] : groups[1],
+  })));
 export type HairStyle = typeof allStyles[number];
 const byId = new Map(allStyles.map(style => [style.id, style]));
+export const hairStyles = groups.flatMap(group => starter[group].map(id => byId.get(id)!));
 export function hairStyle(id?: string) {
   return byId.get(id ?? 'chestnut') ?? hairStyles[0];
 }
