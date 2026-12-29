@@ -12,7 +12,7 @@ import '../../../packages/design-system/css/skins.css';
 import '../../../packages/design-system/css/motion.css';
 import './preview.css';
 import { HairPicker } from '../../../packages/aa-avatar-editor/src/HairPicker';
-import { hairStyle } from '../../../packages/aa-avatar-editor/src/hair';
+import { hairStyle, hairStyles } from '../../../packages/aa-avatar-editor/src/hair';
 
 const initial = {
   ...baseLookDefault, portrait: neutral, hair: true, top: true, skirt: true,
@@ -62,7 +62,7 @@ function Preview() {
         <p>挥手会转到正面。再次点击动作可重播。</p>
         <nav>{['装扮','发型','五官','眼睛细节'].map(name => <button key={name} aria-pressed={tab === name} onClick={() => select(name)}>{name}</button>)}</nav>
         {tab === '发型' ? <>
-          <h2>发型 · 80 款</h2>
+          <h2>发型 · {hairStyles.length} 款</h2>
           <HairPicker look={look} direction={direction} onChange={next => set({...look, hair: next.hair, hairId: next.hairId})}/>
           <label>发色<input type="color" value={look.dyes.hair} onChange={event => dye('hair', event.target.value)}/></label>
         </> :

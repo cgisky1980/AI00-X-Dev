@@ -13,7 +13,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
 }) {
   const portrait = look.portrait ?? neutral;
   const colors = palette(look.dyes);
-  const hair = { colors, style: hairStyle(look.hairId), swing: pose.swing * 4 + pose.sway * 2 };
+  const hair = { colors, style: hairStyle(look.hairId), swing: pose.hairSwing };
   const side = direction === 'L' || direction === 'R';
   const { lift, sway } = pose;
   const tilt = `translate(0 ${pose.rise}) rotate(${pose.nod} 0 175)`;
