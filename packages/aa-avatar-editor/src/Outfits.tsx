@@ -1,9 +1,9 @@
 import type { BaseDirection } from './BaseAvatar';
-import { bottoms, outfits, tops, type BaseLook, type Palette } from './wardrobe';
+import { bottoms, outfits, tops, tuckedHem, type BaseLook, type Palette } from './wardrobe';
 import type { Pose } from './motion';
 
 export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (next: BaseLook) => void }) {
-  const tucked = look.tucked ?? (look.bottomId !== 'pants' && look.bottomId !== 'shorts');
+  const tucked = tuckedHem(look);
   return <div className="aa-hair">
     <div aria-label="套装" role="group">{outfits.map(([title, topId, sleeve, bottomId, top, skirt]) =>
       <button type="button" key={title} onClick={() => onChange({...look, top: true, skirt: true,
@@ -21,6 +21,10 @@ export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (ne
 // Profile geometry faces left locally. BaseAvatar mirrors it for R.
 type Views = Record<BaseDirection, string | null>;
 const topViews = {
+  prep: { F: 'tie', L: 'lapel', R: 'lapel', B: 'yoke' },
+  field: { F: 'field', L: 'sideBelt', R: 'sideBelt', B: 'storm' },
+  knit: { F: 'argyle', L: 'rib', R: 'rib', B: 'argyle' },
+  plum: { F: 'frog', L: 'neckSide', R: 'neckSide', B: 'neck' },
   star: { F: 'star', L: null, B: null, R: null },
   sailor: { F: 'sailor', L: 'collar', B: 'flap', R: 'collar' },
   track: { F: 'zip', L: 'stripe', B: 'chevron', R: 'stripe' },
@@ -28,6 +32,10 @@ const topViews = {
 } as const satisfies Record<NonNullable<BaseLook['topId']>, Views>;
 
 export const bottomViews = {
+  check: { F: 'plaid', L: 'plaid', R: 'plaid', B: 'plaid' },
+  cargo: { F: 'flaps', L: 'gusset', R: 'gusset', B: 'welt' },
+  denim: { F: 'fly', L: 'rivet', R: 'rivet', B: 'patches' },
+  petal: { F: 'petals', L: 'petals', R: 'petals', B: 'petals' },
   pleats: { F: 'pleats', L: 'pleats', B: 'pleats', R: 'pleats' },
   shorts: { F: 'pockets', L: 'pocket', B: null, R: 'pocket' },
   pants: { F: 'pockets', L: 'pocket', B: null, R: 'pocket' },
@@ -41,6 +49,38 @@ export function TopDetail({ look, direction }: { look: BaseLook; direction: Base
   const [r,g,b] = [1,3,5].map(i => parseInt(look.dyes.top.slice(i, i+2),16));
   const emblem = .299*r + .587*g + .114*b > 218 ? '#936132' : trim;
   switch (detail) {
+    case 'tie': return <g strokeWidth="1.5">
+      <path d="M-20 186L0 229L20 186L0 200Z" fill={trim}/>
+      <path d="M-6 199H6L3 205L6 217L0 224L-6 217L-3 205Z" fill="#b74842"/>
+      <path d="M-27 186L-13 205L0 199L-15 185ZM27 186L13 205L0 199L15 185Z" fill={trim}/>
+      <path d="M-24 190L0 236L24 190M18 225H34" stroke="#ebb861" fill="none" strokeWidth="3"/>
+    </g>;
+    case 'lapel': return <path d="M-18 185L-26 195L-19 201L14 188L13 185Z" fill={trim} strokeWidth="1.5"/>;
+    case 'yoke': return <path d="M-23 186Q0 191 23 186L19 197H-19Z" fill={trim} strokeWidth="1.5"/>;
+    case 'field': return <g strokeWidth="1.6">
+      <path d="M0 200V257M-26 188L-16 208L0 199L16 208L26 188" fill="none"/>
+      {[-1,1].map(i=><g key={i} transform={`scale(${i} 1)`}>
+        <path d="M12 216H35V236L24 241L12 236Z" fill={look.dyes.top}/>
+        <path d="M12 216H35V222L24 226L12 222Z" fill="#765136"/>
+        <circle cx="24" cy="221" r="2" fill={trim} stroke="none"/>
+      </g>)}
+      <path d="M-41 248Q0 255 41 248" stroke="#765136" fill="none" strokeWidth="5"/>
+    </g>;
+    case 'storm': return <path d="M-38 207L0 216L38 207M-41 248Q0 255 41 248" stroke="#765136" fill="none" strokeWidth="5"/>;
+    case 'sideBelt': return <path d="M-33 249H28" stroke="#765136" strokeWidth="5"/>;
+    case 'rib': return <path d="M-30 218H25M-32 236H26M-33 250H27" stroke={emblem} strokeWidth="3"/>;
+    case 'argyle': return <g stroke="none">
+      {[-1,0,1].map(i=><g key={i} transform={`translate(${i*25} 225)`}>
+        <path d="M0 -17L13 0L0 17L-13 0Z" fill={i ? emblem : '#e5a653'}/>
+        <path d="M-13 -17L13 17M13 -17L-13 17" stroke="#512f36" strokeWidth="1.3" strokeDasharray="2 3"/>
+      </g>)}
+      <path d="M-41 247Q0 253 41 247" stroke={emblem} fill="none" strokeWidth="3"/>
+    </g>;
+    case 'neckSide': return <path d="M-19 187L14 186" stroke={trim} strokeWidth="4"/>;
+    case 'frog': return <g fill="none" stroke="#24534e">
+      <path d="M-16 186Q0 211 16 186M0 199V206Q1 216 25 219L40 240"/>
+      {[0,1,2].map(i=><path key={i} transform={`translate(${i*13} ${205+i*9}) rotate(${-i*22})`} d="M0 0Q-10 -7 -9 0Q-10 7 0 0Q10 7 9 0Q10 -7 0 0" fill="#f9d38b" strokeWidth="1.7"/>)}
+    </g>;
     case null: return null;
     case 'collar': return <>
       <path d="M-19 184H15Q25 193 26 218H13L-24 190Z" fill="#385274" stroke="none"/>
@@ -74,7 +114,19 @@ export function TopDetail({ look, direction }: { look: BaseLook; direction: Base
 export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; direction: BaseDirection; pose: Pose; colors: Palette }) {
   const detail = bottomViews[look.bottomId ?? 'pleats'][direction];
   const flare = look.bottomId === 'flare';
-  const pants = look.bottomId === 'pants';
+  const denim = look.bottomId === 'denim';
+  const pants = look.bottomId === 'pants' || denim;
+  if (detail === 'plaid' || detail === 'petals') return <g data-part="skirt">
+    {detail === 'plaid' ? <>
+      <path d="M-44 251Q0 259 44 251L59 296Q0 307 -59 296Z" fill={c.skirt}/>
+      <path d="M-49 273Q0 281 49 273M-54 289Q0 298 54 289" fill="none" stroke={c.skirtTrim} strokeWidth="5"/>
+      {[-2,-1,0,1,2].map(i=><path key={i} d={`M${i*18} 261L${i*23} ${300-i*i}`} stroke={c.skirtShade} strokeWidth="4" opacity=".75"/>)}
+    </> : <>
+      <path d="M-44 251H44L66 304Q0 323 -66 304Z" fill={c.skirt}/>
+      {[-2,-1,0,1,2].map(i=><path key={i} transform={`translate(${i*18} 262) rotate(${-i*10})`} d="M-8 0L-13 30Q0 54 13 30L8 0" fill={c.skirt} stroke={c.skirtTrim} strokeWidth="2"/>)}
+    </>}
+    <path d="M-43 258Q0 267 43 258" fill="none" stroke={c.skirtShade} strokeWidth="6"/>
+  </g>;
   const leg = (sign: number) => {
     const {x,knee,ankle} = frontLeg(pose, sign);
     const cuff = Math.max(ankle, knee + 2) + 3;
@@ -90,7 +142,7 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
       const a = sign*x;
       const cuff = Math.max(ankle, knee + 2);
       return <g key={sign} transform={`scale(${sign} 1)`}>
-        <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${cuff-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>
+        {denim ? <path d={`M${a-13} ${cuff-3}h26`} stroke={c.skirtTrim} strokeWidth="6"/> : <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${cuff-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>}
         <path d={`M${a-14} ${cuff-2}h28`} stroke={c.skirtShade}/>
       </g>;
     })}
@@ -103,8 +155,14 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
         {[-1,1].map(sign => <path key={sign} transform={`scale(${sign} 1)`} d="M19 263L31 312L23 308ZM38 260L58 303L48 299Z" fill={c.skirtShade} opacity=".5" stroke="none"/>)}
         {detail === 'bow' && <path data-part="waist-bow" transform="translate(0 9)" d="M0 251L-19 244L-16 260L-3 255L-12 277L0 271L4 255L18 261L20 245Z" fill="#ffdbad" strokeWidth="1.6"/>}
       </> : <>
+        {detail === 'welt' && <path d="M-38 271H-17M17 271H38" stroke={c.skirtTrim} strokeWidth="3"/>}
+        {detail === 'fly' && <path d="M0 264V282Q7 281 7 265M-42 277L-24 265M42 277L24 265" stroke={c.skirtTrim} strokeWidth="2" fill="none"/>}
+        {(detail === 'flaps' || detail === 'patches') && [-1,1].map(i=><g key={i} transform={`scale(${i} 1) translate(${pants ? 16 : 25} 267)`} strokeWidth="1.6">
+          <path d="M0 0H21V16L10 21L0 16Z" fill={c.skirtShade} stroke={c.skirtTrim}/>
+          {!pants && <path d="M0 0H21V6L10 9L0 6Z" fill={c.skirtTrim}/>}
+        </g>)}
         {detail === 'pockets' && <path data-part="front-pockets" d="M-44 277Q-29 275 -25 265M43 277Q29 275 25 265" fill="none" stroke={c.skirtTrim}/>}
-        {!pants && <path d="M-49 290L-7 294M7 294L49 290" stroke={c.skirtTrim} strokeWidth="4"/>}
+        {!pants && look.bottomId !== 'cargo' && <path d="M-49 290L-7 294M7 294L49 290" stroke={c.skirtTrim} strokeWidth="4"/>}
       </>}
     </g>
   </g>;

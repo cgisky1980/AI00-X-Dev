@@ -100,7 +100,7 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
   </g>;
 }
 
-export function ProfileLeg({ pose: p, colors, sign, pants }: { pose: Pose; colors: Palette; sign: number; pants: boolean }) {
+export function ProfileLeg({ pose: p, colors, sign, pants, denim }: { pose: Pose; colors: Palette; sign: number; pants: boolean; denim: boolean }) {
   const swing = sign * p.swing / 1.5;
   const step = sign * p.step / 1.5;
   const lift = Math.max(0, swing) * (18 + 6 * p.run);
@@ -134,7 +134,7 @@ export function ProfileLeg({ pose: p, colors, sign, pants }: { pose: Pose; color
         <path d={d} stroke="#432834" strokeWidth="36" strokeLinecap="butt"/>
         <path d={d} stroke={colors.skirtShade} strokeWidth="31" strokeLinecap="butt"/>
       </> : <path d={trouser} fill={colors.skirt} stroke="#432834" strokeWidth="2.7"/>}
-      <path d={`M0 262Q${knee} ${y-5} ${knee} ${y}L${ankle+4*Math.sin(angle)} ${end-4*Math.cos(angle)}`} stroke={colors.skirtTrim} strokeWidth="3"/>
+      {denim ? <path d="M-13 -5H13" transform={`translate(${ankle} ${end}) rotate(${angle*180/Math.PI})`} stroke={colors.skirtTrim} strokeWidth="6"/> : <path d={`M0 262Q${knee} ${y-5} ${knee} ${y}L${ankle+4*Math.sin(angle)} ${end-4*Math.cos(angle)}`} stroke={colors.skirtTrim} strokeWidth="3"/>}
       <path d="M-16 0H16" transform={`translate(${ankle} ${sole-15}) rotate(${angle*180/Math.PI})`} stroke="#432834" strokeWidth="3"/>
     </g>}
     <path transform={pivot} d="M-29 9q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3" stroke="#432834" opacity=".72" strokeWidth="1.1"/>
