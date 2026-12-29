@@ -1,0 +1,74 @@
+import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { AnimatedBase } from '../../../packages/aa-avatar-editor/src/AnimatedBase';
+import { BaseAvatar, type BaseDirection } from '../../../packages/aa-avatar-editor/src/BaseAvatar';
+import { motions, type Motion } from '../../../packages/aa-avatar-editor/src/motion';
+import { baseLookDefault, type Dyes } from '../../../packages/aa-avatar-editor/src/wardrobe';
+import { portraitOptions, neutral, type Portrait } from '../../../packages/aa-avatar-editor/src/portrait';
+import '../../../packages/design-system/css/tokens.css';
+import '../../../packages/design-system/css/skins.css';
+import '../../../packages/design-system/css/motion.css';
+import './preview.css';
+
+const initial = { ...baseLookDefault, portrait: neutral, hair: true, top: true, skirt: true };
+const views = { F: '正面', L: '朝左', B: '背面', R: '朝右' };
+const channels = { skin: '肤色', eyes: '瞳色', hair: '头发', top: '上衣', skirt: '短裙' };
+const parts = { hair: '栗色短发', top: '星星背心', skirt: '百褶短裙' };
+const keys = <T extends object>(obj: T) => Object.keys(obj) as (keyof T & string)[];
+
+function Preview() {
+  const [look, set] = useState(initial);
+  const [direction, turn] = useState<BaseDirection>('F');
+  const [action, play] = useState<Motion>('idle');
+  const [take, replay] = useState(0);
+  const [tab, select] = useState('装扮');
+  function start(id: Motion) {
+    if (id === 'wave') turn('F');
+    play(id);
+    replay(take + 1);
+  }
+  function dye(key: keyof Dyes, color: string) {
+    set({ ...look, dyes: { ...look.dyes, [key]: color } });
+  }
+  function change(key: keyof Portrait, value: number) {
+    set({ ...look, portrait: { ...look.portrait, [key]: value } });
+  }
+  return <main>
+    <header><div><small>Ai00-X　 /　 AVATAR 2.0</small><h1>角色试衣间</h1></div>
+      <button onClick={() => { set(initial); turn('F'); start('idle'); }}>恢复初始形象</button></header>
+    <article>
+      <section>
+        <div className="stage">
+          <AnimatedBase key={take} direction={direction} look={look} action={action}/>
+          <span aria-live="polite">{views[direction]}　/　{motions[action].name}</span>
+        </div>
+        <div className="views">{keys(views).map(id =>
+          <button key={id} aria-pressed={direction === id} onClick={() => {
+            turn(id);
+            if (id !== 'F' && action === 'wave') start('idle');
+          }}><BaseAvatar direction={id} look={look}/>{views[id]}</button>)}</div>
+      </section>
+      <aside>
+        <h2>动作</h2>
+        <div className="choices">{keys(motions).map(id =>
+          <button key={id} aria-pressed={action === id} onClick={() => start(id)}>{motions[id].name}</button>)}</div>
+        <p>挥手会转到正面。再次点击动作可重播。</p>
+        <nav>{['装扮','五官'].map(name => <button key={name} aria-pressed={tab === name} onClick={() => select(name)}>{name}</button>)}</nav>
+        {tab === '装扮' ? <>
+          <div className="choices">{keys(parts).map(id =>
+            <button key={id} aria-pressed={look[id]} onClick={() => set({ ...look, [id]: !look[id] })}>{parts[id]}</button>)}</div>
+          <h2>染色</h2>
+          <div className="choices">{keys(channels).map(id => <label key={id}>
+            <input type="color" value={look.dyes[id]} onChange={event => dye(id, event.target.value)}/>{channels[id]}
+          </label>)}</div>
+        </> : keys(portraitOptions).map(key => <div className="choices" key={key}>
+          {portraitOptions[key].map(([name], index) =>
+            <button key={name} aria-pressed={look.portrait[key] === index} onClick={() => { turn('F'); change(key, index); }}>{name}</button>)}
+        </div>)}
+      </aside>
+    </article>
+    <p>本地预览　·　调整仅在当前页面生效，不会修改账号头像。</p>
+  </main>;
+}
+
+createRoot(document.getElementById('root')!).render(<Preview/>);
