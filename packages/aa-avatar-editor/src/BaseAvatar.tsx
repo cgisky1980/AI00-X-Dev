@@ -3,7 +3,7 @@ import { expression } from './Interaction';
 import { Headwear } from './Accessories';
 import { Footwear } from './Footwear';
 import { longLeg } from './collection';
-import { ProfileBottom } from './ProfileBottom';
+import { ProfileBottom, SeatedBack } from './ProfileBottom';
 import { Bottom, TopDetail, frontLeg } from './Outfits';
 import { ActionArm, armPose, active, ProfileLeg } from './ActionLimbs';
 import { Eye } from './Eye';
@@ -28,6 +28,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
   const toeLift = Math.max(0, (pose.sit - .62) / .38);
   // Both profiles face left before mirroring. A negative angle lowers the chin.
   const pitch = side ? -14 * pose.bow - 5 * pose.crouch - 3 * pose.run : 0;
+  const hideUpper = direction === 'F' ? Math.min(1,toeLift*2.5) : Math.min(1,pose.sit*1.45);
   const tilt = `translate(${side ? -pose.run * 7 - pose.crouch * 6 : 0} ${pose.rise}) rotate(${pose.nod + pitch} 0 175)`;
   return (
     <svg viewBox={portraitOnly ? '-165 -28 330 330' : '-210 -48 420 420'} width="100%" height="100%" aria-hidden="true"
@@ -53,20 +54,21 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
         <>
           {look.hair && direction === 'F' && <g transform={tilt}><Hair {...hair} layer="behind"/></g>}
           {direction === 'B' ? <Back dressed={look.top} sleeve={sleeve} pose={pose} colors={colors} /> : <Body dressed={look.top} pose={pose} colors={colors} sleeve={sleeve} />}
-          {[-1,1].map(sign=>{
+          {hideUpper < 1 && [-1,1].map(sign=>{
             const {x,foot} = frontLeg(pose,sign);
-            return <g key={sign} transform={`translate(${x} ${foot-(direction==='B'?12*pose.sit:0)}) scale(${sign} 1)`}>
+            return <g key={sign} opacity={1-hideUpper} transform={`translate(${x} ${foot-(direction==='B'?12*pose.sit:0)}) scale(${sign*(1-.45*hideUpper)} ${1-.65*hideUpper})`}>
               <Footwear gear={look.gear} rear={direction==='B'} covered={look.skirt && longLeg(look.bottomId)}/>
             </g>;
           })}
           <Clothing pose={pose} colors={colors} direction={direction} look={look} />
           {direction === 'F' && toeLift > 0 && [-1,1].map(sign => {
             const { x, foot } = frontLeg(pose, sign);
-            return <g key={sign} data-part="sole" opacity={Math.min(1, toeLift * 3)} transform={`translate(${x} ${foot}) scale(${sign} ${.18 + .82 * toeLift})`}>
+            return <g key={sign} data-part="sole" opacity={Math.min(1, toeLift * 7)} transform={`translate(${x} ${foot}) scale(${sign} ${.18 + .82 * toeLift})`}>
+              {look.gear?.shoes !== undefined || look.gear?.socks !== undefined ? <Footwear gear={look.gear} sole/> : <>
               <path d="M-12 -6Q-15 -14 -16 -28C-17 -41 -6 -44 5 -40Q21 -37 16 -22L12 -7C10 2 -9 3 -12 -6Z" fill={colors.skin} stroke={ink} strokeWidth="2.6"/>
               <path d="M-10 -23Q-1 -32 12 -24Q12 -18 3 -20Q-7 -17 -10 -23M-7 -9Q-1 -15 7 -9Q8 -3 0 -3Q-6 -3 -7 -9" fill={colors.skinShade} opacity=".58"/>
               <path d="M-6 -40Q-4 -31 -12 -32M2 -40Q4 -33 -3 -33M8 -38Q9 -32 4 -33M13 -35Q14 -30 10 -31M16 -30L14 -29" fill="none" stroke={ink} strokeWidth="1.25"/>
-              <Footwear gear={look.gear} sole/>
+              </>}
             </g>;
           })}
           {!pose.lift && [-1,1].map(sign => <ActionArm rear={direction === 'B'} sleeve={sleeve} key={sign} sign={sign} side={false} part="forearm" pose={pose} colors={colors}/>)}
@@ -141,6 +143,7 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
     <g stroke={ink} strokeWidth="2.7">
       {tucked && top}
       {look.skirt && side && <ProfileBottom direction={direction} look={look} colors={colors} sit={pose.sit}/>}
+      {look.skirt && direction === 'B' && pose.sit > .85 ? <SeatedBack look={look} colors={colors}/> :
       <g transform={side ? undefined : `translate(0 251) scale(1 ${1 - pose.sit * (look.bottomId === 'flare' ? .36 : longLeg(look.bottomId) ? 0 : .21)}) translate(0 -251)`}>
       {look.skirt && !side && look.bottomId && look.bottomId !== 'pleats' && <Bottom look={look} direction={direction} pose={pose} colors={colors}/>}
       {look.skirt && !side && (!look.bottomId || look.bottomId === 'pleats') && <g data-part="skirt">
@@ -154,13 +157,14 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
         ? 'M-21 259L-28 285M18 259L24 285'
         : 'M-29 265L-39 287M-10 268L-14 290M10 268L14 290M29 265L39 287'} />
       </g>}
-      </g>
+      </g>}
       {!tucked && top}
     </g>
   );
 }
 
 function lowerBody(pose: Pose, rear: boolean) {
+  if (rear && pose.sit > .85) return 'Q-52 290 -25 289H25Q52 290 39 245';
   const leg = (sign: number) => {
     const leg = frontLeg(pose, sign);
     const { x, knee } = leg;

@@ -169,10 +169,12 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
   const leg = (sign: number) => {
     const {x,knee,ankle} = frontLeg(pose, sign);
     const cuff = Math.max(ankle, knee + 2) + 3;
+    const width = item?.[8] ?? 15;
+    const half = width + (11-width)*pose.sit;
     const outer = sign * (47 + pose.crouch * 10 - 3 * pose.sit);
     return sign < 0
-      ? `Q-48 273 ${outer} ${knee}L${x-(item?.[8] ?? 15)} ${cuff}H${x+(item?.[8] ?? 15)}L-6 287`
-      : `L${x-15} ${cuff}H${x+15}L${outer} ${knee}Q48 273 44 251`;
+      ? `Q-48 273 ${outer} ${knee}L${x-half} ${cuff}H${x+half}L-6 287`
+      : `L${x-half} ${cuff}H${x+half}L${outer} ${knee}Q48 273 44 251`;
   };
   return <g data-part="bottom">
     {pants && <path fill={c.skirt} d={`M-44 251${leg(-1)}Q0 282 6 287${leg(1)}Z`}/>}
@@ -180,7 +182,7 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
       const { x, knee, ankle } = frontLeg(pose, sign);
       const a = sign*x;
       const cuff = Math.max(ankle, knee + 2);
-      return <g key={sign} transform={`scale(${sign} 1)`}>
+      return <g key={sign} opacity={1-pose.sit} transform={`scale(${sign} 1)`}>
         {item ? <path d={hemPattern(item[0],direction)} transform={`translate(${a} ${cuff-9})`} fill="none" stroke={c.skirtTrim} strokeWidth="3"/> : denim ? <path d={`M${a-13} ${cuff-3}h26`} stroke={c.skirtTrim} strokeWidth="6"/> : <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${cuff-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>}
         <path d={`M${a-14} ${cuff-2}h28`} stroke={c.skirtShade}/>
       </g>;
