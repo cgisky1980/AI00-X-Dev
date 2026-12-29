@@ -33,7 +33,7 @@ const catalog: readonly (readonly Style[])[] = [
     ['wolf','小狼尾','texture','spikes'], ['wind','风吹碎发','texture','jagged'], ['quiff','复古卷','texture','hook'],
     ['flame','火焰刺','spike','spikes'], ['thorn','刺猬头','spike','crop'], ['wool','羊毛卷','puff','cloud'], ['soda','汽水卷','puff','curl'],
   ], [
-    ['chestnut','栗色短发','bob','airy'], ['page','齐刘海','bob','blunt'], ['peach','桃心短发','bob','heart'],
+    ['chestnut','层次短发','bob','airy'], ['page','齐刘海','bob','blunt'], ['peach','桃心短发','bob','heart'],
     ['mod','斜分波波','bob','sweep'], ['fin','燕尾短发','flip','split'], ['petal','花瓣外翘','flip','scallop'],
     ['jay','飞羽短发','flip','jagged'], ['bell','铃兰内扣','bell','curtain'], ['berry','莓果卷','bell','curl'], ['kite','风筝短发','bell','v'],
   ], [
