@@ -137,17 +137,30 @@ export function TopDetail({ look, direction }: { look: BaseLook; direction: Base
   }
 }
 
+// Project each skirt's actual hem depth onto the lap, keeping the waist fixed.
+export function bottomScale(id: BaseLook['bottomId'], sit: number) {
+  const item = cut(id);
+  const depth = item?.[7] === 'skirt' ? item[9] + 6.5 - 251
+    : id === 'petal' ? 62.5 : id === 'flare' ? 65 : id === 'check' ? 50.5 : 0;
+  const seated = depth ? Math.min(.79, 37 / depth) : longLeg(id) ? 1 : .79;
+  return 1 + (seated - 1) * sit;
+}
+
 export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; direction: BaseDirection; pose: Pose; colors: Palette }) {
   const detail = bottomViews[look.bottomId ?? 'pleats']?.[direction];
   const flare = look.bottomId === 'flare';
   const item = cut(look.bottomId);
   if (item && item[7] !== 'long') {
-    const [, , , , , , , shape,w,h] = item;
+    const [, , , , , , , shape,width,h] = item;
     const trim = hemPattern(item[0],direction);
     const skirt = shape === 'skirt';
-    const wide = w>60;
+    const wide = width>60;
+    const fold = skirt ? pose.sit : 0;
+    const w = width - Math.max(0,width-56)*fold*.8;
     return <g data-part="bottom">
-      <path fill={c.skirt} d={`M-44 251Q0 259 44 251L${w} ${h}${skirt ? 'Q0 '+(h+13)+' '+(-w)+' '+h : 'l-43 3L0 284L'+(43-w)+' '+(h+3)+'L'+(-w)+' '+h}Z`}/>
+      <path fill={c.skirt} d={skirt
+        ? `M-44 251Q0 259 44 251Q${(44+w)/2+8*fold} ${(251+h)/2} ${w} ${h}Q0 ${h+13} ${-w} ${h}Q${-(44+w)/2-8*fold} ${(251+h)/2} -44 251Z`
+        : `M-44 251Q0 259 44 251L${w} ${h}l-43 3L0 284L${43-w} ${h+3}L${-w} ${h}Z`}/>
       {wide && [-1,1].map(i=><path key={i} transform={`scale(${i} 1)`} d={`M25 267L${w-9} ${h-2}L${w-19} ${h-5}Z`} fill={c.skirtShade} opacity=".45" stroke="none"/>)}
       <path d="M-42 260Q0 267 42 260" fill="none" stroke={c.skirtShade} strokeWidth="5"/>
       {trim && (skirt ? [0] : [-1,1]).map(i=><path key={i} transform={`translate(${i*27} ${h-11})`} d={trim} fill="none" stroke={c.skirtTrim} strokeWidth="3"/>)}

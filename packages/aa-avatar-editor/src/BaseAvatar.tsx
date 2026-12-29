@@ -4,7 +4,7 @@ import { Headwear } from './Accessories';
 import { Footwear } from './Footwear';
 import { longLeg } from './collection';
 import { ProfileBottom, SeatedBack } from './ProfileBottom';
-import { Bottom, TopDetail, frontLeg } from './Outfits';
+import { Bottom, TopDetail, bottomScale, frontLeg } from './Outfits';
 import { ActionArm, armPose, active, ProfileLeg } from './ActionLimbs';
 import { Eye } from './Eye';
 import { faces, brows, smiles, neutral, type Portrait } from './portrait';
@@ -144,7 +144,7 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
       {tucked && top}
       {look.skirt && side && <ProfileBottom direction={direction} look={look} colors={colors} sit={pose.sit}/>}
       {look.skirt && direction === 'B' && pose.sit > .85 ? <SeatedBack look={look} colors={colors}/> :
-      <g transform={side ? undefined : `translate(0 251) scale(1 ${1 - pose.sit * (look.bottomId === 'flare' ? .36 : longLeg(look.bottomId) ? 0 : .21)}) translate(0 -251)`}>
+      <g transform={side ? undefined : `translate(0 251) scale(1 ${bottomScale(look.bottomId, pose.sit)}) translate(0 -251)`}>
       {look.skirt && !side && look.bottomId && look.bottomId !== 'pleats' && <Bottom look={look} direction={direction} pose={pose} colors={colors}/>}
       {look.skirt && !side && (!look.bottomId || look.bottomId === 'pleats') && <g data-part="skirt">
       <path fill={colors.skirt} d={side
