@@ -29,7 +29,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
       {side ? (
         <g transform={direction === 'R' ? 'scale(-1 1)' : undefined}>
           {look.hair && <g transform={tilt}><Hair {...hair} layer="profileBack"/></g>}
-          <Profile pose={pose} colors={colors} look={look} />
+          <Profile direction={direction} pose={pose} colors={colors} look={look} />
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
           <SideExpression blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
@@ -54,12 +54,13 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
               <path d="M-6 -40Q-4 -31 -12 -32M2 -40Q4 -33 -3 -33M8 -38Q9 -32 4 -33M13 -35Q14 -30 10 -31M16 -30L14 -29" fill="none" stroke="#432834" strokeWidth="1.25"/>
             </g>;
           })}
-          {direction === 'F' && [-1,1].map(sign => <ActionArm sleeve={sleeve} key={sign} sign={sign} side={false} part="forearm" pose={pose} colors={colors}/>)}
+          {direction === 'F' && !pose.lift && [-1,1].map(sign => <ActionArm sleeve={sleeve} key={sign} sign={sign} side={false} part="forearm" pose={pose} colors={colors}/>)}
           <g transform={tilt}>
           <Head portrait={portrait} colors={colors} rear={direction === 'B' && look.hair}/>
           {direction === 'F' && <Expression portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
           {look.hair && <Hair {...hair} layer={direction === 'F' ? 'front' : 'back'}/>}
           </g>
+          {direction === 'F' && pose.lift > 0 && <ActionArm sleeve={sleeve} sign={1} side={false} part="forearm" pose={pose} colors={colors}/>}
         </>
       )}
       </g>
@@ -93,9 +94,8 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
     return 209 + 12 * Math.min(1, Math.max(0, (elbowY - 198) / (elbowX - shoulder)));
   };
   const neckline = direction === 'B' ? 'Q0 192 -15 184Z' : 'Q0 214 -15 184Z';
-  return (
-    <g stroke="#432834" strokeWidth="2.7">
-      {look.top && <g data-part="top">
+  const tucked = look.tucked ?? (look.bottomId !== 'pants' && look.bottomId !== 'shorts');
+  const top = look.top && <g data-part="top">
       {sleeved && !side ? <>
         <path fill={colors.top} stroke="none" d={`M-15 184L-26 185L-42 210L-44 259Q0 268 44 259L42 210L26 185L15 184${neckline}`}/>
         <path d={`M-36 185L-15 184${direction === 'B' ? 'Q0 192' : 'Q0 214'} 15 184L36 185`} fill="none"/>
@@ -114,11 +114,14 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
         ? 'M-19 183Q-39 200 -35 260H30L27 206Q24 189 15 183Z'
         : `M-15 184L-30 185C-29 204 -34 ${armhole(-1)-4} -42 ${armhole(-1)}Q-39 240 -45 259Q0 268 45 259Q39 240 42 ${armhole(1)}C34 ${armhole(1)-4} 29 204 30 185L15 184` + neckline} />}
       {sleeved && !side && <path d="M-44 259Q0 268 44 259" fill="none"/>}
-      <TopDetail look={look} side={side} rear={direction === 'B'}/>
-      </g>}
-      {look.skirt && side && <ProfileBottom look={look} colors={colors} sit={pose.sit}/>}
+      <TopDetail look={look} direction={direction}/>
+      </g>;
+  return (
+    <g stroke="#432834" strokeWidth="2.7">
+      {tucked && top}
+      {look.skirt && side && <ProfileBottom direction={direction} look={look} colors={colors} sit={pose.sit}/>}
       <g transform={side ? undefined : `translate(0 251) scale(1 ${1 - pose.sit * (look.bottomId === 'flare' ? .36 : look.bottomId === 'pants' ? 0 : .21)}) translate(0 -251)`}>
-      {look.skirt && !side && look.bottomId && look.bottomId !== 'pleats' && <Bottom look={look} side={side} pose={pose} colors={colors}/>}
+      {look.skirt && !side && look.bottomId && look.bottomId !== 'pleats' && <Bottom look={look} direction={direction} pose={pose} colors={colors}/>}
       {look.skirt && !side && (!look.bottomId || look.bottomId === 'pleats') && <g data-part="skirt">
       <path fill={colors.skirt} d={side
         ? 'M-35 243H30L46 291Q0 303 -49 291Z'
@@ -131,6 +134,7 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
         : 'M-29 265L-39 287M-10 268L-14 290M10 268L14 290M29 265L39 287'} />
       </g>}
       </g>
+      {!tucked && top}
     </g>
   );
 }
@@ -267,7 +271,7 @@ function SideExpression({ portrait, colors, blink }: { blink: boolean; portrait:
   );
 }
 
-function Profile({ colors, look, pose }: { pose: Pose; colors: Palette; look: BaseLook }) {
+function Profile({ colors, look, pose, direction }: { direction: BaseDirection; pose: Pose; colors: Palette; look: BaseLook }) {
   return (
     <g data-part="side">
       <ActionArm sleeve={look.top ? look.sleeve : undefined} colors={colors} pose={pose} side sign={-1}/>
@@ -275,14 +279,14 @@ function Profile({ colors, look, pose }: { pose: Pose; colors: Palette; look: Ba
       <g data-part="side-torso">
         <path d="M-13 160L-16 192H15L13 160Z" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <g data-part="briefs">
-          <path d="M-31 244L-27 280Q-4 254 27 276L26 244Z" fill="#70899d" stroke="#432834" strokeWidth="2.7"/>
+          <path d={look.skirt ? "M-31 244L-30 256H27L26 244Z" : "M-31 244L-27 280Q-4 254 27 276L26 244Z"} fill="#70899d" stroke="#432834" strokeWidth="2.7"/>
         </g>
         <g data-part="tank">
           <path d="M-17 185Q-35 196 -33 249H27L25 206Q23 190 14 185Z" fill="#a3b9c6" stroke="#432834" strokeWidth="2.7"/>
           <path d="M-30 243H24" fill="none" stroke="#eef6f6" strokeWidth="1.6"/>
         </g>
       </g>
-      <Clothing pose={pose} colors={colors} direction="L" look={look} />
+      <Clothing pose={pose} colors={colors} direction={direction} look={look} />
 
 
     </g>
