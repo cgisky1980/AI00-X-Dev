@@ -8,8 +8,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { moderateUserPrompt } from '@/infrastructure/account/promptModeration';
-import { showPromptModerationDialog } from '@/app/components/ai/promptModerationDialog';
 import type { PromptSubmitIntent } from '@/component-library';
 import {
   aggregateSessionStats,
@@ -195,8 +193,6 @@ export function useWorkbenchSession({
   const [retryableText, setRetryableText] = useState<string | null>(null);
   /** 队列操作（编辑/删除/插话/清空）的可见错误。 */
   const [dockError, setDockError] = useState<string | null>(null);
-  const [checkingPrompt, setCheckingPrompt] = useState(false);
-  const checkingPromptRef = useRef(false);
   /** 用户向上阅读时出现「有新内容」提示。 */
   const [hasNewBelow, setHasNewBelow] = useState(false);
   const [approvals, setApprovals] = useState<DshApproval[]>([]);
@@ -412,7 +408,7 @@ export function useWorkbenchSession({
     return [...hostRows, ...localRows];
   }, [hostInbox, sessionSubs]);
 
-  const hasPendingSubmission = checkingPrompt || sessionSubs.some(s => s.status === 'sending');
+  const hasPendingSubmission = sessionSubs.some(s => s.status === 'sending');
 
   /** 退休与 Host 已对齐的本地回显（同一 rpcId 不重复显示）。 */
   const retireSubmissions = useCallback((predicate: (s: LocalSubmission) => boolean): void => {
@@ -1292,22 +1288,10 @@ export function useWorkbenchSession({
 
   const handleSend = async (intent?: PromptSubmitIntent): Promise<void> => {
     const text = draft.trim();
-    if (!text || !sessionId || binding || checkingPromptRef.current) return;
-    checkingPromptRef.current = true;
-    setCheckingPrompt(true);
+    if (!text || !sessionId || binding) return;
     setDockError(null);
-    try {
-      const action = await moderateUserPrompt(text);
-      if (action !== 'allow') {
-        await showPromptModerationDialog(action, tDsh);
-        return;
-      }
-      setDraft(prev => (prev.trim() === text ? '' : prev));
-      submitText(text, intent ?? 'queue');
-    } finally {
-      checkingPromptRef.current = false;
-      setCheckingPrompt(false);
-    }
+    setDraft(prev => (prev.trim() === text ? '' : prev));
+    submitText(text, intent ?? 'queue');
   };
 
   /** 插件请求预填/发送的文本；会话尚未绑定时先记下，绑定完成后再落地。 */
@@ -1346,11 +1330,6 @@ export function useWorkbenchSession({
 
   /** 重试一条失败提交（同一会话、同一文本，不伪造历史）。 */
   const handleRetrySubmission = async (row: QueueDockRow): Promise<void> => {
-    const action = await moderateUserPrompt(row.text);
-    if (action !== 'allow') {
-      await showPromptModerationDialog(action, tDsh);
-      return;
-    }
     retireSubmissions(s => s.requestId === row.key);
     submitText(row.text, row.placement === 'steering' ? 'steer' : 'queue');
   };
@@ -1401,11 +1380,6 @@ export function useWorkbenchSession({
 
   const handleQueueEdit = async (row: QueueDockRow, text: string): Promise<void> => {
     if (!sessionId || !row.itemId) return;
-    const action = await moderateUserPrompt(text);
-    if (action !== 'allow') {
-      await showPromptModerationDialog(action, tDsh);
-      return;
-    }
     await runQueueAction(async () => {
       await dshSession.updateQueue(sessionId, row.itemId as string, { kind: 'edit', text });
     });

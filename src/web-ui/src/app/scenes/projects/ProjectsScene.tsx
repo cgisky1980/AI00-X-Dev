@@ -14,8 +14,6 @@ import { ArrowLeft, BellRing, ChevronRight, FolderOpen, FolderPlus, Loader2, Tra
 import { Switch } from '@/component-library';
 import { AgentComposer } from '@/app/components/ai/AgentComposer';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
-import { moderateUserPrompt } from '@/infrastructure/account/promptModeration';
-import { showPromptModerationDialog } from '@/app/components/ai/promptModerationDialog';
 import { workspaceAPI } from '@/infrastructure/api/service-api/WorkspaceAPI';
 import { pickWorkspaceDir } from '@/tools/todo/ai/workspace';
 import type { TodoTask, WorkbenchProject } from '@/tools/todo/api/types';
@@ -297,13 +295,6 @@ export const ProjectsScene: React.FC<ProjectsSceneProps> = ({
     setBusy('create');
     setError(null);
     try {
-      const action = await moderateUserPrompt(request);
-      if (token !== openTokenRef.current) return;
-      if (action !== 'allow') {
-        setBusy(null);
-        await showPromptModerationDialog(action, key => t(`scenes/dsh:${key}`));
-        return;
-      }
       const task = await createTask(taskTitleFromRequest(request), request, selected.id);
       if (token !== openTokenRef.current) return;
       setDraft('');
