@@ -8,7 +8,8 @@ use std::net::SocketAddr;
 use std::thread;
 
 use crate::zip_serve::{
-    dir_candidates, serve_loader, serve_loader_assets, serve_main_app, serve_underlay,
+    dir_candidates, serve_loader, serve_loader_assets, serve_main_app, serve_main_assets,
+    serve_underlay, serve_underlay_assets,
 };
 use ai00_x_core::service::config::server_endpoints::{LOCAL_EMBEDDED_SERVER_PORT, LOCAL_HOST};
 
@@ -86,9 +87,7 @@ fn router() -> Router {
         .push(
             Router::with_path("underlay/assets/{*path}")
                 .hoop(cache_headers)
-                .get(
-                    StaticDir::new(static_dir_candidates("underlay/assets", None)).auto_list(false),
-                ),
+                .get(serve_underlay_assets),
         )
         .push(
             Router::with_path("underlay/{*path}")
@@ -98,7 +97,7 @@ fn router() -> Router {
         .push(
             Router::with_path("main/assets/{*path}")
                 .hoop(cache_headers)
-                .get(StaticDir::new(static_dir_candidates("main/assets", None)).auto_list(false)),
+                .get(serve_main_assets),
         )
         .push(
             Router::with_path("main/{*path}")
