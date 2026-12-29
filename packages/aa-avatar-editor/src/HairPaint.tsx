@@ -7,6 +7,13 @@ export function HairPaint({ colors: c, path, children }: {
   const id = useId();
   return <>
     <defs>
+      <pattern id={id+'paper'} width="63" height="59" patternUnits="userSpaceOnUse">
+        <filter id={id+'grain'} x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency=".38" numOctaves="3" stitchTiles="stitch"/>
+          <feColorMatrix type="saturate" values="0"/>
+        </filter>
+        <rect width="63" height="59" filter={`url(#${id}grain)`}/>
+      </pattern>
       <clipPath id={id}><path d={path}/></clipPath>
       <radialGradient id={id+'base'} cx=".43" cy=".32" r=".69">
         <stop stopColor={c.hairLight}/><stop offset=".42" stopColor={c.hair}/>
@@ -14,7 +21,10 @@ export function HairPaint({ colors: c, path, children }: {
       </radialGradient>
     </defs>
     <path d={path} fill={`url(#${id}base)`} stroke="#351e27" strokeWidth="2.6"/>
-    <g clipPath={`url(#${id})`}>{children}</g>
+    <g clipPath={`url(#${id})`}>
+      {children}
+      <rect x="-150" y="-48" width="300" height="370" fill={`url(#${id}paper)`} opacity=".115" stroke="none"/>
+    </g>
   </>;
 }
 
@@ -23,13 +33,6 @@ function Wash({ colors, side, back, id }: { colors: Palette; side: boolean; back
   const light = `url(#${id})`;
   return <>
     <defs>
-      <pattern id={id+'paper'} width="63" height="59" patternUnits="userSpaceOnUse">
-        <filter id={id+'grain'} x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency=".38" numOctaves="3" stitchTiles="stitch"/>
-          <feColorMatrix type="saturate" values="0"/>
-        </filter>
-        <rect width="63" height="59" filter={`url(#${id}grain)`}/>
-      </pattern>
       <radialGradient id={id}>
         <stop stopColor={colors.hairGlint} stopOpacity=".39"/>
         <stop offset=".48" stopColor={colors.hairLight} stopOpacity=".5"/>
@@ -65,7 +68,6 @@ function Wash({ colors, side, back, id }: { colors: Palette; side: boolean; back
       ? 'M-77 79Q-48 67 -26 33Q-46 68 -77 79M-33 103Q-25 80 -8 70Q-27 85 -33 103M21 142Q74 112 74 70Q79 111 21 142M54 58Q47 28 32 22Q51 27 54 58'
       : back ? 'M-10 13Q-86 47 -62 114Q-82 50 -10 13M7 17Q48 32 45 89Q52 37 7 17M21 27Q66 35 68 88Q64 39 21 27M-13 109Q-27 76 -12 49Q-30 74 -13 109M-43 145Q-8 164 34 140Q-10 162 -43 145M-78 89Q-77 113 -48 126Q-76 116 -78 89'
       : 'M-3 55Q-21 30 -39 55Q-18 28 -3 55M-75 72Q-51 74 -31 54Q-50 76 -75 72M-21 15Q-9 18 -8 44Q-11 20 -21 15M3 48Q10 22 41 34Q10 19 3 48M33 54Q60 82 87 68Q65 84 33 54M68 88Q77 92 79 104Q80 95 68 88'}/>
-    <rect x="-100" width="200" height="180" fill={`url(#${id}paper)`} opacity=".115"/>
     <path fill={colors.hairGlint} opacity=".27" d={side
       ? 'M-76 57Q-66 48 -55 33Q-60 45 -76 57M29 98Q49 80 55 63Q50 84 29 98'
       : back ? 'M-54 47Q-59 64 -52 83Q-63 61 -54 47M35 136Q54 129 67 112Q57 130 35 136'
@@ -73,13 +75,12 @@ function Wash({ colors, side, back, id }: { colors: Palette; side: boolean; back
   </>;
 }
 
-function Knot({ colors: c, id }: { colors: Palette; id: string }) {
+export function Knot({ colors: c }: { colors: Palette }) {
   return <>
     <HairPaint colors={c} path="M-45 22C-69 0 -38 -32 -7 -30C21 -38 48 -20 39 -4Q56 9 41 26Z">
       <path d="M-48 20Q-49 -16 -2 -23Q-31 -15 -33 5Q-5 -23 42 -8Q9 -9 -28 24ZM7 -30Q27 -25 30 -12Q29 -29 7 -30" fill={c.hairShade} opacity=".65"/>
       <path d="M-43 7Q-41 -13 -15 -21Q-39 -11 -43 7M-30 13Q0 -16 36 -6Q3 -19 -30 13M-4 -28Q17 -28 23 -16Q18 -30 -4 -28" fill={c.hairShade}/>
       <path d="M-37 -11Q-26 -23 -13 -22Q-25 -19 -37 -11M-8 5Q4 -4 24 -2Q9 -1 -8 5" fill={c.hairGlint} opacity=".36"/>
-      <rect x="-60" y="-40" width="120" height="70" fill={`url(#${id}paper)`} opacity=".115"/>
     </HairPaint>
     <path d="M-52 11Q-57 -15 -26 -27M-7 -29Q24 -42 39 -19" fill="none" stroke={c.hairShade} strokeWidth=".75"/>
   </>;
@@ -100,7 +101,7 @@ export function Updo({ colors, side, back, mirrored }: { mirrored?: boolean; col
   const x = side ? 36 : 0;
   return <>
     <g transform={`translate(${x} 9)`}>
-      <Knot id={id} colors={colors}/>
+      <Knot colors={colors}/>
     </g>
     <HairPaint colors={colors} path={side
       ? 'M-88 95C-109 38 -51 -5 -4 6C55 -2 101 38 90 105Q88 152 34 165L7 134L-7 110Q-24 124 -25 141Q-39 96 -48 76Q-64 92 -88 95Z'
