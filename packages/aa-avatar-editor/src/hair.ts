@@ -1,5 +1,5 @@
 // Stable IDs are persisted independently of the translated titles and display order.
-export const groups = ['利落短发', '波波短发', '披肩中发', '长发', '单马尾', '双马尾', '盘发', '编发', '男士短发', '男士造型'] as const;
+export const groups = ['利落短发', '波波短发', '披肩中发', '长发', '单马尾', '双马尾', '盘发', '编发', '男士短发', '男士造型', '男士长发'] as const;
 export const fringes = {
   crop: 'L-65 63L-37 70L-35 62L-4 69L6 60L38 65L41 59L67 68L76 122',
   blunt: 'L-65 81L-26 85L-20 68L-18 86L28 86L37 66L36 84L65 81L76 122',
@@ -53,7 +53,7 @@ const catalog: readonly (readonly Style[])[] = [
     ['ribbon','低双马尾','ribbons','curtain'], ['daisy','雏菊双束','ribbons','scallop'], ['candy','糖果低束','ribbons','curl'],
     ['cherry','樱桃短束','bunches','split'], ['bubble','泡泡短束','bunches','cloud'], ['firefly','萤火短束','bunches','jagged'], ['sprout','嫩芽短束','bunches','heart'],
   ], [
-    ['ballet','芭蕾盘发','bun','arch'], ['jade','玉簪盘发','bun','sweep'], ['plum','梅子丸头','bun','blunt'],
+    ['ballet','花簪高髻','bun','arch'], ['jade','玉簪盘发','bun','sweep'], ['plum','梅子丸头','bun','blunt'],
     ['panda','双丸子','buns','curtain'], ['orbit','星轨双丸','buns','v'], ['cookie','曲奇双丸','buns','scallop'], ['dango','团子头','buns','airy'],
     ['knot','低双髻','knots','crescent'], ['lotus','莲花髻','knots','heart'], ['iris','鸢尾双髻','knots','cloud'],
   ], [
@@ -70,12 +70,21 @@ const catalog: readonly (readonly Style[])[] = [
     ['comma','逗号刘海','close','curl'], ['kpop','韩式中分','texture','curtain'],
     ['shag','凌乱层次','texture','jagged'], ['hawk','短莫西干','spike','spikes'],
     ['perm','自然卷烫','puff','curl'], ['surfer','风吹侧梳','texture','sweep'],
+  ], [
+    ['ranger','层次长狼尾','shoulder','spikes'], ['ronin','浪人半束','lob','arch'], ['poet','偏分长直发','long','sweep'],
   ],
 ];
-export const hairStyles = catalog.flatMap((items, group) =>
+const allStyles = catalog.flatMap((items, group) =>
   items.map(([id, name, cut, fringe]) => ({ id, name, cut, fringe, group: groups[group] })));
-export type HairStyle = typeof hairStyles[number];
-const byId = new Map(hairStyles.map(style => [style.id, style]));
+// Keep previous IDs readable even when they no longer appear in the picker.
+const featured = new Set([
+  'crew','flame','wool', 'chestnut','fin','bell', 'hime','linen','rose', 'rain','fall','mermaid',
+  'runner','tea','spray', 'idol','ribbon','cherry', 'ballet','panda','knot', 'rye','fields','ring',
+  'fade','bowl','rookie', 'pompadour','comma','hawk', 'ranger','ronin','poet',
+]);
+export const hairStyles = allStyles.filter(style => featured.has(style.id));
+export type HairStyle = typeof allStyles[number];
+const byId = new Map(allStyles.map(style => [style.id, style]));
 export function hairStyle(id?: string) {
   return byId.get(id ?? 'chestnut') ?? hairStyles[0];
 }

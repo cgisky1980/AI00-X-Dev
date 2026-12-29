@@ -1,3 +1,5 @@
+import { HairPaint, Updo } from './HairPaint';
+import { longHair } from './longHair';
 import { shortHair, shortCrown } from './shortHair';
 import { BackHair, Behind, Fringe, SideHair } from './ChestnutBob';
 import { cuts, fringes, type Cut, type HairStyle } from './hair';
@@ -133,11 +135,28 @@ function Cap({ style, colors, layer, swing = 0 }: Props) {
     : style.id === 'slick' ? 'M-85 54C-105 -19 96 -24 87 107'
     : style.id === 'hawk' ? 'M-81 45L-95 12L-54 22L-39 -8L-9 10L25 -9L29 15L66 6L60 35Q93 46 87 107'
     : profileTop;
+  const long = longHair[style.id];
+  if (long) {
+    const shape = side ? long.profile : 'M-87 107' + (front ? long.face + long.frontTop : long.crown + long.nape) + 'Z';
+    const flow = side ? long.sideFlow : front ? long.part : long.flow;
+    return <>
+      <HairPaint path={bend(shape, 125, h - 125, swing * 1.6)} colors={colors}>
+        <path d={bend(flow, 125, h - 125, swing * 1.6)} fill={colors.hairShade}/>
+        <path d="M-73 58Q-37 18 11 18Q-36 23 -73 58M28 22Q77 45 78 87Q70 42 28 22" fill={colors.hairLight}/>
+        <path d="M-58 43L-44 33L-46 37L-35 32L-42 39L-50 41L-54 46ZM43 34L54 41L56 48L48 41L50 44Z" fill={colors.hairGlint} opacity=".7"/>
+      </HairPaint>
+      {style.id === 'ronin' && !front && <g transform={`translate(${side ? 52 : 0} 9)`}>
+        <HairPaint path="M-28 7C-45 -42 44 -34 30 4Q19 29 -28 7Z" colors={colors}>
+          <path d="M-23 -15Q-24 12 20 11M-12 -21Q-20 2 26 5M-2 -21Q-5 -1 31 -1" fill="none" stroke={colors.hairShade}/>
+        </HairPaint>
+      </g>}
+    </>;
+  }
   const path = front ? `M-87 107${temple(cut, -1, drift)}${edge}${temple(cut, 1, drift)}${shortCrown(style.id, true) ?? frontCrown[kind]}Z`
     : side ? `${profile}${profileNape(cut, swing)}Q-6 134 -10 114Q-23 123 -30 143Q-42 128 -38 78${bend(short?.[1] ?? bang, 54, 46, swing * .3)}Z`
     : `M-87 107${top}${rear}Z`;
   return <g>
-    <path d={path} fill={colors.hair} stroke={outline} strokeWidth="3.4" strokeLinejoin="round"/>
+    <HairPaint path={path} colors={colors}>
     {layer === 'behind' && h >= 180 && [-1, 1].map(sign => (
       <g key={sign} transform={`scale(${sign} 1)`}>
         <path d={`M0 95H80Q87 154 65 ${h-16}L68 ${h-44}Q60 ${h-18} 35 ${h-9}L0 ${h-11}Z`}
@@ -165,6 +184,7 @@ function Cap({ style, colors, layer, swing = 0 }: Props) {
         <path d={`M34 ${h-11}Q69 ${h-33} 62 ${h-65}Q74 ${h-20} 34 ${h-11}`} fill={colors.hairLight}/>
       </g>)}
     </>}
+    </HairPaint>
   </g>;
 }
 
@@ -177,15 +197,21 @@ function Locks({ style, colors, layer, swing = 0 }: Props) {
   const tied = ['high','low','twins','bunches','ribbons','fountain'].includes(cut);
   const single = ['bun','high','low','fountain','braid'].includes(cut);
   const low = ['low','ribbons','plaits','loop','knots'].includes(cut);
+  // Profile pairs straddle the head. Single ties stay behind the face.
+  if (layer === 'side' && single) return null;
+  const far = layer === 'profileBack' && !single;
   const y = low ? (side ? 130 : 138) : bun ? 19 : cut === 'fountain' ? 44 : 72;
-  const x = side ? (single && !low ? 76 : 50)
+  const x = side ? (single ? (low ? 50 : 76) : far ? (low ? 71 : 76) : (low ? 34 : 32))
     : single ? (bun ? 22 : rear ? 0 : cut === 'braid' ? 61 : 37) : low ? 68 : 81;
   const extent = cut === 'bunches' ? 92 : low ? 123 : 178;
+  const angle = far ? (braid ? -19 : -13) : side ? (single ? -6 : 1) : cut === 'braid' && !rear ? -12 : 0;
+  const motion = swing * (bun ? .2 : far ? .72 : 1);
   const pair = side || single ? [1] : [-1,1];
   if ((!bun && !braid && !tied) || layer === 'front') return null;
   return <>{pair.map(sign => (
-    <g key={sign} transform={`scale(${sign} 1) translate(${x} ${y}) rotate(${swing * sign * (bun ? .2 : 1) + (side ? -6 : cut === 'braid' && !rear ? -12 : 0)})`}
-      stroke={outline} strokeWidth="3" fill={colors.hair}>
+    <g key={sign} data-part={side ? layer === 'side' ? 'near-lock' : 'far-lock' : 'lock'}
+      transform={`scale(${sign} 1) translate(${x} ${far ? y - 6 : y}) rotate(${angle + motion * sign}) scale(${far ? .92 : 1})`}
+      stroke={outline} strokeWidth="3" fill={far ? colors.hairMid : colors.hair}>
       {bun ? <>
         <circle cx={single ? -22 : 0} cy={single ? 7 : 0} r={single ? 38 : 29}/>
         <path d="M-18 15Q-32 -13 -2 -21Q19 -19 15 1Q9 16 -5 7" fill="none" stroke={colors.hairShade}/>
@@ -213,6 +239,10 @@ function Locks({ style, colors, layer, swing = 0 }: Props) {
 
 export function Hair(props: Props) {
   const { colors, layer, style } = props;
+  if (style.id === 'ballet') {
+    if (layer === 'behind' || layer === 'profileBack') return null;
+    return <Updo colors={colors} side={layer === 'side'} back={layer === 'back'}/>;
+  }
   if (style.id === 'chestnut') {
     const swing = props.swing ?? 0;
     const transform = `translate(0 65) skewX(${swing * .22}) translate(0 -65)`;
@@ -223,5 +253,5 @@ export function Hair(props: Props) {
   }
   if (layer === 'profileBack') return <Locks {...props}/>;
   if (layer === 'behind') return <><Locks {...props}/><Cap {...props}/></>;
-  return <><Cap {...props}/>{layer !== 'side' && <Locks {...props}/>}</>;
+  return <><Cap {...props}/><Locks {...props}/></>;
 }
