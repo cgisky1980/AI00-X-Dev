@@ -17,10 +17,10 @@ export type BaseDirection = 'F' | 'B' | 'L' | 'R';
 import { palette, tuckedHem, type BaseLook, type Palette } from './wardrobe';
 
 // Approved B proportions. Keep the origin on the body centerline for wearable layers.
-export function BaseAvatar({ direction, look, pose = samplePose('still', 0), viewBox, portraitOnly = false }: {
-  direction: BaseDirection; look: BaseLook; pose?: Pose; viewBox?: string; portraitOnly?: boolean;
+export function BaseAvatar({ direction, look, pose = samplePose('still', 0), portraitOnly = false }: {
+  direction: BaseDirection; look: BaseLook; pose?: Pose; portraitOnly?: boolean;
 }) {
-  const portrait = expression(look.portrait ?? neutral,look.gear,pose);
+  const portrait = expression(look.portrait ?? neutral, pose);
   const colors = palette(look.dyes);
   const hair = { colors, hat:look.gear?.hat, style: hairStyle(look.hairId), swing: pose.hairSwing, tailSwing: pose.tailSwing };
   const side = direction === 'L' || direction === 'R';
@@ -32,7 +32,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), vie
   const hideUpper = direction === 'F' ? Math.min(1,toeLift*2.5) : Math.min(1,pose.sit*1.45);
   const tilt = `translate(${side ? -pose.run * 7 - pose.crouch * 6 : 0} ${pose.rise}) rotate(${pose.nod + pitch} 0 175)`;
   return (
-    <svg viewBox={viewBox ?? (portraitOnly ? '-165 -28 330 330' : '-210 -48 420 420')} width="100%" height="100%" aria-hidden="true"
+    <svg viewBox={portraitOnly ? '-165 -28 330 330' : '-210 -48 420 420'} width="100%" height="100%" aria-hidden="true"
       strokeLinecap="round" strokeLinejoin="round" fill="#56454a">
       <g transform={`translate(0 ${pose.y + (look.hair && ['ballet','ronin','jade'].includes(hair.style.id) ? 28 * pose.flight : 0)})`}>
       {side ? (
@@ -41,7 +41,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), vie
           <Profile direction={direction} pose={pose} colors={colors} look={look} />
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
-          <SideExpression subtle={look.gender === 'male'} blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
+          <SideExpression subtle={look.gender === 'male'} blink={pose.blink > 0.5 || pose.bow > .55 || pose.cheer > .68} portrait={portrait} colors={colors} />
           <Beard look={look} side/>
           {look.hair && <Hair {...hair} layer="side" mirrored={direction === 'R'}/>}
           <g data-part="ear">
@@ -66,7 +66,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), vie
           {direction === 'F' && toeLift > 0 && [-1,1].map(sign => {
             const { x, foot } = frontLeg(pose, sign);
             return <g key={sign} data-part="sole" opacity={Math.min(1, toeLift * 7)} transform={`translate(${x} ${foot}) scale(${sign} ${.18 + .82 * toeLift})`}>
-              {look.gear?.shoes !== undefined || look.gear?.socks !== undefined ? <Footwear gear={look.gear} sole/> : <>
+              {look.gear?.shoes !== undefined ? <Footwear gear={look.gear} sole/> : <>
               <path d="M-12 -6Q-15 -14 -16 -28C-17 -41 -6 -44 5 -40Q21 -37 16 -22L12 -7C10 2 -9 3 -12 -6Z" fill={colors.skin} stroke={ink} strokeWidth="2.6"/>
               <path d="M-10 -23Q-1 -32 12 -24Q12 -18 3 -20Q-7 -17 -10 -23M-7 -9Q-1 -15 7 -9Q8 -3 0 -3Q-6 -3 -7 -9" fill={colors.skinShade} opacity=".58"/>
               <path d="M-6 -40Q-4 -31 -12 -32M2 -40Q4 -33 -3 -33M8 -38Q9 -32 4 -33M13 -35Q14 -30 10 -31M16 -30L14 -29" fill="none" stroke={ink} strokeWidth="1.25"/>
@@ -76,7 +76,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), vie
           {!pose.lift && [-1,1].map(sign => <ActionArm rear={direction === 'B'} sleeve={sleeve} key={sign} sign={sign} side={false} part="forearm" pose={pose} colors={colors}/>)}
           <g transform={tilt}>
           <Head portrait={portrait} colors={colors} rear={direction === 'B' && look.hair}/>
-          {direction === 'F' && <Expression subtle={look.gender === 'male'} portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
+          {direction === 'F' && <Expression subtle={look.gender === 'male'} portrait={portrait} colors={colors} blink={pose.blink > 0.5 || pose.bow > .55 || pose.cheer > .68} />}
           {direction==='F' && <Beard look={look}/>}
           {direction==='B' && <Headwear gear={{ear:look.gear?.ear}} rear/>}
           {look.hair && <Hair {...hair} layer={direction === 'F' ? 'front' : 'back'}/>}
@@ -108,7 +108,7 @@ function Shoulder({ pose, sign, colors, dressed }: { pose: Pose; sign: number; c
   </g>;
 }
 
-function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palette; direction: BaseDirection; look: BaseLook }) {
+export function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palette; direction: BaseDirection; look: BaseLook }) {
   const side = direction === 'L' || direction === 'R';
   const sleeved = look.sleeve === 'short' || look.sleeve === 'long';
   const armhole = (sign: number) => {
@@ -240,7 +240,7 @@ function Body({ colors, sleeve, pose, dressed }: { dressed: boolean; pose: Pose;
   );
 }
 
-function Head({ portrait, colors, rear }: { portrait: Portrait; colors: Palette; rear: boolean }) {
+export function Head({ portrait, colors, rear }: { portrait: Portrait; colors: Palette; rear: boolean }) {
   return (
     <g data-part="head">
       <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke={ink} strokeWidth="2.7"/>
@@ -255,7 +255,7 @@ function Head({ portrait, colors, rear }: { portrait: Portrait; colors: Palette;
   );
 }
 
-function Expression({ portrait, colors, blink, subtle }: { subtle: boolean; portrait: Portrait; colors: Palette; blink: boolean }) {
+export function Expression({ portrait, colors, blink, subtle }: { subtle: boolean; portrait: Portrait; colors: Palette; blink: boolean }) {
   return (
     <g data-part="expression">
       {[-1, 1].map(sign => (

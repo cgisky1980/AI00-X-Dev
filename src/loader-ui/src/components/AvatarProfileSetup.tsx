@@ -13,7 +13,7 @@ export interface AvatarProfileSetupProps {
 }
 
 export function AvatarProfileSetup({ profile, onUpdated }: AvatarProfileSetupProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [host, setHost] = useState<ProfileAvatarHost>();
   const [selection, setSelection] = useState<AvatarSelection>();
   const [nickname, setNickname] = useState(profile.nickname ?? '');
@@ -95,6 +95,7 @@ export function AvatarProfileSetup({ profile, onUpdated }: AvatarProfileSetupPro
       )}
       {host && selection && (
         <AvatarEditor
+          locale={locale}
           value={selection}
           catalog={host.catalog}
           onSave={save}

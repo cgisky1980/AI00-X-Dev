@@ -1,11 +1,14 @@
 import type { Portrait } from './portrait';
 import type { Pose } from './motion';
-import type { Equipment } from './equipment';
 
-const moods = [[0,0,4],[1,3,5],[3,5,3],[9,1,1],[8,7,2],[6,7,4],[2,2,3],[5,6,2]];
-export function expression(face: Portrait, gear: Equipment|undefined, pose: Pose) {
-  const id = pose.cheer>.4 ? 5 : gear?.mood;
-  if(id===undefined)return face;
-  const [eyes,brows,smile]=moods[id];
-  return {...face,eyes,brows,smile};
+// Transient expression overrides never change the authored portrait.
+export function expression(face: Portrait, pose: Pose): Portrait {
+  if (pose.cheer > .3) return { ...face, smile: 10, glint: 3 };
+  if (pose.lift > .35) return { ...face, smile: 4 };
+  if (pose.bow > .35) return { ...face, smile: 1 };
+  if (pose.present > .35) return { ...face, smile: 6 };
+  if (pose.flight > .3) return { ...face, smile: 15, glint: 2 };
+  if (pose.crouch > .42 || pose.run > .5) return { ...face, brows: 9, smile: 3 };
+  if (pose.sit > .7) return { ...face, smile: 1 };
+  return face;
 }

@@ -18,7 +18,7 @@ export interface AvatarProfileEditorProps {
 }
 
 export function AvatarProfileEditor({ profile, onUpdated }: AvatarProfileEditorProps) {
-  const { t } = useTranslation('settings/account');
+  const { t, i18n } = useTranslation('settings/account');
   const [host, setHost] = useState<ProfileAvatarHost>();
   const [selection, setSelection] = useState<AvatarSelection>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'saved' | 'error'>('loading');
@@ -95,6 +95,7 @@ export function AvatarProfileEditor({ profile, onUpdated }: AvatarProfileEditorP
       )}
       {host && selection && (
         <AvatarEditor
+          locale={i18n.language}
           value={selection}
           catalog={host.catalog}
           onSave={save}
