@@ -1,5 +1,6 @@
+import { ink } from './wardrobe';
 import type { Equipment } from './equipment';
-const ink='#392934', cream='#fff1cf', gold='#ffc35d';
+const cream='#fff1cf', gold='#ffc35d';
 const hats=[
  'M-89 58Q-86 -7 0 -7T89 58Q0 45 -89 58Z',
  'M-83 54Q-122 22 -53 7Q15 -18 82 7Q113 22 77 56Z',

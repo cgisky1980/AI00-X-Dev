@@ -1,3 +1,4 @@
+import { ink } from './wardrobe';
 import { useId } from 'react';
 import type { Palette } from './wardrobe';
 
@@ -87,7 +88,7 @@ export function Knot({ colors: c }: { colors: Palette }) {
 }
 
 function Blossom({ transform }: { transform: string }) {
-  return <g transform={transform} stroke="#754339" strokeWidth="1">
+  return <g transform={transform} stroke={ink} strokeWidth="1">
     {[0,72,144,216,288].map(angle => <g key={angle} transform={`rotate(${angle})`}>
       <path d="M0 0C-11 -9 -4 -15 0 -12C4 -16 10 -8 0 0Z" fill="#efb8ad"/>
       <path d="M0 -1L-1 -8L1 -5" fill="none" stroke="#fff0dc"/>
@@ -115,7 +116,7 @@ export function Updo({ colors, side, back, mirrored }: { mirrored?: boolean; col
     {(!side || mirrored) && <g data-part="flower-pin" transform={side
       ? 'translate(30 12) rotate(13) scale(.88)'
       : back ? 'translate(33 13) scale(-.78 .84) rotate(-15)' : 'translate(-33 13) rotate(-15) scale(.84)'}>
-      <path d="M-13 0Q-28 -1 -32 11Q-20 11 -13 0M-5 -6Q-18 -26 -24 -22Q-21 -10 -5 -6" fill="#a6a579" stroke="#543d32"/>
+      <path d="M-13 0Q-28 -1 -32 11Q-20 11 -13 0M-5 -6Q-18 -26 -24 -22Q-21 -10 -5 -6" fill="#a6a579" stroke={ink}/>
       <Blossom transform="translate(-13 5) scale(.72)"/>
       <Blossom transform="rotate(23)"/>
       <Blossom transform="translate(14 -5) scale(.54)"/>

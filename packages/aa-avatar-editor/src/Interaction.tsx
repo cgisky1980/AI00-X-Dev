@@ -1,3 +1,4 @@
+import { ink } from './wardrobe';
 import type { Portrait } from './portrait';
 import type { Pose } from './motion';
 import type { Equipment } from './equipment';
@@ -16,7 +17,7 @@ export function Held({gear,pose,side=false,rear=false}:{gear?:Equipment;pose:Pos
   const sign=side||rear?1:-1;
   const {handX,handY}=armPose(pose,sign,side,rear);
   const x=side?handX-9:sign*(handX+9);
-  return <g transform={`translate(${x} ${handY}) rotate(${pose.step*9-10})`} stroke="#422b35" strokeWidth="2.3" strokeLinejoin="round" fill="#fff0cf">
+  return <g transform={`translate(${x} ${handY}) rotate(${pose.step*9-10})`} stroke={ink} strokeWidth="2.3" strokeLinejoin="round" fill="#fff0cf">
     {id===0&&<><path d="M0 8V-44M0 -15Q-17 -13 -14 -28Q-3 -27 0 -15" fill="#669550"/><path d="M0 -34Q-19 -34 -14 -54L-5 -47L0 -57L6 -47L14 -54Q18 -34 0 -34Z" fill="#e56e73"/></>}
     {id===1&&<><path d="M0 10V-52"/><path d="M0 -78L8 -62L26 -60L13 -47L16 -29L0 -37L-16 -29L-13 -47L-26 -60L-8 -62Z" fill="#ffce58"/></>}
     {id===2&&<><path d="M-13 -24H13L10 6H-10Z" fill="#b57959"/><path d="M-16 -28H16V-22H-16ZM0 -29L4 -42H12"/></>}
