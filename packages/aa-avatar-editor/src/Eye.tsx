@@ -1,3 +1,4 @@
+import { neutral, type Portrait } from './portrait';
 import { useId } from 'react';
 import type { Palette } from './wardrobe';
 
@@ -17,11 +18,59 @@ const designs = [
 
 const ink = '#34202b';
 const white = '#fffdf9';
-export function Eye({ index, colors, blink = false }: { index: number; colors: Palette; blink?: boolean }) {
+const plainLids = [
+  'M-21 4Q-7 -31 20 -5', 'M-19 7C-21 -25 14 -26 18 -6',
+  'M-23 -4Q-4 -14 21 -6', 'M-23 10Q-15 -15 5 -14Q21 -14 21 2',
+  'M-23 -9Q-6 -19 20 -1', 'M-8 0Q0 -18 8 0',
+  'M-20 2C-19 -23 18 -25 20 -2', 'M-24 -8Q-6 -10 21 1',
+  'M-20 0Q-12 -21 12 -11L21 -1', 'M-19 -6L19 -8',
+];
+type Detail = Pick<Portrait, 'pupil' | 'glint' | 'lashes'>;
+
+function Pupil({ kind }: { kind: number }) {
+  switch (kind) {
+    case 2: return <path d="M0 -11Q7 0 0 11Q-7 0 0 -11" fill={ink}/>;
+    case 3: return <path d="M0 -11L3 -3L11 0L3 3L0 11L-3 3L-11 0L-3 -3Z" fill={white}/>;
+    case 4: return <path d="M0 8C-17 -2 -6 -10 0 -4C6 -10 17 -2 0 8" fill={white}/>;
+    case 5: return <path d="M0 -10L7 0L0 10L-7 0Z" fill={ink} stroke={white} strokeWidth="1.3"/>;
+    case 6: return <path d="M4 -9C-1 -5 -2 5 8 6A10 10 0 1 1 4 -9Z" fill={white}/>;
+    default: return <circle r="6.6" fill={ink}/>;
+  }
+}
+
+function Glint({ kind }: { kind: number }) {
+  if (kind === 1) return null;
+  return <g fill={white}>
+    <circle cx="-6" cy="-6" r={kind === 5 ? 4 : 2.6}/>
+    {kind === 2 && <circle cx="6" cy="5" r="1.6"/>}
+    {kind === 3 && <>
+      <path d="M7 -8L8 -5L11 -4L8 -3L7 0L6 -3L3 -4L6 -5Z"/>
+      <circle cx="-7" cy="4" r="1.6"/><circle cx="-4" cy="7" r="1"/>
+      <circle cx="5" cy="7" r="1.4"/>
+    </>}
+    {kind === 4 && <path d="M-7 6Q0 12 7 6" fill="none" stroke={white} strokeWidth="2"/>}
+    {kind === 5 && <ellipse cy="8" rx="8" ry="3.6" opacity=".72"/>}
+  </g>;
+}
+
+// Anchor each optional lash at the outer corner of its own lid.
+const corners = [[-19,-8],[-17,-4],[-18,-5],[-19,0],[-19,-10],[-7,-4],[-18,-10],[-18,-8],[-18,-10],[-18,-8]];
+function Lashes({ kind, index }: { kind: number; index: number }) {
+  const [x, y] = corners[index] ?? corners[0];
+  if (kind === 4) return <path d="M-10 8L-13 11M-6 10L-8 14M-2 11L-3 14"
+    transform={`scale(${designs[index].radius / 13} ${designs[index].height / 12})`} stroke={ink} strokeWidth="1.3"/>;
+  if (kind < 2) return null;
+  return <path transform={`translate(${x} ${y})`} fill={ink}
+    d={kind === 2 ? 'M4 -2Q-7 0 -14 -8Q-11 2 1 4Z' : 'M1 5Q-8 4 -12 -3L-5 0L-10 -10L-1 -3L-2 -14L5 -2Z'}/>;
+}
+
+export function Eye({ index, colors, blink = false, detail = neutral }: { detail?: Detail; index: number; colors: Palette; blink?: boolean }) {
   const id = useId().replace(/:/g, '_');
   const { opening, lid, radius, height } = designs[index] ?? designs[0];
   if (blink) return <path d="M-18 3Q0 -10 17 3" fill="none" stroke={ink} strokeWidth="3.6"/>;
-  if (index === 5) return <g>
+  const { pupil, glint, lashes } = detail;
+  const narrow = index === 2 || index === 7 || index === 9;
+  if (index === 5 && !pupil && !glint && !lashes) return <g>
     <path d={opening} fill={colors.eyes} stroke={ink} strokeWidth="2"/>
     <ellipse cy="-2" rx="7" ry="8" fill={ink}/>
     <circle cx="-2" cy="-5" r="2.4" fill={white}/>
@@ -37,21 +86,25 @@ export function Eye({ index, colors, blink = false }: { index: number; colors: P
     <g clipPath={`url(#${id})`}>
       <path d={opening} fill={white}/>
       <ellipse cx="1" rx={radius} ry={height} fill={`url(#${id}-iris)`} stroke={ink} strokeWidth="1.4"/>
-      <path d={lid} fill={ink} opacity=".15" transform="translate(0 5)"/>
-      {index === 8 ? <path d="M1 8C-16 -2 -4 -10 1 -4C6 -10 18 -2 1 8" fill={white}/>
+      <path d={lashes ? plainLids[index] : lid} fill={lashes ? 'none' : ink} stroke={ink} strokeWidth="3" opacity=".15" transform="translate(0 4)"/>
+      {pupil ? <g transform={`translate(1 0) scale(${Math.min(radius / 12, 1)} ${narrow ? .55 : Math.min(height / 14, 1)})`}><Pupil kind={pupil}/></g> :
+      index === 8 ? <path d="M1 8C-16 -2 -4 -10 1 -4C6 -10 18 -2 1 8" fill={white}/>
         : index === 4 ? <path d="M1 -11Q7 -1 1 10Q-5 -1 1 -11" fill={ink}/>
         : index === 6 ? <path d="M1 -11L4 -3L13 0L4 3L1 12L-2 3L-11 0L-2 -3Z" fill={white}/>
         : <ellipse cx="1" cy="-2" rx={index === 1 ? 4 : radius * .46} ry={height * .56} fill={ink}/>}
+      {glint ? <g transform={`scale(${Math.min(radius / 12, 1)} ${narrow ? .62 : Math.min(height / 14, 1)})`}><Glint kind={glint}/></g> : <>
       {index === 8 ? <circle cx="-8" cy="-8" r="2" fill={white}/> :
         <ellipse cx="-5" cy={index === 7 ? -2 : index === 9 ? -4 : -7} rx="4" ry="3.1" fill={white}/>}
       <circle cx="7" cy="7" r="1.5" fill={white}/>
       {index === 6 && <path d="M-12 7L-9 10M-7 11L-5 14M10 10L12 7M6 14L8 11" stroke={white} strokeWidth="1.4"/>}
       {index === 3 && <ellipse cx="1" cy="11" rx="8" ry="3" fill={white} opacity=".7"/>}
       {index === 1 && <path d="M-4 9Q0 13 6 9" fill="none" stroke={white} strokeWidth="1.8"/>}
+      </>}
     </g>
-    <path d={lid} fill={ink} stroke={ink} strokeWidth="1"/>
-    {index === 4 && <path d="M-16 5Q-3 20 13 10M-14 8L-17 11" stroke={ink} strokeWidth="1.3" fill="none"/>}
-    {index === 8 && <g fill={colors.eyeLight}><circle cx="-19" cy="-13" r="2.3"/><circle cx="-13" cy="-16" r="1.5"/></g>}
-    {index === 2 && <path d="M-14 9Q0 15 10 9" stroke={ink} fill="none" strokeWidth="1.4"/>}
+    <Lashes kind={lashes} index={index}/>
+    <path d={lashes ? plainLids[index] : lid} fill={lashes ? 'none' : ink} stroke={ink} strokeWidth={lashes ? 3.3 : 1}/>
+    {!lashes && index === 4 && <path d="M-16 5Q-3 20 13 10M-14 8L-17 11" stroke={ink} strokeWidth="1.3" fill="none"/>}
+    {!lashes && index === 8 && <g fill={colors.eyeLight}><circle cx="-19" cy="-13" r="2.3"/><circle cx="-13" cy="-16" r="1.5"/></g>}
+    {!lashes && index === 2 && <path d="M-14 9Q0 15 10 9" stroke={ink} fill="none" strokeWidth="1.4"/>}
   </g>;
 }

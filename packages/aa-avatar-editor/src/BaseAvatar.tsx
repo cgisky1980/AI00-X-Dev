@@ -184,7 +184,7 @@ function Expression({ portrait, colors, blink }: { portrait: Portrait; colors: P
     <g data-part="expression">
       {[-1, 1].map(sign => (
         <g key={sign} transform={`translate(${sign * 34} 121) scale(${-sign} 1)`}>
-          <Eye index={portrait.eyes} colors={colors} blink={blink}/>
+          <Eye detail={portrait} index={portrait.eyes} colors={colors} blink={blink}/>
           <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
         </g>
       ))}
@@ -216,7 +216,7 @@ function SideExpression({ portrait, colors, blink }: { blink: boolean; portrait:
       <path d="M-60 145L-57 141M-54 145L-51 141M-48 145L-45 141" fill="none" stroke="#ed9b8c" strokeWidth="1"/>
       <path transform="translate(-67 3) scale(.55 1)" d={smiles[portrait.smile][1]} fill="none" stroke="#351e27" strokeWidth="1.8"/>
       <g transform="translate(-58 121) scale(-.68 .94)">
-        <Eye index={portrait.eyes} colors={colors} blink={blink}/>
+        <Eye detail={portrait} index={portrait.eyes} colors={colors} blink={blink}/>
         <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
       </g>
     </g>
