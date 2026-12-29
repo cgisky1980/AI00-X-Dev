@@ -77,11 +77,11 @@ export function ProfileLeg({ pose: p, colors, sign, pants }: { pose: Pose; color
   const swing = sign * p.swing / 1.5;
   const step = sign * p.step / 1.5;
   const lift = Math.max(0, swing) * (14 + 17 * p.run);
-  const ankle = -step * 34 + lift * .48 + p.flight * 13 - p.sit * 58;
-  const sole = 346 - Math.max(0, p.y) - 13 * p.flight - lift - 18 * p.sit;
-  const knee = ankle / 2 - 24 * p.crouch - 16 * p.flight - lift * .8 - p.run * 6 - 9 * p.sit;
-  const y = 302 - 10 * p.crouch - .58 * lift - 6 * p.flight - 27 * p.sit;
-  const d = `M0 266Q${knee*.45} 281 ${knee} ${y}L${ankle} ${sole-15}`;
+  const ankle = -step * 34 + lift * .48 + p.flight * 13 - p.sit * 48;
+  const sole = 346 - Math.max(0, p.y) - 13 * p.flight - lift;
+  const knee = ankle / 2 - 24 * p.crouch - 16 * p.flight - lift * .8 - p.run * 6 - 23 * p.sit;
+  const y = 302 - 10 * p.crouch - .58 * lift - 6 * p.flight - 34 * p.sit;
+  const d = `M0 266Q${knee*.45} ${281-16*p.sit} ${knee} ${y}L${ankle} ${sole-15}`;
   const foot = `M${ankle-11} ${sole-19}q-2 5 -13 6c-9 1 -9 12 0 13h28q12 0 7 -19Z`;
   const skin = sign < 0 ? colors.skinShade : colors.skin;
   return <g data-part="side-leg" fill="none">
