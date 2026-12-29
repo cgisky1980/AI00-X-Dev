@@ -63,9 +63,15 @@ export function TopDetail({ look, direction }: { look: BaseLook; direction: Base
   const [r,g,b] = [1,3,5].map(i => parseInt(look.dyes.top.slice(i, i+2),16));
   const emblem = .299*r + .587*g + .114*b > 218 ? '#936132' : trim;
   const item = cut(look.topId);
+  const coat = ['邮局','冬夜','诊室','事务所','厨房'].includes(look.topId ?? '');
+  const hood = look.topId==='雪兔'||look.topId==='夜游';
+  const front = direction==='F';
   if (item) return <g stroke={emblem} fill="none" strokeWidth="2">
-    {direction === 'F' && <path d={item[6]} transform="translate(0 225)" fill={emblem} fillRule="evenodd" stroke={look.dyes.top} strokeWidth="1.2"/>}
-    {rear && <path d="M-15 191Q0 201 15 191"/>}
+    {hood && <path d={front?'M-29 187L-10 202V222M29 187L10 202V222':rear?'M-35 188Q-36 228 0 237Q36 228 35 188Q0 202 -35 188Z':'M14 187Q53 193 30 228L12 213Z'} fill={look.dyes.top} strokeWidth="3"/>}
+    {coat && front && <path d="M-27 188L-19 202L-26 204L0 233L26 204L19 202L27 188M0 233V257" strokeWidth="3"/>}
+    {['竹影','月白','剑客'].includes(item[0]) && front && <path d="M18 189L-37 250M-19 189L0 210" strokeWidth="5"/>}
+    {front && <path d={item[6]} transform={coat?'translate(21 227) scale(.56)':hood?'translate(0 235) scale(.76)': 'translate(0 225)'} fill={emblem} fillRule="evenodd" stroke={look.dyes.top} strokeWidth="1.2"/>}
+    {rear && !hood && <path d="M-15 191Q0 201 15 191"/>}
     <path d={direction === 'F' || rear ? 'M-40 247Q0 254 40 247' : 'M-32 248H27'}/>
   </g>;
   switch (detail) {
@@ -138,8 +144,10 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
   if (item && item[7] !== 'long') {
     const [, , , , , , , shape,w,h,trim] = item;
     const skirt = shape === 'skirt';
+    const wide = w>60;
     return <g data-part="bottom">
       <path fill={c.skirt} d={`M-44 251Q0 259 44 251L${w} ${h}${skirt ? 'Q0 '+(h+13)+' '+(-w)+' '+h : 'l-43 3L0 284L'+(43-w)+' '+(h+3)+'L'+(-w)+' '+h}Z`}/>
+      {wide && [-1,1].map(i=><path key={i} transform={`scale(${i} 1)`} d={`M25 267L${w-9} ${h-2}L${w-19} ${h-5}Z`} fill={c.skirtShade} opacity=".45" stroke="none"/>)}
       <path d="M-42 260Q0 267 42 260" fill="none" stroke={c.skirtShade} strokeWidth="5"/>
       {(skirt ? [0] : [-1,1]).map(i=><path key={i} transform={`translate(${i*27} ${h-11})`} d={trim} fill="none" stroke={c.skirtTrim} strokeWidth="3"/>)}
     </g>;
