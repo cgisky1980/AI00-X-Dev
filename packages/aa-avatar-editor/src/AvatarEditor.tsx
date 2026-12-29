@@ -1,4 +1,5 @@
-import { OutfitPicker } from './Outfits';
+import { BaseAvatar } from './BaseAvatar';
+import { options, type Equipment } from './equipment';
 import { decodeLook } from './svg';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Popover, PopoverContent, PopoverTrigger, label } from '@ai00-x/design-system';
@@ -7,9 +8,9 @@ import type { AvatarSelection, ClipDirection } from 'aa-avatar-contracts';
 import { AVATAR_EDITOR_DIRECTIONS, avatarEditorColorPalette, createSaveModel, directionForPreviewKey, getAvatarSaveReadiness } from './logic';
 import type { AvatarEditorCatalog, AvatarEditorColorField } from './types';
 import { AnimatedBase } from './AnimatedBase';
-import { HairPicker } from './HairPicker';
-import { motions, type Motion } from './motion';
-import { baseLookDefault, defaultDyes, sleeves } from './wardrobe';
+import { groups, hairStyle, hairStyles } from './hair';
+import { motions, samplePose, type Motion } from './motion';
+import { baseLookDefault, defaultDyes, sleeves, tops, bottoms, outfits, tuckedHem, type BaseLook } from './wardrobe';
 import { neutral, portraitLabels, portraitOptions, type Portrait } from './portrait';
 import './editor.css';
 
@@ -245,6 +246,191 @@ function ColorField({ field, value, dualColor, palette, disabled, bare = false, 
   );
 }
 
+function CategoryIcon({ id }: { id: string }) {
+  const shape = (() => {
+    switch (id) {
+      case 'appearance':
+        return (
+          <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2" />
+            <path d="M9 9.5h.01M15 9.5h.01" />
+          </>
+        );
+      case 'outfit':
+        return (
+          <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />
+        );
+      case 'shoes':
+        return (
+          <>
+            <path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" />
+            <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z" />
+            <path d="M16 17h4" />
+            <path d="M4 13h4" />
+          </>
+        );
+      case 'accessory':
+        return (
+          <>
+            <circle cx="6" cy="15" r="4" />
+            <circle cx="18" cy="15" r="4" />
+            <path d="M14 15a2 2 0 0 0-4 0" />
+            <path d="M2.5 13 5 7c.7-1.3 1.4-2 3-2" />
+            <path d="M21.5 13 19 7c-.7-1.3-1.5-2-3-2" />
+          </>
+        );
+      case 'eye':
+        return <><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></>;
+      case 'hair':
+        return <path d="M4 19V11a8 8 0 0 1 16 0v8M4 13q7-2 9-8 1 6 7 8M8 16q4 8 8 0"/>;
+      case 'actions':
+        return <path d="m7 4 13 8-13 8Z" />;
+      default:
+        return (
+          <>
+            <path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <circle cx="17.5" cy="17.5" r="3.5" />
+          </>
+        );
+    }
+  })();
+  return (
+    <svg
+      className="aa-avatar-editor__category-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {shape}
+    </svg>
+  );
+}
+
+const categories = {
+  appearance: { title: '面容', parts: ['face', 'brows', 'smile', 'mood', 'beard'] },
+  eye: { title: '眼睛', parts: ['eyes', 'pupil', 'lashes', 'glint'] },
+  hair: { title: '发型', parts: groups },
+  outfit: { title: '服装', parts: ['set', 'top', 'skirt'] },
+  shoes: { title: '鞋袜', parts: ['shoes', 'socks'] },
+  accessory: { title: '配饰', parts: ['hat', 'glasses', 'ear'] },
+  actions: { title: '动作', parts: ['motion'] },
+} as const;
+
+type Category = keyof typeof categories;
+type Part = typeof categories[Category]['parts'][number];
+const names: Record<Part, string> = {
+  ...portraitLabels, 男款: '男款', 女款: '女款', set: '套装', top: '上装', skirt: '下装',
+  mood: '表情', beard: '胡须', shoes: '鞋子', socks: '袜子', hat: '帽子', glasses: '眼镜', ear: '耳饰', motion: '动作',
+};
+
+function WardrobePanel({ look, change, motion, play }: {
+  look: BaseLook;
+  change: (look: BaseLook) => void;
+  motion: Motion;
+  play: (action: Motion) => void;
+}) {
+  const [category, setCategory] = useState<Category>('outfit');
+  const [part, setPart] = useState<Part>('set');
+  const portrait = look.portrait ?? neutral;
+  const gear = { ...look.gear };
+  const style = hairStyle(look.hairId);
+  const card = (name: string, next: BaseLook, selected: boolean, action?: Motion) => {
+    const preview = { ...next, gear: { ...next.gear } };
+    if (category === 'hair') delete preview.gear.hat;
+    if (category === 'shoes') { preview.skirt = true; preview.bottomId = 'shorts'; }
+    if (part === 'socks') delete preview.gear.shoes;
+    if (part in portraitOptions) delete preview.gear.mood;
+    return <button type="button" key={name} className="aa-avatar-editor__style-card"
+      aria-pressed={selected} onClick={() => action ? play(action) : change(next)}>
+      <span className="aa-avatar-editor__style-thumb">
+        <BaseAvatar direction={action === 'run' || action === 'walk' ? 'R' : 'F'} look={preview}
+          viewBox={category === 'shoes' ? '-62 268 124 124' : part === 'top' ? '-110 175 220 220'
+            : part === 'skirt' ? '-100 214 200 200' : category === 'eye' ? '-95 33 190 190'
+            : category === 'appearance' || category === 'accessory' || category === 'hair' ? '-148 -46 296 272' : undefined}
+          pose={action && samplePose(action, motions[action].ms * (action === 'sit' ? 1 : .45))}/>
+      </span>
+      <span className="aa-avatar-editor__style-name">{name}</span>
+    </button>;
+  };
+  function choices() {
+    if (part === 'motion') return (Object.keys(motions) as Motion[]).map(id =>
+      card(motions[id].name, look, motion === id, id));
+    if (part === '男款' || part === '女款') return <>
+      {card('无发', {...look, hair: false}, !look.hair)}
+      {hairStyles.filter(item => item.group === part).map(item =>
+        card(item.name, {...look, hair: true, hairId: item.id}, look.hair && style.id === item.id))}
+    </>;
+    if (part === 'set' || part === 'top' || part === 'skirt') return <>
+      {part !== 'set' && card('取下', {...look, [part]: false}, !look[part])}
+      {outfits.map(([name, topId, sleeve, bottomId, top, skirt]) => {
+        const upper = look.top && (look.topId ?? 'star') === topId;
+        const lower = look.skirt && (look.bottomId ?? 'pleats') === bottomId;
+        if (part === 'top') return card(tops[topId], {...look, top: true, topId, sleeve}, upper);
+        if (part === 'skirt') return card(bottoms[bottomId], {...look, skirt: true, bottomId}, lower);
+        return card(name, {...look, top: true, skirt: true, topId, sleeve, bottomId,
+          dyes: {...look.dyes, top, skirt}}, upper && lower);
+      })}
+    </>;
+    if (part in portraitOptions) {
+      const key = part as keyof Portrait;
+      return portraitOptions[key].map(([title], index) =>
+        card(title, {...look, portrait: {...portrait, [key]: index}}, portrait[key] === index));
+    }
+    const slot = part as keyof Equipment;
+    const cleared = {...gear};
+    delete cleared[slot];
+    return <>
+      {card(slot === 'mood' ? '自然' : '取下', {...look, gear: cleared}, gear[slot] === undefined)}
+      {options[slot].map((name, i) => card(name, {...look, gear: {...gear, [slot]: i}}, gear[slot] === i))}
+    </>;
+  }
+  const dye = category === 'hair' ? 'hair' : category === 'eye' ? 'eyes' : part === 'face' ? 'skin'
+    : part === 'beard' && gear.beard !== undefined ? 'beard'
+    : (part === 'top' || part === 'skirt') && look[part] ? part : undefined;
+  const setDye = (color?: string) => {
+    if (!dye) return;
+    if (dye === 'beard') change({...look, beardColor: color});
+    else change({...look, dyes: {...look.dyes, [dye]: color ?? defaultDyes[dye]}});
+  };
+  return <div className="aa-avatar-editor__panel">
+    <nav className="aa-avatar-editor__categories" aria-label="分类">
+      {(Object.keys(categories) as Category[]).map(id =>
+        <button key={id} type="button" className="aa-avatar-editor__category" aria-pressed={category === id}
+          onClick={() => {
+            setCategory(id);
+            setPart(id === 'hair' ? style.group : categories[id].parts[0]);
+          }}>
+          <CategoryIcon id={id}/><span className="aa-avatar-editor__category-label">{categories[id].title}</span>
+        </button>)}
+    </nav>
+    <div className="aa-avatar-editor__body">
+      {categories[category].parts.length > 1 && <div className="aa-avatar-editor__filters">
+        {categories[category].parts.map(key =>
+          <button type="button" key={key} aria-pressed={part === key} onClick={() => setPart(key)}>{names[key]}</button>)}
+      </div>}
+      {part === 'top' && look.top && <div className="aa-avatar-editor__filters">
+        {(Object.keys(sleeves) as Array<keyof typeof sleeves>).map(sleeve =>
+          <button key={sleeve} type="button" aria-pressed={(look.sleeve ?? 'none') === sleeve}
+            onClick={() => change({...look, sleeve})}>{sleeves[sleeve]}</button>)}
+        <button type="button" aria-pressed={tuckedHem(look)} onClick={() => change({...look, tucked: !tuckedHem(look)})}>扎衣摆</button>
+      </div>}
+      {dye && <ColorField key={'color-' + dye} field={{key: dye, channel: 'primary'}} disabled={false}
+        slotLabel={{skin:'肤色', eyes:'瞳色', hair:'发色', top:'上衣颜色', skirt:'下装颜色', beard:'胡须颜色'}[dye]}
+        value={dye === 'beard' ? look.beardColor : look.dyes[dye]} dualColor={false} allowCustom
+        palette={avatarEditorColorPalette(dye === 'skin' ? 'Arm' : dye === 'eyes' ? 'Eyes' :
+          dye === 'beard' || dye === 'hair' ? 'Hair' : 'Cloth')}
+        onSelect={setDye} onReset={() => setDye()}/>}
+      <div key={part} className="aa-avatar-editor__styles" role="group" aria-label={names[part]}>{choices()}</div>
+    </div>
+  </div>;
+}
+
 export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}: AvatarEditorProps) {
   const model = useMemo(() => createSaveModel(catalog), [catalog]);
   const contract = validateAvatarSelection(value);
@@ -306,64 +492,16 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
                   setDirection(item);
                 }}
               >
-                {item}
+                {DIRECTION_LABELS[item]}
               </Button>
             ))}
           </div>
         </div>
 
-          <div className="aa-avatar-editor__panel">
-            <div className="aa-avatar-editor__studio">
-            {label('avatarEditor.svgSetup', '设置新版形象，保存后在聊天和桌宠中使用。')}
-            <div className="aa-avatar-editor__parts">
-              {(Object.keys(motions) as Motion[]).map(id => (
-                <Button key={id} type="button" size="sm" aria-pressed={motion === id}
-                  variant={motion === id ? 'primary' : 'default'}
-                  onClick={() => {
-                    if (id === 'wave') setDirection('F');
-                    setMotion(current => current === id ? 'still' : id);
-                  }}>{motions[id].name}</Button>
-              ))}
-            </div>
-            {(Object.keys(sleeves) as Array<keyof typeof sleeves>).map(sleeve =>
-              <Button key={sleeve} type="button" aria-pressed={baseLook.top && (baseLook.sleeve ?? 'none') === sleeve}
-                onClick={() => setBaseLook(current => ({ ...current, top: true, sleeve }))}>{sleeves[sleeve]}</Button>)}
-            <OutfitPicker look={baseLook} onChange={setBaseLook}/>
-            <HairPicker look={baseLook} direction={direction} onChange={setBaseLook}/>
-            {([
-              ['top', '上装'],
-              ['skirt', '下装'],
-            ] as const).map(([key, title]) => (
-              <Button key={key} type="button" aria-pressed={baseLook[key]}
-                variant={baseLook[key] ? 'primary' : 'default'}
-                onClick={() => setBaseLook(current => ({ ...current, [key]: !current[key] }))}>
-                {title}
-              </Button>
-            ))}
-            {(Object.keys(portraitOptions) as Array<keyof Portrait>).map(key => (
-              <div key={key} className="aa-avatar-editor__parts">
-                <span>{portraitLabels[key]}</span>
-                {portraitOptions[key].map(([title], index) => (
-                  <Button key={title} type="button" size="sm" aria-label={portraitLabels[key] + ' · ' + title}
-                    aria-pressed={(baseLook.portrait ?? neutral)[key] === index}
-                    variant={(baseLook.portrait ?? neutral)[key] === index ? 'primary' : 'default'}
-                    onClick={() => setBaseLook(current => ({
-                      ...current, portrait: { ...(current.portrait ?? neutral), [key]: index },
-                    }))}>{title}</Button>
-                ))}
-              </div>
-            ))}
-            {([['skin', '肤色'], ['eyes', '瞳色'], ['hair', '发色'], ['top', '上衣'], ['skirt', '下装']] as const)
-              .map(([key, title]) => (
-                <ColorField key={key} field={{ key, channel: 'primary' }} slotLabel={title}
-                  disabled={key !== 'skin' && key !== 'eyes' && !baseLook[key]}
-                  value={baseLook.dyes[key]} dualColor={false} allowCustom
-                  palette={avatarEditorColorPalette(key === 'skin' ? 'Arm' : 'Hair', model.dyePalette)}
-                  onSelect={color => setBaseLook(current => ({ ...current, dyes: { ...current.dyes, [key]: color } }))}
-                  onReset={() => setBaseLook(current => ({ ...current, dyes: { ...current.dyes, [key]: defaultDyes[key] } }))} />
-              ))}
-            </div>
-          </div>
+        <WardrobePanel look={baseLook} change={setBaseLook} motion={motion} play={id => {
+          if (id === 'wave') setDirection('F');
+          setMotion(current => current === id ? 'still' : id);
+        }}/>
       </div>
 
       {!ready && readiness.errors.length > 0 && (
