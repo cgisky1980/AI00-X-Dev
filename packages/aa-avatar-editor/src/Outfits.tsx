@@ -67,7 +67,7 @@ export function TopDetail({ look, direction }: { look: BaseLook; direction: Base
       <path d="M22 187L-34 251" stroke="#ac5062" strokeWidth="2"/>
       {[0,1,2].map(i => <path key={i} d="M-4 0Q0 -6 4 0Q0 6 -4 0" transform={`translate(${-3-i*9} ${214+i*10})`} fill="#ac5062" stroke="none"/>)}
     </>;
-    case 'star': return <path fill={emblem} stroke="none" d="M0 208L5 217L16 219L7 226L9 236L0 231L-9 236L-16 219L-5 217Z"/>;
+    case 'star': return <path fill={emblem} stroke="none" d="M0 208L5 217L16 219L7 226L9 236L0 231L-9 236L-7 226L-16 219L-5 217Z"/>;
   }
 }
 
