@@ -1,3 +1,4 @@
+import { longLeg } from './collection';
 import { ProfileBottom } from './ProfileBottom';
 import { Bottom, TopDetail, frontLeg } from './Outfits';
 import { ActionArm, armPose, active, ProfileLeg } from './ActionLimbs';
@@ -120,7 +121,7 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
     <g stroke="#432834" strokeWidth="2.7">
       {tucked && top}
       {look.skirt && side && <ProfileBottom direction={direction} look={look} colors={colors} sit={pose.sit}/>}
-      <g transform={side ? undefined : `translate(0 251) scale(1 ${1 - pose.sit * (look.bottomId === 'flare' ? .36 : (look.bottomId === 'pants' || look.bottomId === 'denim') ? 0 : .21)}) translate(0 -251)`}>
+      <g transform={side ? undefined : `translate(0 251) scale(1 ${1 - pose.sit * (look.bottomId === 'flare' ? .36 : longLeg(look.bottomId) ? 0 : .21)}) translate(0 -251)`}>
       {look.skirt && !side && look.bottomId && look.bottomId !== 'pleats' && <Bottom look={look} direction={direction} pose={pose} colors={colors}/>}
       {look.skirt && !side && (!look.bottomId || look.bottomId === 'pleats') && <g data-part="skirt">
       <path fill={colors.skirt} d={side
@@ -275,7 +276,7 @@ function Profile({ colors, look, pose, direction }: { direction: BaseDirection; 
   return (
     <g data-part="side">
       <ActionArm sleeve={look.top ? look.sleeve : undefined} colors={colors} pose={pose} side sign={-1}/>
-      {[-1, 1].map(sign => <ProfileLeg denim={look.bottomId === 'denim'} pants={look.skirt && (look.bottomId === 'pants' || look.bottomId === 'denim')} key={sign} sign={sign} pose={pose} colors={colors}/>)}
+      {[-1, 1].map(sign => <ProfileLeg denim={look.bottomId !== 'pants'} pants={look.skirt && longLeg(look.bottomId)} key={sign} sign={sign} pose={pose} colors={colors}/>)}
       <g data-part="side-torso">
         <path d="M-13 160L-16 192H15L13 160Z" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <g data-part="briefs">

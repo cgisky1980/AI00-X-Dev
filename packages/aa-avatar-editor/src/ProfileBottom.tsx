@@ -1,3 +1,4 @@
+import { cut, longLeg } from './collection';
 import { bottomViews } from './Outfits';
 import type { BaseDirection } from './BaseAvatar';
 import type { BaseLook, Palette } from './wardrobe';
@@ -7,19 +8,20 @@ import type { BaseLook, Palette } from './wardrobe';
 export function ProfileBottom({ direction, look, colors: c, sit: t }: {
   direction: BaseDirection; look: BaseLook; colors: Palette; sit: number;
 }) {
-  const detail = bottomViews[look.bottomId ?? 'pleats'][direction];
+  const detail = bottomViews[look.bottomId ?? 'pleats']?.[direction];
+  const item = cut(look.bottomId);
   const flare = look.bottomId === 'flare' || detail === 'petals';
-  const pants = look.bottomId === 'pants' || detail === 'rivet';
+  const pants = longLeg(look.bottomId);
   if (pants) return <g data-part="bottom">
     <path d="M-34 260H29" stroke={c.skirtTrim} strokeWidth="2"/>
     {detail === 'rivet' && <circle cx="-22" cy="268" r="2.5" fill={c.skirtTrim} stroke="none"/>}
     {detail === 'pocket' && <path d="M-30 264Q-20 275 -13 264" fill="none" stroke={c.skirtTrim} strokeWidth="2"/>}
   </g>;
-  const shorts = look.bottomId === 'shorts' || detail === 'gusset';
+  const shorts = item?.[7] === 'short' || look.bottomId === 'shorts' || detail === 'gusset';
   const skirt = !shorts;
   const front = flare ? -61 - 8*t : skirt ? -49 - 8*t : -40 - 9*t;
   const back = (flare ? 61 : skirt ? 46 : 37) * (1-t) + 27*t;
-  const hem = (flare ? 305 : skirt ? 291 : 286) * (1-t) + (skirt ? 288 : 284)*t;
+  const hem = (item ? item[9]-7 : flare ? 305 : skirt ? 291 : 286) * (1-t) + (skirt ? 288 : 284)*t;
   const top = 252;
   const lip = 260 + (skirt ? 4 : 5)*t;
   const arc = flare ? 10 - 7*t : 8 - 6*t;
@@ -32,7 +34,7 @@ export function ProfileBottom({ direction, look, colors: c, sit: t }: {
       Q${front+2*(1-t)} ${lip+17*(1-t)} ${-37-(skirt ? 19 : 9)*t} ${lip}
       Q-35 ${lip-2} -35 ${top}Z`}/>
     <path d="M-34 260H29" stroke={c.skirtTrim} strokeWidth="2"/>
-    {skirt ? <>
+    {item ? <path d={item[10]} transform={`translate(${-10*t} ${hem-10}) scale(.77 .8)`} fill="none" stroke={c.skirtTrim} strokeWidth="3"/> : skirt ? <>
       {detail === 'plaid' && <path d={edge(18)} stroke={c.skirtTrim} strokeWidth="5" fill="none"/>}
       {detail === 'petals' ? [-1,0,1].map(i=><path key={i} d={`M${i*21-10-10*t} 263Q${i*(34-11*t)-19-10*t} ${hem-4} ${i*(33-10*t)-10*t} ${hem-4}Q${i*(34-11*t)+19-10*t} ${hem-4} ${i*21+10-10*t} 263`} fill="none" stroke={c.skirtTrim} strokeWidth="2"/>) : [-1,0,1].map(i => <path key={i} stroke={c.skirtShade} strokeWidth="2" fill="none"
         d={`M${i*20-4} 263Q${i*24-14*t} 265 ${(front+back)/2+i*(back-front)*.29} ${hem-6}`}/>)}
