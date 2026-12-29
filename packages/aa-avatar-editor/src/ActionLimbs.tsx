@@ -19,7 +19,13 @@ export function armPose(p: Pose, sign: number, side: boolean) {
     : elbowX + 40 * Math.sin(angle) - 28 * run - 7 * (run - stride * run) + 13 * crouch - reach;
   const handY = elbowY + (side ? 32 : 35 * Math.cos(angle)) - (side ? 39 : 29) * run
     + (side ? 23 : 21) * stride * run - 14 * crouch - 60 * reach - 5 * p.sit;
-  return { shoulder, elbowX, elbowY, handX, handY, wave };
+  const t = p.fitting;
+  return { shoulder, wave,
+    elbowX: elbowX + ((side ? 0 : 66) - elbowX) * t,
+    elbowY: elbowY + (198 - elbowY) * t,
+    handX: handX + ((side ? 0 : 100) - handX) * t,
+    handY: handY + ((side ? 201 : 198) - handY) * t,
+  };
 }
 
 export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whole', sleeve = 'none' }: {

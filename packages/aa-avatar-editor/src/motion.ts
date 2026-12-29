@@ -1,4 +1,5 @@
 export const motions = {
+  fitting: { name: 'T 型试衣', ms: 280, loop: false },
   still: { name: '站立', ms: 1, loop: false },
   idle: { name: '呼吸', ms: 3300, loop: true },
   wave: { name: '挥手', ms: 2350, loop: false },
@@ -41,6 +42,7 @@ export function samplePose(action: Motion, elapsed: number) {
     : lift * 3 * Math.sin((t - .24) * Math.PI * 8) + breath * .48;
   return {
     tailSwing: stride ? stride * (4 * Math.cos(phase - 1.28) + 2 * Math.sin(2 * phase - 1.9)) : hairSwing,
+    fitting: action === 'fitting' ? t * t * (3 - 2 * t) : 0,
     run, crouch, reach, flight, hairSwing, lift, sway, step, swing, sit,
     y: 55 * sit + 21 * crouch - 47 * flight + runBob - (1 - run) * 3 * step ** 2,
     nod: -5 * lift + sway + 2 * step + 3 * sit,

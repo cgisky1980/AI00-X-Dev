@@ -44,7 +44,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
       ) : (
         <>
           {look.hair && direction === 'F' && <g transform={tilt}><Hair {...hair} layer="behind"/></g>}
-          {direction === 'B' ? <Back sleeve={sleeve} pose={pose} colors={colors} /> : <Body pose={pose} colors={colors} sleeve={sleeve} />}
+          {direction === 'B' ? <Back dressed={look.top} sleeve={sleeve} pose={pose} colors={colors} /> : <Body dressed={look.top} pose={pose} colors={colors} sleeve={sleeve} />}
           <Clothing pose={pose} colors={colors} direction={direction} look={look} />
           {direction === 'F' && toeLift > 0 && [-1,1].map(sign => {
             const { x, foot } = frontLeg(pose, sign);
@@ -67,6 +67,24 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
   );
 }
 
+// Round the shoulder into the arm tangent and let the axilla rise with the elbow.
+function Shoulder({ pose, sign, colors, dressed }: { pose: Pose; sign: number; colors: Palette; dressed: boolean }) {
+  const { shoulder, elbowX, elbowY } = armPose(pose, sign, false);
+  const slope = (elbowY - 198) / (elbowX - shoulder);
+  const normal = 10.75 * Math.hypot(1, slope);
+  const outer = (x: number) => 198 + slope * (x - shoulder) - normal;
+  const side = dressed ? 42 : 40;
+  const inner = 198 + slope * (side - shoulder) + normal;
+  const opening = Math.max(0, Math.min(1, (.8 - slope) * 2));
+  const shoulderX = dressed ? 30 : 27;
+  const edge = `M${shoulderX} 185Q36 ${outer(36)} 44 ${outer(44)}`;
+  const underarm = `M${side+5*opening} ${inner+5*slope*opening}Q${side} ${inner} ${side} ${inner+5*opening}`;
+  return <g transform={`scale(${sign} 1)`} fill={colors.skin}>
+    <path d={`${edge}L40 ${outer(40)+7}L${side+5} ${inner+5*slope-2}Q${side} ${inner-1} ${side} ${inner+3}L20 ${inner+3}V186Z`}/>
+    <path d={`${edge}${underarm}`} fill="none" stroke="#432834" strokeWidth="2.7"/>
+  </g>;
+}
+
 function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palette; direction: BaseDirection; look: BaseLook }) {
   const side = direction === 'L' || direction === 'R';
   const sleeved = look.sleeve === 'short' || look.sleeve === 'long';
@@ -75,38 +93,40 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
     <g stroke="#432834" strokeWidth="2.7">
       {look.top && <g data-part="top">
       {sleeved && !side ? <>
-        <path fill={colors.top} stroke="none" d={`M-15 184L-26 185L-42 210L-43 250Q0 259 43 250L42 210L26 185L15 184${neckline}`}/>
+        <path fill={colors.top} stroke="none" d={`M-15 184L-26 185L-42 210L-44 259Q0 268 44 259L42 210L26 185L15 184${neckline}`}/>
         <path d={`M-26 185L-15 184${direction === 'B' ? 'Q0 192' : 'Q0 214'} 15 184L26 185`} fill="none"/>
         {[-1,1].map(sign => {
           const { shoulder, elbowX, elbowY } = armPose(pose, sign, false);
           const slope = (elbowY - 198) / (elbowX - shoulder);
           const scale = Math.hypot(1, slope);
-          const cuffX = shoulder + .69 * (elbowX - shoulder) - 14 * slope / scale;
-          const joinX = look.sleeve === 'short' ? Math.min(42, cuffX) : 42;
+          const joinX = 42;
+          const opening = Math.max(0, Math.min(1, 1 - slope));
+          const cuffY = 198 + .69 * (elbowY - 198) + 14 / scale;
           const seam = 198 + (joinX - shoulder) * slope + (look.sleeve === 'short' ? 14 : 13) * scale;
           return <g key={sign} transform={`scale(${sign} 1)`}>
-            <path d={`M23 186L33 ${198 + slope*10 - 10}L${joinX+4} ${seam-7}L${joinX} ${seam}L43 ${seam}L42 246L27 231Z`} fill={colors.top} stroke="none"/>
-            <path d={`M${joinX} ${seam}H42L43 250`} fill="none"/>
+            <path d={`M23 186L33 ${198 + slope*10 - 10}L${joinX} ${Math.min(226, seam-5)}L${joinX} ${Math.min(231,seam)}L42 246L27 231Z`} fill={colors.top} stroke="none"/>
+            <path d={`M42 ${look.sleeve === 'short' ? Math.min(seam, cuffY - 10 + 9 * opening) : seam}L44 259`} fill="none"/>
           </g>;
         })}
       </> : <path fill={colors.top} d={side
-        ? 'M-19 183Q-39 200 -35 251H30L27 206Q24 189 15 183Z'
-        : 'M-15 184L-30 185Q-29 209 -42 217L-43 250Q0 259 43 250L42 217Q29 209 30 185L15 184' + neckline} />}
+        ? 'M-19 183Q-39 200 -35 260H30L27 206Q24 189 15 183Z'
+        : 'M-15 184L-30 185Q-29 209 -42 217L-44 259Q0 268 44 259L42 217Q29 209 30 185L15 184' + neckline} />}
+      {sleeved && !side && <path d="M-44 259Q0 268 44 259" fill="none"/>}
       <TopDetail look={look} side={side} rear={direction === 'B'}/>
       </g>}
       {look.skirt && side && <ProfileBottom look={look} colors={colors} sit={pose.sit}/>}
-      <g transform={side ? undefined : `translate(0 242) scale(1 ${1 - pose.sit * (look.bottomId === 'flare' ? .36 : look.bottomId === 'pants' ? 0 : .21)}) translate(0 -242)`}>
+      <g transform={side ? undefined : `translate(0 251) scale(1 ${1 - pose.sit * (look.bottomId === 'flare' ? .36 : look.bottomId === 'pants' ? 0 : .21)}) translate(0 -251)`}>
       {look.skirt && !side && look.bottomId && look.bottomId !== 'pleats' && <Bottom look={look} side={side} pose={pose} colors={colors}/>}
       {look.skirt && !side && (!look.bottomId || look.bottomId === 'pleats') && <g data-part="skirt">
       <path fill={colors.skirt} d={side
         ? 'M-35 243H30L46 291Q0 303 -49 291Z'
-        : 'M-44 242Q0 250 44 242L64 292Q0 307 -64 292Z'} />
+        : 'M-44 251Q0 259 44 251L64 292Q0 307 -64 292Z'} />
       <path fill="none" stroke={colors.skirtTrim} strokeWidth="2" d={side
         ? 'M-35 251H30M-44 286Q0 296 41 286'
-        : 'M-44 250Q0 258 44 250M-58 286Q0 300 58 286'} />
+        : 'M-44 259Q0 267 44 259M-58 286Q0 300 58 286'} />
       <path fill="none" stroke={colors.skirtShade} strokeWidth="2" d={side
         ? 'M-21 259L-28 285M18 259L24 285'
-        : 'M-29 257L-39 287M-10 260L-14 290M10 260L14 290M29 257L39 287'} />
+        : 'M-29 265L-39 287M-10 268L-14 290M10 268L14 290M29 265L39 287'} />
       </g>}
       </g>
     </g>
@@ -131,10 +151,10 @@ function lowerBody(pose: Pose, rear: boolean) {
 }
 
 function armContour(right: boolean) {
-  return right ? 'L39 210Q43 184 16 185' : 'M-15 165L-16 185Q-43 184 -39 210L-39 245';
+  return right ? 'L39 214Q32 192 16 185' : 'M-15 165L-16 185Q-32 192 -39 214L-39 245';
 }
 
-function Back({ colors, pose, sleeve }: { sleeve: BaseLook['sleeve']; colors: Palette; pose: Pose }) {
+function Back({ colors, pose, sleeve, dressed }: { dressed: boolean; sleeve: BaseLook['sleeve']; colors: Palette; pose: Pose }) {
   return (
     <g data-part="back">
       <g data-part="silhouette">
@@ -146,7 +166,9 @@ function Back({ colors, pose, sleeve }: { sleeve: BaseLook['sleeve']; colors: Pa
         <path d="M-41 247Q0 252 41 247L43 265Q20 269 8 286H-8Q-20 269 -43 265Z" fill="#70899d" stroke="#432834" strokeWidth="2.5"/>
         <path d="M-39 254Q0 259 39 254" fill="none" stroke="#eef6f6" strokeWidth="1.6"/>
       </g>
-      {(!sleeve || sleeve === 'none') && <g data-part="tank">
+      {(!sleeve || sleeve === 'none') && [-1,1].map(sign =>
+        <Shoulder key={sign} sign={sign} colors={colors} dressed={dressed} pose={pose}/>)}
+      {!dressed && <g data-part="tank">
         <path d="M-18 185L-27 186Q-26 211 -40 218V249Q0 254 40 249V218Q26 211 27 186L18 185Q0 197 -18 185Z" fill="#a3b9c6" stroke="#432834" strokeWidth="2.5"/>
         <path d="M-37 243Q0 248 37 243" fill="none" stroke="#eef6f6" strokeWidth="1.7"/>
         <path d="M-18 189Q0 201 18 189" fill="none" stroke="#eef6f6" strokeWidth="1.7"/>
@@ -155,7 +177,7 @@ function Back({ colors, pose, sleeve }: { sleeve: BaseLook['sleeve']; colors: Pa
   );
 }
 
-function Body({ colors, sleeve, pose }: { pose: Pose; colors: Palette; sleeve: BaseLook['sleeve'] }) {
+function Body({ colors, sleeve, pose, dressed }: { dressed: boolean; pose: Pose; colors: Palette; sleeve: BaseLook['sleeve'] }) {
   return (
     <g data-part="body">
       <g data-part="silhouette">
@@ -173,7 +195,9 @@ function Body({ colors, sleeve, pose }: { pose: Pose; colors: Palette; sleeve: B
         <path d="M-41 247Q0 252 41 247L43 265Q20 269 8 286H-8Q-20 269 -43 265Z" fill="#70899d" stroke="#432834" strokeWidth="2.5"/>
         <path d="M-39 254Q0 259 39 254" fill="none" stroke="#eef6f6" strokeWidth="1.6"/>
       </g>
-      {(!sleeve || sleeve === 'none') && <g data-part="tank">
+      {(!sleeve || sleeve === 'none') && [-1,1].map(sign =>
+        <Shoulder key={sign} sign={sign} colors={colors} dressed={dressed} pose={pose}/>)}
+      {!dressed && <g data-part="tank">
         <path d="M-18 185L-27 186Q-26 211 -40 218V249Q0 254 40 249V218Q26 211 27 186L18 185Q0 219 -18 185Z" fill="#a3b9c6" stroke="#432834" strokeWidth="2.5"/>
         <path d="M-37 243Q0 248 37 243" fill="none" stroke="#eef6f6" strokeWidth="1.7"/>
         <path d="M-20 190Q0 223 20 190" fill="none" stroke="#eef6f6" strokeWidth="1.7"/>
