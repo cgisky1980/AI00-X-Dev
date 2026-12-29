@@ -1,3 +1,4 @@
+import { collection, cut, sets } from './collection';
 import { readPortrait, type Portrait } from './portrait';
 import { hairStyle } from './hair';
 
@@ -7,8 +8,8 @@ export const defaultDyes = {
 export type Dyes = typeof defaultDyes;
 export const sleeves = { none: '无袖', short: '短袖', long: '长袖' } as const;
 export type Sleeve = keyof typeof sleeves;
-export const tops = { star: '星星背心', sailor: '水手衫', track: '运动夹克', blossom: '交领衫', prep: '领带马甲', field: '工装外套', knit: '菱格毛衣', plum: '盘扣短衫' } as const;
-export const bottoms = { pleats: '百褶裙', shorts: '运动短裤', pants: '束脚裤', flare: '花边裙', check: '格纹裙', cargo: '工装短裤', denim: '牛仔长裤', petal: '花瓣裙' } as const;
+export const tops: Record<string,string> = { ...Object.fromEntries(collection.map(row => [row[0], row[1]])), star: '星星背心', sailor: '水手衫', track: '运动夹克', blossom: '交领衫', prep: '领带马甲', field: '工装外套', knit: '菱格毛衣', plum: '盘扣短衫' } as const;
+export const bottoms: Record<string,string> = { ...Object.fromEntries(collection.map(row => [row[0], row[3]])), pleats: '百褶裙', shorts: '运动短裤', pants: '束脚裤', flare: '花边裙', check: '格纹裙', cargo: '工装短裤', denim: '牛仔长裤', petal: '花瓣裙' } as const;
 export const outfits = [
   ['星光', 'star', 'none', 'pleats', '#ffaf75', '#426780'],
   ['海风', 'sailor', 'short', 'shorts', '#fff5dc', '#385274'],
@@ -18,6 +19,7 @@ export const outfits = [
   ['暖冬', 'knit', 'long', 'denim', '#ad5041', '#456b90'],
   ['青梅', 'plum', 'short', 'petal', '#8fcfbb', '#286962'],
   ['春桃', 'blossom', 'long', 'flare', '#f6c7be', '#ae5365'],
+  ...sets,
 ] as const;
 export interface BaseLook {
   topId?: keyof typeof tops;
@@ -33,7 +35,8 @@ export interface BaseLook {
 }
 
 export function tuckedHem(look: BaseLook) {
-  return look.tucked ?? !['pants', 'shorts', 'cargo', 'denim'].includes(look.bottomId ?? '');
+  const item = cut(look.bottomId);
+  return look.tucked ?? (item ? item[7] === 'skirt' : !['pants', 'shorts', 'cargo', 'denim'].includes(look.bottomId ?? ''));
 }
 
 export const baseLookDefault: BaseLook = { hair: false, top: false, skirt: false, dyes: defaultDyes };

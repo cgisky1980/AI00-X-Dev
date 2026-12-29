@@ -1,3 +1,4 @@
+import { cut, longLeg } from './collection';
 import type { BaseDirection } from './BaseAvatar';
 import { bottoms, outfits, tops, tuckedHem, type BaseLook, type Palette } from './wardrobe';
 import type { Pose } from './motion';
@@ -20,7 +21,7 @@ export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (ne
 
 // Profile geometry faces left locally. BaseAvatar mirrors it for R.
 type Views = Record<BaseDirection, string | null>;
-const topViews = {
+const topViews: Record<string, Views> = {
   prep: { F: 'tie', L: 'lapel', R: 'lapel', B: 'yoke' },
   field: { F: 'field', L: 'sideBelt', R: 'sideBelt', B: 'storm' },
   knit: { F: 'argyle', L: 'rib', R: 'rib', B: 'argyle' },
@@ -31,7 +32,7 @@ const topViews = {
   blossom: { F: 'wrap', L: 'nearTrim', B: 'neck', R: 'farTrim' },
 } as const satisfies Record<NonNullable<BaseLook['topId']>, Views>;
 
-export const bottomViews = {
+export const bottomViews: Record<string, Views> = {
   check: { F: 'plaid', L: 'plaid', R: 'plaid', B: 'plaid' },
   cargo: { F: 'flaps', L: 'gusset', R: 'gusset', B: 'welt' },
   denim: { F: 'fly', L: 'rivet', R: 'rivet', B: 'patches' },
@@ -44,10 +45,16 @@ export const bottomViews = {
 
 export function TopDetail({ look, direction }: { look: BaseLook; direction: BaseDirection }) {
   const trim = '#fff6dc';
-  const detail = topViews[look.topId ?? 'star'][direction];
+  const detail = topViews[look.topId ?? 'star']?.[direction];
   const rear = direction === 'B';
   const [r,g,b] = [1,3,5].map(i => parseInt(look.dyes.top.slice(i, i+2),16));
   const emblem = .299*r + .587*g + .114*b > 218 ? '#936132' : trim;
+  const item = cut(look.topId);
+  if (item) return <g stroke={emblem} fill="none" strokeWidth="2">
+    {direction === 'F' && <path d={item[6]} transform="translate(0 225)" fill={emblem} fillRule="evenodd" stroke={look.dyes.top} strokeWidth="1.2"/>}
+    {rear && <path d="M-15 191Q0 201 15 191"/>}
+    <path d={direction === 'F' || rear ? 'M-40 247Q0 254 40 247' : 'M-32 248H27'}/>
+  </g>;
   switch (detail) {
     case 'tie': return <g strokeWidth="1.5">
       <path d="M-20 186L0 229L20 186L0 200Z" fill={trim}/>
@@ -112,10 +119,20 @@ export function TopDetail({ look, direction }: { look: BaseLook; direction: Base
 }
 
 export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; direction: BaseDirection; pose: Pose; colors: Palette }) {
-  const detail = bottomViews[look.bottomId ?? 'pleats'][direction];
+  const detail = bottomViews[look.bottomId ?? 'pleats']?.[direction];
   const flare = look.bottomId === 'flare';
-  const denim = look.bottomId === 'denim';
-  const pants = look.bottomId === 'pants' || denim;
+  const item = cut(look.bottomId);
+  if (item && item[7] !== 'long') {
+    const [, , , , , , , shape,w,h,trim] = item;
+    const skirt = shape === 'skirt';
+    return <g data-part="bottom">
+      <path fill={c.skirt} d={`M-44 251Q0 259 44 251L${w} ${h}${skirt ? 'Q0 '+(h+13)+' '+(-w)+' '+h : 'l-43 3L0 284L'+(43-w)+' '+(h+3)+'L'+(-w)+' '+h}Z`}/>
+      <path d="M-42 260Q0 267 42 260" fill="none" stroke={c.skirtShade} strokeWidth="5"/>
+      {(skirt ? [0] : [-1,1]).map(i=><path key={i} transform={`translate(${i*27} ${h-11})`} d={trim} fill="none" stroke={c.skirtTrim} strokeWidth="3"/>)}
+    </g>;
+  }
+  const denim = look.bottomId !== 'pants';
+  const pants = longLeg(look.bottomId);
   if (detail === 'plaid' || detail === 'petals') return <g data-part="skirt">
     {detail === 'plaid' ? <>
       <path d="M-44 251Q0 259 44 251L59 296Q0 307 -59 296Z" fill={c.skirt}/>
@@ -132,7 +149,7 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
     const cuff = Math.max(ankle, knee + 2) + 3;
     const outer = sign * (47 + pose.crouch * 10 - 3 * pose.sit);
     return sign < 0
-      ? `Q-48 273 ${outer} ${knee}L${x-15} ${cuff}H${x+15}L-6 287`
+      ? `Q-48 273 ${outer} ${knee}L${x-(item?.[8] ?? 15)} ${cuff}H${x+(item?.[8] ?? 15)}L-6 287`
       : `L${x-15} ${cuff}H${x+15}L${outer} ${knee}Q48 273 44 251`;
   };
   return <g data-part="bottom">
@@ -142,7 +159,7 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
       const a = sign*x;
       const cuff = Math.max(ankle, knee + 2);
       return <g key={sign} transform={`scale(${sign} 1)`}>
-        {denim ? <path d={`M${a-13} ${cuff-3}h26`} stroke={c.skirtTrim} strokeWidth="6"/> : <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${cuff-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>}
+        {item ? <path d={item[10]} transform={`translate(${a} ${cuff-9})`} fill="none" stroke={c.skirtTrim} strokeWidth="3"/> : denim ? <path d={`M${a-13} ${cuff-3}h26`} stroke={c.skirtTrim} strokeWidth="6"/> : <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${cuff-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>}
         <path d={`M${a-14} ${cuff-2}h28`} stroke={c.skirtShade}/>
       </g>;
     })}
