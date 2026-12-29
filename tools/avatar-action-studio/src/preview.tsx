@@ -14,10 +14,13 @@ import './preview.css';
 import { HairPicker } from '../../../packages/aa-avatar-editor/src/HairPicker';
 import { hairStyle } from '../../../packages/aa-avatar-editor/src/hair';
 
-const initial = { ...baseLookDefault, portrait: neutral, hair: true, top: true, skirt: true };
+const initial = {
+  ...baseLookDefault, portrait: neutral, hair: true, top: true, skirt: true,
+  dyes: { ...baseLookDefault.dyes, hair: '#ffffff' },
+};
 const views = { F: '正面', L: '朝左', B: '背面', R: '朝右' };
 const channels = { skin: '肤色', eyes: '瞳色', hair: '头发', top: '上衣', skirt: '短裙' };
-const parts = { hair: '栗色短发', top: '星星背心', skirt: '百褶短裙' };
+const parts = { hair: '短发', top: '星星背心', skirt: '百褶短裙' };
 const keys = <T extends object>(obj: T) => Object.keys(obj) as (keyof T & string)[];
 
 function Preview() {
