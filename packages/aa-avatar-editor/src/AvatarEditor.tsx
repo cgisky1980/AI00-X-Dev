@@ -9,7 +9,7 @@ import { AVATAR_EDITOR_DIRECTIONS, avatarEditorColorPalette, createSaveModel, di
 import type { AvatarEditorCatalog, AvatarEditorColorField } from './types';
 import { AnimatedBase } from './AnimatedBase';
 import { hairStyle, hairStyles } from './hair';
-import { motions, samplePose, type Motion } from './motion';
+import { motions, type Motion } from './motion';
 import { baseLookDefault, defaultDyes, sleeves, tops, bottoms, outfits, tuckedHem, type AvatarGender, type BaseLook } from './wardrobe';
 import { neutral, portraitLabels, portraitOptions, type Portrait } from './portrait';
 import './editor.css';
@@ -284,8 +284,6 @@ function CategoryIcon({ id }: { id: string }) {
         return <><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></>;
       case 'hair':
         return <path d="M4 19V11a8 8 0 0 1 16 0v8M4 13q7-2 9-8 1 6 7 8M8 16q4 8 8 0"/>;
-      case 'actions':
-        return <path d="m7 4 13 8-13 8Z" />;
       default:
         return (
           <>
@@ -319,14 +317,13 @@ const categories = {
   outfit: { title: '服装', parts: ['set', 'top', 'skirt'] },
   shoes: { title: '鞋袜', parts: ['shoes', 'socks'] },
   accessory: { title: '配饰', parts: ['hat', 'glasses', 'ear'] },
-  actions: { title: '动作', parts: ['motion'] },
 } as const;
 
 type Category = keyof typeof categories;
 type Part = typeof categories[Category]['parts'][number];
 const names: Record<Part, string> = {
   ...portraitLabels, hair: '发型', set: '套装', top: '上装', skirt: '下装',
-  mood: '表情', beard: '胡须', shoes: '鞋子', socks: '袜子', hat: '帽子', glasses: '眼镜', ear: '耳饰', motion: '动作',
+  mood: '表情', beard: '胡须', shoes: '鞋子', socks: '袜子', hat: '帽子', glasses: '眼镜', ear: '耳饰',
 };
 
 // Untagged items are shared. Use the same tags for the set and its separates.
@@ -335,6 +332,7 @@ const wardrobeTags: Record<string, AvatarGender> = {
   星光: 'female', 书院: 'female', 青梅: 'female', 春桃: 'female', 橘园: 'female', 初信: 'female',
   唱片: 'female', 暖茶: 'female', 铃兰: 'female', 晚宴: 'female', 田园: 'female', 雪兔: 'female',
   事务所: 'female', 咖啡馆: 'female', 竹影: 'female', 丹霞: 'female', 月白: 'female',
+  方脸: 'male', 冷月眼: 'male', 半睁眼: 'male', 包子脸: 'female', 无辜眼: 'female',
   剑眉: 'male', 浓眉: 'male', 柳叶眉: 'female', 梨涡: 'female', 瓜子脸: 'female',
   爱心眼: 'female', 水滴眼: 'female', 桃心: 'female', 扇形: 'female', 下睫毛: 'female',
   玛丽珍: 'female', 芭蕾鞋: 'female', 花边袜: 'female', 过膝袜: 'female',
@@ -350,42 +348,77 @@ function initialLook(gender: AvatarGender): BaseLook {
   };
 }
 
-function WardrobePanel({ look, change, motion, play }: {
+function Preview({ look, direction }: { look: BaseLook; direction: ClipDirection }) {
+  const [action, setAction] = useState<Motion>('idle');
+  const previous = useRef<Motion>('idle');
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let timer: number;
+    function rest() {
+      window.clearTimeout(timer);
+      if (document.hidden || reduced.matches || document.documentElement.dataset.motion === 'reduced') {
+        setAction('still');
+        return;
+      }
+      setAction('idle');
+      timer = window.setTimeout(play, 3500 + Math.random() * 3500);
+    }
+    function play() {
+      const choices: Motion[] = ['bow', 'cheer', 'present', 'jump', 'walk', 'run', 'sit'];
+      if (direction === 'F') choices.push('wave');
+      const pool = choices.filter(id => id !== previous.current);
+      const next = pool[Math.floor(Math.random() * pool.length)];
+      previous.current = next;
+      setAction(next);
+      const clip = motions[next];
+      timer = window.setTimeout(rest, clip.ms * (clip.loop ? 3 : 1) + (next === 'sit' ? 1200 : 0));
+    }
+    rest();
+    document.addEventListener('visibilitychange', rest);
+    reduced.addEventListener('change', rest);
+    const observer = new MutationObserver(rest);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', rest);
+      reduced.removeEventListener('change', rest);
+      observer.disconnect();
+    };
+  }, [direction, look]);
+  return <AnimatedBase direction={direction} look={look} action={action}/>;
+}
+
+function WardrobePanel({ look, change }: {
   look: BaseLook;
   change: (look: BaseLook) => void;
-  motion: Motion;
-  play: (action: Motion) => void;
 }) {
   const [category, setCategory] = useState<Category>('outfit');
   const [part, setPart] = useState<Part>('set');
   const [all, setAll] = useState(false);
   const visible = (name: string) => all || !wardrobeTags[name] || wardrobeTags[name] === look.gender;
   const parts = categories[category].parts.filter(key =>
-    key !== 'beard' || all || look.gender === 'male' || look.gear?.beard !== undefined);
+    key !== 'beard' || look.gender === 'male');
   const portrait = look.portrait ?? neutral;
   const gear = { ...look.gear };
   const style = hairStyle(look.hairId);
-  const card = (name: string, next: BaseLook, selected: boolean, action?: Motion) => {
+  const card = (name: string, next: BaseLook, selected: boolean) => {
     const preview = { ...next, gear: { ...next.gear } };
     if (category === 'hair') delete preview.gear.hat;
     if (category === 'shoes') { preview.skirt = true; preview.bottomId = 'shorts'; }
     if (part === 'socks') delete preview.gear.shoes;
     if (part in portraitOptions) delete preview.gear.mood;
     return <button type="button" key={name} className="aa-avatar-editor__style-card"
-      aria-pressed={selected} onClick={() => action ? play(action) : change(next)}>
+      aria-pressed={selected} onClick={() => change(next)}>
       <span className="aa-avatar-editor__style-thumb">
-        <BaseAvatar direction={action === 'run' || action === 'walk' ? 'R' : 'F'} look={preview}
+        <BaseAvatar direction="F" look={preview}
           viewBox={category === 'shoes' ? '-62 268 124 124' : part === 'top' ? '-110 175 220 220'
             : part === 'skirt' ? '-100 214 200 200' : category === 'eye' ? '-95 33 190 190'
-            : category === 'appearance' || category === 'accessory' || category === 'hair' ? '-148 -46 296 272' : undefined}
-          pose={action && samplePose(action, motions[action].ms * (action === 'sit' ? 1 : .45))}/>
+            : category === 'appearance' || category === 'accessory' || category === 'hair' ? '-148 -46 296 272' : undefined}/>
       </span>
       <span className="aa-avatar-editor__style-name">{name}</span>
     </button>;
   };
   function choices() {
-    if (part === 'motion') return (Object.keys(motions) as Motion[]).map(id =>
-      card(motions[id].name, look, motion === id, id));
     if (part === 'hair') return <>
       {card('无发', {...look, hair: false}, !look.hair)}
       {hairStyles.filter(item => all || item.group === (look.gender === 'male' ? '男款' : '女款') || item.id === style.id).map(item =>
@@ -436,15 +469,12 @@ function WardrobePanel({ look, change, motion, play }: {
         </button>)}
     </nav>
     <div className="aa-avatar-editor__body">
-      {category !== 'actions' && <div className="aa-avatar-editor__filters">
+      <div className="aa-avatar-editor__filters">
         {parts.map(key =>
           <button type="button" key={key} aria-pressed={part === key} onClick={() => setPart(key)}>{names[key]}</button>)}
         <button type="button" className="aa-avatar-editor__all" aria-pressed={all}
-          onClick={() => {
-            if (all && part === 'beard' && look.gender === 'female' && gear.beard === undefined) setPart('face');
-            setAll(!all);
-          }}>全部款式</button>
-      </div>}
+          onClick={() => setAll(!all)}>全部款式</button>
+      </div>
       {part === 'top' && look.top && <div className="aa-avatar-editor__filters">
         {(Object.keys(sleeves) as Array<keyof typeof sleeves>).map(sleeve =>
           <button key={sleeve} type="button" aria-pressed={(look.sleeve ?? 'none') === sleeve}
@@ -471,7 +501,7 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
   const [baseLook, setBaseLook] = useState<BaseLook>(() => {
     const saved = decodeLook(contract.ok ? contract.value.svgLook : undefined);
     if (!saved) return initialLook('female');
-    return {...saved, gender: saved.gender ?? (hairStyle(saved.hairId).group === '男款' ? 'male' : 'female')};
+    return {...saved, gender: saved.gender ?? (saved.gear?.beard !== undefined || hairStyle(saved.hairId).group === '男款' ? 'male' : 'female')};
   });
   const drafts = useRef<Partial<Record<AvatarGender, BaseLook>>>({});
   const switchGender = (gender: AvatarGender) => {
@@ -479,7 +509,6 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
     if (baseLook.gender) drafts.current[baseLook.gender] = baseLook;
     setBaseLook(drafts.current[gender] ?? initialLook(gender));
   };
-  const [motion, setMotion] = useState<Motion>('idle');
   const directionRefs = useRef(new Map<ClipDirection, HTMLButtonElement>());
   const editorId = useId();
 
@@ -516,7 +545,7 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
           </div>
           <div className="aa-avatar-editor__stage">
             <div className="aa-avatar-editor__viewport" role="region" aria-label={label('avatarEditor.preview', '形象预览')}>
-              <AnimatedBase direction={direction} look={baseLook} action={motion}/>
+              <Preview direction={direction} look={baseLook}/>
             </div>
           </div>
           <div className="aa-avatar-editor__directions" role="group" aria-label={label('avatarEditor.directions', '预览方向')}>
@@ -533,10 +562,7 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
                 aria-label={`${DIRECTION_LABELS[item]} · ${item}`}
                 title={`${DIRECTION_LABELS[item]}（${item}）`}
                 onKeyDown={handleDirectionKey}
-                onClick={() => {
-                  if (motion === 'wave' && item !== 'F') setMotion('idle');
-                  setDirection(item);
-                }}
+                onClick={() => setDirection(item)}
               >
                 {DIRECTION_LABELS[item]}
               </Button>
@@ -544,10 +570,7 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
           </div>
         </div>
 
-        <WardrobePanel key={baseLook.gender} look={baseLook} change={setBaseLook} motion={motion} play={id => {
-          if (id === 'wave') setDirection('F');
-          setMotion(current => current === id ? 'still' : id);
-        }}/>
+        <WardrobePanel key={baseLook.gender} look={baseLook} change={setBaseLook}/>
       </div>
 
       {!ready && readiness.errors.length > 0 && (
