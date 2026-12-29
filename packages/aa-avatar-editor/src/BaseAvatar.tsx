@@ -16,7 +16,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
   const colors = palette(look.dyes);
   const hair = { colors, style: hairStyle(look.hairId), swing: pose.hairSwing, tailSwing: pose.tailSwing };
   const side = direction === 'L' || direction === 'R';
-  const { lift, sway } = pose;
+  const sleeve = look.top ? look.sleeve : undefined;
   const tilt = `translate(${side ? -pose.run * 7 - pose.crouch * 6 : 0} ${pose.rise}) rotate(${side ? pose.nod - 5 * pose.crouch - 3 * pose.run : pose.nod} 0 175)`;
   return (
     <svg viewBox={portraitOnly ? '-165 -28 330 330' : '-210 -48 420 420'} width="100%" height="100%" aria-hidden="true"
@@ -35,15 +35,15 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
             <path d="M-5 122C-2 113 8 114 8 122Q8 128 1 133Q3 126 -4 125Q1 121 4 123Q3 117 -5 122Z" fill="#e99286"/>
           </g>
           </g>
-          {active(pose) && <ActionArm pose={pose} colors={colors} side sign={1}/>}
+          <ActionArm sleeve={sleeve} pose={pose} colors={colors} side sign={1}/>
         </g>
       ) : (
         <>
           {look.hair && direction === 'F' && <g transform={tilt}><Hair {...hair} layer="behind"/></g>}
-          {active(pose) && direction === 'B' && [-1,1].map(sign => <ActionArm key={sign} sign={sign} side={false} rear pose={pose} colors={colors}/>)}
-          {direction === 'B' ? <Back pose={pose} colors={colors} /> : <Body pose={pose} colors={colors} lift={lift} sway={sway} />}
+          {direction === 'B' && [-1,1].map(sign => <ActionArm sleeve={sleeve} key={sign} sign={sign} side={false} rear pose={pose} colors={colors}/>)}
+          {direction === 'B' ? <Back pose={pose} colors={colors} /> : <Body pose={pose} colors={colors} sleeve={sleeve} />}
           <Clothing colors={colors} direction={direction} look={look} />
-          {active(pose) && direction === 'F' && [-1,1].map(sign => <ActionArm key={sign} sign={sign} side={false} pose={pose} colors={colors}/>)}
+          {direction === 'F' && [-1,1].map(sign => <ActionArm sleeve={sleeve} key={sign} sign={sign} side={false} part="forearm" pose={pose} colors={colors}/>)}
           <g transform={tilt}>
           <Head portrait={portrait} colors={colors} rear={direction === 'B' && look.hair}/>
           {direction === 'F' && <Expression portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
@@ -100,25 +100,15 @@ function lowerBody(pose: Pose, rear: boolean) {
   return leg(-1) + leg(1);
 }
 
-function armContour(pose: Pose, right: boolean) {
-  if (active(pose)) return right ? 'L39 210Q43 184 16 185' : 'M-15 165L-16 185Q-43 184 -39 210L-39 245';
-  const delta = (right ? 1 : -1) * pose.step * 7 - pose.sit * 8;
-  const y = 249 + delta;
-  return right
-    ? `L39 218L57 ${y}q-5 10 2 14l5 6q9 4 14 -4q5 -8 -7 -19L55 212Q45 183 16 185`
-    : `M-15 165L-16 185Q-45 183 -55 212L-71 ${y - 3}q-12 11 -7 19q5 8 14 4l5 -6q7 -4 2 -14L-39 218L-39 245`;
+function armContour(right: boolean) {
+  return right ? 'L39 210Q43 184 16 185' : 'M-15 165L-16 185Q-43 184 -39 210L-39 245';
 }
 
 function Back({ colors, pose }: { colors: Palette; pose: Pose }) {
   return (
     <g data-part="back">
       <g data-part="silhouette">
-        <path d={`${armContour(pose, false)}${active(pose) || pose.sit || pose.step || pose.swing ? lowerBody(pose, true) : 'Q-47 277 -39 323Q-46 346 -34 346H-22Q-14 346 -20 322L-7 286H7L20 322Q14 346 22 346H34Q46 346 39 323Q47 277 39 245'}${armContour(pose, true)}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
-        {!active(pose) && <g><path transform={`translate(0 ${-pose.step * 7 - pose.sit * 8})`} d="M-76 265L-72 261M-72 268L-68 264" fill="none" stroke="#432834" strokeWidth="1.1"/>
-        <g transform="scale(-1 1)">
-          <path transform={`translate(0 ${pose.step * 7 - pose.sit * 8})`} d="M-76 265L-72 261M-72 268L-68 264" fill="none" stroke="#432834" strokeWidth="1.1"/>
-        </g>
-        </g>}
+        <path d={`${armContour(false)}${active(pose) || pose.sit || pose.step || pose.swing ? lowerBody(pose, true) : 'Q-47 277 -39 323Q-46 346 -34 346H-22Q-14 346 -20 322L-7 286H7L20 322Q14 346 22 346H34Q46 346 39 323Q47 277 39 245'}${armContour(true)}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <path d="M-14 177V187Q0 194 14 187V177Z" fill={colors.skinShade}/>
       </g>
       <g data-part="briefs">
@@ -134,35 +124,14 @@ function Back({ colors, pose }: { colors: Palette; pose: Pose }) {
   );
 }
 
-function Body({ colors, lift, sway, pose }: { pose: Pose; colors: Palette; lift: number; sway: number }) {
-  // Elbow leads the wrist. The hand rotates about the end of the forearm.
-  const angle = (-23 - 142 * lift + 12 * sway) * Math.PI / 180;
-  const ex = 53 + 21 * lift;
-  const ey = 222 - 13 * lift;
-  const x = ex - 27 * Math.sin(angle);
-  const y = ey + 27 * Math.cos(angle);
-  const dx = 8 * Math.cos(angle);
-  const dy = 8 * Math.sin(angle);
-  const arm = lift ? `L39 218Q${ex - 6} ${ey + 16} ${ex + 9 * lift - 6} ${ey + 9}
-    Q${ex + 18 * lift - 9} ${ey + 8} ${x - dx} ${y - dy}L${x + dx} ${y + dy}
-    L${ex + 9 - 16 * lift} ${ey - 9}Q46 183 16 185` :
-    armContour(pose, true);
+function Body({ colors, sleeve, pose }: { pose: Pose; colors: Palette; sleeve: BaseLook['sleeve'] }) {
   return (
     <g data-part="body">
       <g data-part="silhouette">
-        <path d={`${armContour(pose, false)}${active(pose) || pose.sit || pose.step || pose.swing ? lowerBody(pose, false) : 'Q-47 277 -39 323L-48 334Q-53 346 -38 346H-23Q-15 345 -18 335L-19 317L-7 286H7L19 317L18 335Q15 345 23 346H38Q53 346 48 334L39 323Q47 277 39 245'}${arm}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
-        {!active(pose) && <g><path transform={`translate(0 ${-pose.step * 7 - pose.sit * 8})`} d="M-58 261Q-67 264 -62 254M-76 263L-73 265M-71 266L-69 267" fill="none" stroke="#432834" strokeWidth="1.1"/>
-        {lift > 0 ? (
-          <g transform={`translate(${x} ${y}) rotate(${angle * 180 / Math.PI + sway * 10})`}>
-            <ellipse rx="7.6" ry="4" fill={colors.skin} />
-            <path d="M-8 -2Q-15 5 -16 11Q-15 16 -10 12L-8 10L-8 23Q-6 29 -3 23L-2 15L0 26Q4 30 5 24L5 15L8 23Q12 26 12 20L10 12Q16 21 17 14L9 1L8 -2" fill={colors.skin} stroke="#432834" strokeWidth="2.5"/>
-          </g>
-        ) : <g transform="scale(-1 1)">
-          <path transform={`translate(0 ${pose.step * 7 - pose.sit * 8})`} d="M-58 261Q-67 264 -62 254M-76 263L-73 265M-71 266L-69 267" fill="none" stroke="#432834" strokeWidth="1.1"/>
-        </g>}
-        </g>}
+        <path d={`${armContour(false)}${active(pose) || pose.sit || pose.step || pose.swing ? lowerBody(pose, false) : 'Q-47 277 -39 323L-48 334Q-53 346 -38 346H-23Q-15 345 -18 335L-19 317L-7 286H7L19 317L18 335Q15 345 23 346H38Q53 346 48 334L39 323Q47 277 39 245'}${armContour(true)}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <path d="M-14 177V187Q0 194 14 187V177Z" fill={colors.skinShade}/>
       </g>
+      {[-1,1].map(sign => <ActionArm sleeve={sleeve} key={sign} sign={sign} side={false} part="upper" pose={pose} colors={colors}/>)}
       <g data-part="briefs">
         <path d="M-41 247Q0 252 41 247L43 265Q20 269 8 286H-8Q-20 269 -43 265Z" fill="#70899d" stroke="#432834" strokeWidth="2.5"/>
         <path d="M-39 254Q0 259 39 254" fill="none" stroke="#eef6f6" strokeWidth="1.6"/>
@@ -238,7 +207,7 @@ function SideExpression({ portrait, colors, blink }: { blink: boolean; portrait:
 function Profile({ colors, look, pose }: { pose: Pose; colors: Palette; look: BaseLook }) {
   return (
     <g data-part="side">
-      {active(pose) && <ActionArm colors={colors} pose={pose} side sign={-1}/>}
+      <ActionArm sleeve={look.top ? look.sleeve : undefined} colors={colors} pose={pose} side sign={-1}/>
       {[-1, 1].map(sign => active(pose) ? <ProfileLeg key={sign} sign={sign} pose={pose} colors={colors}/> : (
         <g key={sign} data-part="side-leg" transform={`translate(0 ${-Math.max(0, sign * pose.swing) * 9}) rotate(${sign * pose.step * 19 + pose.sit * 73} 0 274)`}>
 
@@ -257,10 +226,7 @@ function Profile({ colors, look, pose }: { pose: Pose; colors: Palette; look: Ba
         </g>
       </g>
       <Clothing colors={colors} direction="L" look={look} />
-      {!active(pose) && <g data-part="side-arm" transform={`rotate(${-pose.step * 25 + pose.sit * 23} 0 202)`}>
-        <path d="M-14 206Q-14 187 1 187Q17 188 13 210L6 248Q10 262 5 266Q-4 275 -13 265Q-20 257 -12 246Z" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
-        <path d="M-14 263Q-10 265 -9 255M-5 269L-5 265M0 268V265" fill="none" stroke="#432834" strokeWidth="1.2"/>
-      </g>}
+
 
     </g>
   );

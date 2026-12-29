@@ -32,7 +32,7 @@ import type {
 import { AnimatedBase } from './AnimatedBase';
 import { HairPicker } from './HairPicker';
 import { motions, type Motion } from './motion';
-import { baseLookDefault, defaultDyes } from './wardrobe';
+import { baseLookDefault, defaultDyes, sleeves } from './wardrobe';
 import { neutral, portraitLabels, portraitOptions, type Portrait } from './portrait';
 import './editor.css';
 
@@ -620,9 +620,12 @@ export function AvatarEditor({
                   }}>{motions[id].name}</Button>
               ))}
             </div>
+            {(Object.keys(sleeves) as Array<keyof typeof sleeves>).map(sleeve =>
+              <Button key={sleeve} type="button" aria-pressed={baseLook.top && (baseLook.sleeve ?? 'none') === sleeve}
+                onClick={() => setBaseLook(current => ({ ...current, top: true, sleeve }))}>{sleeves[sleeve]}</Button>)}
             <HairPicker look={baseLook} direction={direction} onChange={setBaseLook}/>
             {([
-              ['top', label('avatarEditor.summerTop', '无袖星星上衣')],
+              ['top', label('avatarEditor.starTop', '星星上衣')],
               ['skirt', label('avatarEditor.pleatedSkirt', '百褶短裙')],
             ] as const).map(([key, title]) => (
               <Button key={key} type="button" aria-pressed={baseLook[key]}
