@@ -23,7 +23,10 @@ export const outfits = [
   ['春桃', 'blossom', 'long', 'flare', '#f6c7be', '#ae5365'],
   ...sets,
 ] as const;
+export type AvatarGender = 'male' | 'female';
+
 export interface BaseLook {
+  gender?: AvatarGender;
   topId?: keyof typeof tops;
   bottomId?: keyof typeof bottoms;
   beardColor?: string;
@@ -47,7 +50,8 @@ export const baseLookDefault: BaseLook = { hair: false, top: false, skirt: false
 
 export function readLook(value: unknown): BaseLook | undefined {
   if (!value || typeof value !== 'object') return;
-  const { hair, top, skirt, dyes } = value as Partial<BaseLook>;
+  const { hair, top, skirt, dyes, gender } = value as Partial<BaseLook>;
+  if (gender !== undefined && gender !== 'male' && gender !== 'female') return;
   if (typeof hair !== 'boolean' || typeof top !== 'boolean' || typeof skirt !== 'boolean' || !dyes) return;
   const clean = { ...defaultDyes };
   for (const key of Object.keys(clean) as Array<keyof Dyes>) {
@@ -66,7 +70,7 @@ export function readLook(value: unknown): BaseLook | undefined {
   if (beardColor !== undefined && (typeof beardColor !== 'string' || !/^#[a-f0-9]{6}$/i.test(beardColor))) return;
   const gear = readEquipment((value as Partial<BaseLook>).gear);
   if ('gear' in value && !gear) return;
-  return { hair, top, skirt, ...(beardColor ? {beardColor} : {}), ...(gear ? {gear} : {}), dyes: clean, ...(tucked !== undefined ? { tucked } : {}), ...(topId ? {topId} : {}), ...(bottomId ? {bottomId} : {}), ...(sleeve ? {sleeve} : {}), ...('portrait' in value ? { portrait } : {}), ...(hairId ? {hairId} : {}) };
+  return { hair, top, skirt, ...(gender ? {gender} : {}), ...(beardColor ? {beardColor} : {}), ...(gear ? {gear} : {}), dyes: clean, ...(tucked !== undefined ? { tucked } : {}), ...(topId ? {topId} : {}), ...(bottomId ? {bottomId} : {}), ...(sleeve ? {sleeve} : {}), ...('portrait' in value ? { portrait } : {}), ...(hairId ? {hairId} : {}) };
 }
 
 function shade(hex: string, fraction: number) {
