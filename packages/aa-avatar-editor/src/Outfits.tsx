@@ -1,3 +1,4 @@
+import { BeardPicker } from './Beard';
 import { options, type Equipment } from './equipment';
 import { cut, hemPattern, longLeg } from './collection';
 import type { BaseDirection } from './BaseAvatar';
@@ -19,7 +20,10 @@ export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (ne
         onClick={() => onChange({...look, skirt: true, bottomId})}>{bottoms[bottomId]}</button>)}</div>
     </div></details>
     <button type="button" aria-pressed={tucked} onClick={() => onChange({...look, tucked: !tucked})}>衣摆 · {tucked ? '已塞入' : '外放'}</button>
-    {(Object.keys(options) as (keyof Equipment)[]).map(slot=><details key={slot}>
+    {(Object.keys(options) as (keyof Equipment)[]).map(slot=>slot==='beard' ?
+      <details key={slot}><summary>胡须 · {look.gear?.beard===undefined?'无':options.beard[look.gear.beard]}</summary>
+        <BeardPicker look={look} onChange={onChange}/>
+      </details> : <details key={slot}>
       <summary>{({ mood:'表情', hat:'帽子', glasses:'眼镜', ear:'耳饰', shoes: '鞋子', socks: '袜子' })[slot]} · {look.gear?.[slot] === undefined ? '无' : options[slot][look.gear[slot]]}</summary>
       <div className="aa-hair"><div>{options[slot].map((name,i)=><button type="button" key={name} aria-pressed={look.gear?.[slot] === i}
         onClick={()=>{

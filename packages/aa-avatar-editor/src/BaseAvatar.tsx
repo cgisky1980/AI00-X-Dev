@@ -1,3 +1,4 @@
+import { Beard } from './Beard';
 import { ink } from './wardrobe';
 import { expression } from './Interaction';
 import { Headwear } from './Accessories';
@@ -41,6 +42,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
           <SideExpression blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
+          <Beard look={look} side/>
           {look.hair && <Hair {...hair} layer="side" mirrored={direction === 'R'}/>}
           <g data-part="ear">
             <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill={colors.skin} stroke={ink} strokeWidth="2.7"/>
@@ -75,6 +77,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           <g transform={tilt}>
           <Head portrait={portrait} colors={colors} rear={direction === 'B' && look.hair}/>
           {direction === 'F' && <Expression portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
+          {direction==='F' && <Beard look={look}/>}
           {direction==='B' && <Headwear gear={{ear:look.gear?.ear}} rear/>}
           {look.hair && <Hair {...hair} layer={direction === 'F' ? 'front' : 'back'}/>}
           <Headwear gear={direction==='B'?{hat:look.gear?.hat}:look.gear} rear={direction==='B'}/>
