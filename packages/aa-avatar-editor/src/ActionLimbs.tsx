@@ -6,7 +6,7 @@ export function active(p: Pose) {
 }
 
 // Clothing samples the same joint positions as skin, including during transitions.
-function armPose(p: Pose, sign: number, side: boolean) {
+export function armPose(p: Pose, sign: number, side: boolean) {
   const { run, crouch, reach } = p;
   const stride = sign * p.step / 1.5;
   const wave = sign > 0 ? p.lift : 0;
