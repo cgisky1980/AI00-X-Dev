@@ -129,6 +129,7 @@ impl ModelChecker {
     pub fn new() -> Self {
         Self {
             client: reqwest::Client::builder()
+                .user_agent(crate::channels::USER_AGENT)
                 .connect_timeout(std::time::Duration::from_secs(15))
                 .build()
                 .unwrap_or_else(|_| {
