@@ -66,10 +66,11 @@ export function readLook(value: unknown): BaseLook | undefined {
   if (bottomId !== undefined && (typeof bottomId !== 'string' || !Object.hasOwn(bottoms, bottomId))) return;
   if (sleeve !== undefined && (typeof sleeve !== 'string' || !Object.hasOwn(sleeves, sleeve))) return;
   if (hairId !== undefined && (typeof hairId !== 'string' || hairStyle(hairId).id !== hairId)) return;
-  const { beardColor } = value as Partial<BaseLook>;
+  const beardColor = gender === 'female' ? undefined : (value as Partial<BaseLook>).beardColor;
   if (beardColor !== undefined && (typeof beardColor !== 'string' || !/^#[a-f0-9]{6}$/i.test(beardColor))) return;
   const gear = readEquipment((value as Partial<BaseLook>).gear);
   if ('gear' in value && !gear) return;
+  if (gender === 'female' && gear) delete gear.beard;
   return { hair, top, skirt, ...(gender ? {gender} : {}), ...(beardColor ? {beardColor} : {}), ...(gear ? {gear} : {}), dyes: clean, ...(tucked !== undefined ? { tucked } : {}), ...(topId ? {topId} : {}), ...(bottomId ? {bottomId} : {}), ...(sleeve ? {sleeve} : {}), ...('portrait' in value ? { portrait } : {}), ...(hairId ? {hairId} : {}) };
 }
 
