@@ -26,6 +26,7 @@ const SPEED_TEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// end, keeping their relative input order.
 pub async fn measure_mirror_speeds(probes: Vec<(String, String)>) -> Vec<MeasuredSpeed> {
     let client = reqwest::Client::builder()
+        .user_agent(crate::channels::USER_AGENT)
         .connect_timeout(Duration::from_secs(5))
         .build()
         .expect("reqwest client");

@@ -35,8 +35,12 @@ fn sources(channel: &str) -> Vec<String> {
     ]
 }
 
+/// 下载与清单请求统一 User-Agent。魔搭 LFS CDN 会拒绝没有 User-Agent 的请求（HTTP 403）。
+pub const USER_AGENT: &str = "Ai00-X-Desktop";
+
 pub fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
+        .user_agent(USER_AGENT)
         .https_only(true)
         .connect_timeout(Duration::from_secs(5))
         .read_timeout(Duration::from_secs(25))

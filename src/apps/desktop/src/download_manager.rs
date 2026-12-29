@@ -43,6 +43,7 @@ impl DownloadManager {
         Self {
             tasks: Arc::new(RwLock::new(HashMap::new())),
             client: reqwest::Client::builder()
+                .user_agent(crate::channels::USER_AGENT)
                 .connect_timeout(std::time::Duration::from_secs(30))
                 .read_timeout(std::time::Duration::from_secs(45))
                 .redirect(ai00_x_core::util::net_guard::safe_redirect_policy(5))
