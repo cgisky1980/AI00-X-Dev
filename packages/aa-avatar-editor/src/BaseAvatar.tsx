@@ -22,7 +22,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
 }) {
   const portrait = expression(look.portrait ?? neutral,look.gear,pose);
   const colors = palette(look.dyes);
-  const hair = { colors, style: hairStyle(look.hairId), swing: pose.hairSwing, tailSwing: pose.tailSwing };
+  const hair = { colors, hat:look.gear?.hat, style: hairStyle(look.hairId), swing: pose.hairSwing, tailSwing: pose.tailSwing };
   const side = direction === 'L' || direction === 'R';
   const sleeve = look.top ? look.sleeve : undefined;
   // The sole becomes visible only as the toes turn up late in the sit.
