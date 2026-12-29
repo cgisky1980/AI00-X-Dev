@@ -1,3 +1,5 @@
+import { Footwear } from './Footwear';
+import type { Equipment } from './equipment';
 import type { Pose } from './motion';
 import type { Palette, Sleeve } from './wardrobe';
 
@@ -100,7 +102,7 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
   </g>;
 }
 
-export function ProfileLeg({ pose: p, colors, sign, pants, denim }: { pose: Pose; colors: Palette; sign: number; pants: boolean; denim: boolean }) {
+export function ProfileLeg({ pose: p, colors, sign, pants, denim, gear }: { gear?: Equipment; pose: Pose; colors: Palette; sign: number; pants: boolean; denim: boolean }) {
   const swing = sign * p.swing / 1.5;
   const step = sign * p.step / 1.5;
   const lift = Math.max(0, swing) * (18 + 6 * p.run);
@@ -128,7 +130,8 @@ export function ProfileLeg({ pose: p, colors, sign, pants, denim }: { pose: Pose
     {!pants && <path d={d} stroke="#432834" strokeWidth="29"/>}
     <path transform={pivot} d="M-11 -4q-2 5 -13 6c-9 1 -9 12 0 13h28q12 0 7 -19Z" stroke="#432834" fill={skin} strokeWidth="2.7"/>
     {!pants && <path d={d} stroke={skin} strokeWidth="24"/>}
-    {pants && <circle cx={ankle} cy={end} r="11" fill={skin}/>}
+    <g transform={pivot}><g transform="translate(0 15)"><Footwear side gear={gear} covered={pants}/></g></g>
+    {pants && gear?.shoes === undefined && gear?.socks === undefined && <circle cx={ankle} cy={end} r="11" fill={skin}/>}
     {pants && <g>
       {sign < 0 && p.sit < .01 ? <>
         <path d={d} stroke="#432834" strokeWidth="36" strokeLinecap="butt"/>
@@ -137,6 +140,6 @@ export function ProfileLeg({ pose: p, colors, sign, pants, denim }: { pose: Pose
       {denim ? <path d="M-13 -5H13" transform={`translate(${ankle} ${end}) rotate(${angle*180/Math.PI})`} stroke={colors.skirtTrim} strokeWidth="6"/> : <path d={`M0 262Q${knee} ${y-5} ${knee} ${y}L${ankle+4*Math.sin(angle)} ${end-4*Math.cos(angle)}`} stroke={colors.skirtTrim} strokeWidth="3"/>}
       <path d="M-16 0H16" transform={`translate(${ankle} ${sole-15}) rotate(${angle*180/Math.PI})`} stroke="#432834" strokeWidth="3"/>
     </g>}
-    <path transform={pivot} d="M-29 9q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3" stroke="#432834" opacity=".72" strokeWidth="1.1"/>
+    {gear?.shoes === undefined && gear?.socks === undefined && <path transform={pivot} d="M-29 9q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3" stroke="#432834" opacity=".72" strokeWidth="1.1"/>}
   </g>;
 }
