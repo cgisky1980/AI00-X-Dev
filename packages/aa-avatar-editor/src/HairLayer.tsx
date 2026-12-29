@@ -1,4 +1,5 @@
-import { HairPaint, Updo } from './HairPaint';
+import { HairDetail } from './HairDetail';
+import { HairPaint, Knot, Updo } from './HairPaint';
 import { longHair } from './longHair';
 import { shortHair, shortCrown } from './shortHair';
 import { BackHair, Behind, Fringe, SideHair } from './ChestnutBob';
@@ -143,13 +144,10 @@ function Cap({ style, colors, layer, swing = 0 }: Props) {
     return <>
       <HairPaint path={bend(shape, 125, h - 125, swing * 1.6)} colors={colors}>
         <path d={bend(flow, 125, h - 125, swing * 1.6)} fill={colors.hairShade}/>
-        <path d="M-73 58Q-37 18 11 18Q-36 23 -73 58M28 22Q77 45 78 87Q70 42 28 22" fill={colors.hairLight}/>
-        <path d="M-58 43L-44 33L-46 37L-35 32L-42 39L-50 41L-54 46ZM43 34L54 41L56 48L48 41L50 44Z" fill={colors.hairGlint} opacity=".7"/>
+        <HairDetail colors={colors} name={style.id} view={layer} length={h}/>
       </HairPaint>
       {style.id === 'ronin' && !front && <g transform={`translate(${side ? 52 : 0} 9)`}>
-        <HairPaint path="M-28 7C-45 -42 44 -34 30 4Q19 29 -28 7Z" colors={colors}>
-          <path d="M-23 -15Q-24 12 20 11M-12 -21Q-20 2 26 5M-2 -21Q-5 -1 31 -1" fill="none" stroke={colors.hairShade}/>
-        </HairPaint>
+        <g transform="scale(.72)"><Knot colors={colors}/></g>
       </g>}
     </>;
   }
@@ -165,26 +163,8 @@ function Cap({ style, colors, layer, swing = 0 }: Props) {
         <path d={`M70 140Q84 ${h-34} 74 ${h-13}`} stroke={colors.hairShade} fill="none" strokeWidth="1.3"/>
       </g>
     ))}
-    {front && <>
-      <path d={short?.[2] ?? 'M-58 62Q-46 35 -18 29M-41 57Q-29 39 -21 38M17 24Q47 32 60 62'} fill="none" stroke={colors.hairShade} opacity=".65" strokeWidth="1.3"/>
-      {h >= 188 && [-1,1].map(sign => <path key={sign} transform={`scale(${sign} 1)`}
-        d="M68 65Q86 99 80 133Q82 94 68 65" fill={colors.hairShade}/>)}
-    </>}
-    {layer !== 'behind' && <>
-      <path d="M-66 57Q-44 27 -4 23Q-49 32 -66 57M17 20Q56 21 74 68Q50 32 17 20" fill={colors.hairLight}/>
-      <path d="M-65 51L-54 41M-48 37L-45 35M40 32L54 43" stroke={colors.hairGlint} fill="none" strokeWidth="2.6"/>
-      <path d={side ? 'M55 35Q79 58 78 93' : 'M-75 69Q-74 58 -65 48M55 35Q79 58 78 93'} stroke={colors.hairShade} fill="none" strokeWidth="1.7"/>
-      {side && <>
-        <path d="M-34 89Q-26 99 -31 125M-14 90Q-5 96 -8 106" stroke={colors.hairShade} fill="none" strokeWidth="1.5"/>
-        <path d={h >= 180 ? 'M6 137Q10 151 6 165Q25 155 26 112Q19 134 6 137' : 'M10 137Q20 145 26 158Q46 148 49 113Q33 141 10 137'} fill={colors.hairShade}/>
-        <path d={h >= 180 ? 'M24 44C60 93 49 152 29 166M52 58Q83 111 61 151' : 'M20 46Q48 89 34 127M44 66Q67 103 56 133'} stroke={colors.hairShade} fill="none" strokeWidth="1.8"/>
-        {h >= 210 && <path d={`M62 122Q96 172 ${58+swing} ${h-16}Q78 185 62 122`} fill={colors.hairShade}/>}
-      </>}
-      {layer === 'back' && [-1,1].map(sign => <g key={sign} transform={`scale(${sign} 1)`}>
-        <path d={bend(`M18 67Q13 ${h-28} 36 ${h-10}M52 84Q78 ${h-25} 48 ${h-13}M72 85Q90 ${h-42} 72 ${h-26}`, 135, h - 135, sign * drift)} stroke={colors.hairShade} strokeWidth="2" fill="none"/>
-        <path d={`M34 ${h-11}Q69 ${h-33} 62 ${h-65}Q74 ${h-20} 34 ${h-11}`} fill={colors.hairLight}/>
-      </g>)}
-    </>}
+      <HairDetail colors={colors} name={style.id} view={layer} length={h}/>
+      {front && short && <path d={short[2]} fill="none" stroke={colors.hairShade} opacity=".55" strokeWidth="1"/>}
     </HairPaint>
   </g>;
 }
@@ -213,7 +193,11 @@ function Locks({ style, colors, layer, swing = 0 }: Props) {
     <g key={sign} data-part={side ? layer === 'side' ? 'near-lock' : 'far-lock' : 'lock'}
       transform={`scale(${sign} 1) translate(${x} ${far ? y - 6 : y}) rotate(${angle + motion * sign}) scale(${far ? .92 : 1})`}
       stroke={outline} strokeWidth="3" fill={far ? colors.hairMid : colors.hair}>
-      {bun ? <>
+      {style.id === 'jade' ? <g transform="translate(-22 -5) scale(.88)" stroke="none">
+        <Knot colors={colors}/>
+        <path d="M-48 6L47 -11" stroke={colors.hairGlint} strokeWidth="3"/>
+        <ellipse cx="47" cy="-11" rx="6" ry="4" fill={colors.hairGlint}/>
+      </g> : bun ? <>
         <circle cx={single ? -22 : 0} cy={single ? 7 : 0} r={single ? 38 : 29}/>
         <path d="M-18 15Q-32 -13 -2 -21Q19 -19 15 1Q9 16 -5 7" fill="none" stroke={colors.hairShade}/>
         <path d="M-14 -14Q-8 -20 2 -19" fill="none" stroke={colors.hairGlint}/>
@@ -228,10 +212,12 @@ function Locks({ style, colors, layer, swing = 0 }: Props) {
           <rect x="-10" width="20" height="8" rx="4" fill={colors.hairGlint}/>
         </g>
       </> : <g transform={`scale(${single ? 1.06 : 1} ${extent / 166})`}>
-        <path d={bend(cut === 'fountain' ? 'M-8 1Q35 -66 67 9L48 1Q78 66 35 127L29 108Q-8 145 5 161Q-20 143 3 70Q17 12 -8 1Z'
-          : 'M-6 0C57 -26 45 59 47 112Q51 150 69 135Q61 165 30 153L36 166Q-6 149 1 92Q8 29 -6 0Z', 60, 106, -sign * swing * .8)}/>
+        <HairPaint colors={far ? {...colors, hair: colors.hairMid} : colors} path={bend(cut === 'fountain' ? 'M-8 1Q35 -66 67 9L48 1Q78 66 35 127L29 108Q-8 145 5 161Q-20 143 3 70Q17 12 -8 1Z'
+          : 'M-6 0C57 -26 45 59 47 112Q51 150 69 135Q61 165 30 153L36 166Q-6 149 1 92Q8 29 -6 0Z', 60, 106, -sign * swing * .8)}>
         <path d="M9 15Q37 33 21 102Q17 52 9 15" fill={colors.hairLight} stroke="none"/>
         <path d="M35 50Q24 117 39 134" fill="none" stroke={colors.hairShade}/>
+        <path d="M6 15Q19 57 8 94Q-1 139 31 154Q9 124 17 99Q27 52 6 15M31 21Q44 63 37 96Q49 56 31 21M23 110Q34 156 61 146Q35 151 23 110" fill={colors.hairShade} stroke="none"/>
+        </HairPaint>
         <ellipse rx="10" ry="12" fill={colors.hairGlint}/>
       </g>}
     </g>
