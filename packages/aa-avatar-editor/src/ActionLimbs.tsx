@@ -6,19 +6,23 @@ export function active(p: Pose) {
 }
 
 // Clothing samples the same joint positions as skin, including during transitions.
-export function armPose(p: Pose, sign: number, side: boolean) {
+export function armPose(p: Pose, sign: number, side: boolean, rear = false) {
   const { run, crouch, reach } = p;
   const stride = sign * p.step / 1.5;
+  // The arm advances with the opposite foot. Project the swing into the image plane.
+  const swing = side ? 0 : -sign * p.step * (1 - run);
+  const forward = Math.max(0, swing);
+  const nearSwing = rear ? Math.max(0, -swing) : forward;
   const wave = sign > 0 ? p.lift : 0;
   const angle = (23 + 136 * wave + (sign > 0 ? p.sway * 16 : 0)) * Math.PI / 180;
   const shoulder = side ? 0 : 36;
   const elbowX = side ? 7 * run + 24 * stride + 24 * crouch - 35 * reach - 13 * p.sit
-    : 59 + 6 * run + 10 * crouch + 18 * reach + 19 * wave;
-  const elbowY = 226 - 4 * run - 9 * stride * run - 9 * crouch - 40 * reach - 35 * wave - 5 * p.sit;
+    : 59 - 5 * swing ** 2 + 6 * run + 10 * crouch + 18 * reach + 19 * wave;
+  const elbowY = 226 - 4 * swing ** 2 - 4 * run - 9 * stride * run - 9 * crouch - 40 * reach - 35 * wave - 5 * p.sit;
   const handX = side ? elbowX - 5 - 25 * run + 18 * crouch - 23 * reach + 18 * stride * (1-run) - 15 * p.sit
-    : elbowX + 32 * Math.sin(angle) - 28 * run - 7 * (run - stride * run) + 13 * crouch - reach;
+    : elbowX + 32 * Math.sin(angle) - 9 * swing ** 2 - 17 * nearSwing - 28 * run - 7 * (run - stride * run) + 13 * crouch - reach;
   const handY = elbowY + (side ? 32 : 35 * Math.cos(angle)) - (side ? 39 : 29) * run
-    + (side ? 23 : 21) * stride * run - 14 * crouch - 60 * reach - 5 * p.sit;
+    + (side ? 23 : 21) * stride * run - 12 * forward + 5 * nearSwing - 14 * crouch - 60 * reach - 5 * p.sit;
   const t = p.fitting;
   return { shoulder, wave,
     elbowX: elbowX + ((side ? 0 : 75) - elbowX) * t,
@@ -32,7 +36,7 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
   pose: Pose; colors: Palette; sign: number; side: boolean; rear?: boolean;
   part?: 'whole' | 'upper' | 'forearm'; sleeve?: Sleeve;
 }) {
-  const { shoulder, elbowX, elbowY, handX, handY, wave } = armPose(pose, sign, side);
+  const { shoulder, elbowX, elbowY, handX, handY, wave } = armPose(pose, sign, side, rear);
   const upper = `M${shoulder} 198L${elbowX} ${elbowY}`;
   const d = wave && !rear ? upper : upper + `L${handX} ${handY}`;
   const skin = side && sign < 0 ? colors.skinShade : colors.skin;
@@ -59,7 +63,8 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
       </g>
     </g>;
   }
-  if (overlay && !fold) return null;
+  const near = !side && !pose.run && sign * pose.step * (rear ? 1 : -1) > 0;
+  if (overlay && !fold && !near) return null;
   const hand = <g transform={`translate(${handX} ${handY}) rotate(${angle - 90})`}>
     {wave > .5 ? <path d="M-9 -4Q-19 1 -15 6Q-13 8 -9 5L-8 17Q-5 21 -3 16L-3 10L-2 20Q1 23 3 19L3 10L4 16Q7 20 8 15L8 9Q13 15 12 8L9 -4" fill={skin} stroke={ink} strokeWidth="2"/>
       : fold ? <>
@@ -83,6 +88,7 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
       {!fold && (!wave || rear) && hand}
     </>}
     <g transform={`translate(${elbowX} ${elbowY}) rotate(${angle})`}>
+      {overlay && near && !long && <path d={`M0 -9.5H${length}a9.5 9.5 0 0 1 0 19H0`} fill={skin} stroke={ink} strokeWidth="2.5"/>}
       {fold && <path d={`M4 -10.6L${length} -9.5A10.2 10.2 0 1 1 ${length} 9.5L4 10.6`}
         fill={skin} stroke={ink} strokeWidth="2.5" opacity={pose.run}/>}
       {long && (!wave || rear) && <>
@@ -90,20 +96,20 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
         <path d={`M${cuff-4} -11v22`} stroke={ink} opacity=".36" strokeWidth="1.5"/>
       </>}
     </g>
-    {fold && hand}
+    {(fold || (overlay && near)) && hand}
   </g>;
 }
 
 export function ProfileLeg({ pose: p, colors, sign, pants }: { pose: Pose; colors: Palette; sign: number; pants: boolean }) {
   const swing = sign * p.swing / 1.5;
   const step = sign * p.step / 1.5;
-  const lift = Math.max(0, swing) * (18 + 13 * p.run);
-  const ankle = -step * (39 - 5 * p.run) + lift * (.25 + .23 * p.run) + p.flight * 13 - p.sit * 81;
+  const lift = Math.max(0, swing) * (18 + 6 * p.run);
+  const ankle = -step * (39 - 5 * p.run) + lift * (.25 + .9 * p.run) + p.flight * 13 - p.sit * 81;
   const sole = 346 - Math.max(0, p.y) + (1-p.run) * 3 * p.step ** 2 - 13 * p.flight - lift;
   const knee = ankle / 2 - 24 * p.crouch - 16 * p.flight - lift * (.57 + .23 * p.run) - p.run * 6 - 3 * p.sit;
   const y = 302 - 10 * p.crouch - .58 * lift - 6 * p.flight - 29 * p.sit;
   const d = `M0 266Q${knee*.45} ${281-7*p.sit} ${knee} ${y}L${ankle} ${sole-15}`;
-  const footAngle = 86 * p.sit;
+  const footAngle = 86 * p.sit - 1.8 * lift * p.run;
   const pivot = `translate(${ankle} ${sole-15}) rotate(${footAngle})`;
   const skin = sign < 0 ? colors.skinShade : colors.skin;
   const angle = Math.atan2(knee - ankle, sole - 15 - y);
@@ -112,8 +118,9 @@ export function ProfileLeg({ pose: p, colors, sign, pants }: { pose: Pose; color
   const end = sole - 15;
   const front = knee - dx;
   const back = knee + dx;
+  const hip = p.run * (.65 + .35 * Math.max(0, swing));
   const trouser = `M-35 252H30
-    C31 ${274 + 19*p.sit} ${back - .22*knee} ${y+dy-7} ${back} ${y+dy}
+    C${31+6*hip} ${274 + 19*p.sit} ${back - .22*knee+hip*(33-back)} ${y+dy-7+hip*(294-y-dy)} ${back} ${y+dy}
     L${ankle+dx} ${end+dy}L${ankle-dx} ${end-dy}
     Q${front} ${y-dy+3} ${front} ${y-dy}
     Q${-34-12*p.sit} ${270-13*p.sit} -35 252Z`;
