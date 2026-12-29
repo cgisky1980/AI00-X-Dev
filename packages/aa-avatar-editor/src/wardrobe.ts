@@ -43,7 +43,7 @@ function shade(hex: string, fraction: number) {
 export function palette(dyes: Dyes) {
   return {
     ...dyes,
-    hairShade: shade(dyes.hair, -0.35), hairLight: shade(dyes.hair, 0.24),
+    hairMid: shade(dyes.hair, -0.13), hairShade: shade(dyes.hair, -0.35), hairLight: shade(dyes.hair, 0.24),
     hairGlint: shade(dyes.hair, 0.75), eyeLight: shade(dyes.eyes, 0.42),
     skinShade: shade(dyes.skin, -0.18), skinLight: shade(dyes.skin, 0.4),
     skirtShade: shade(dyes.skirt, -0.38), skirtTrim: shade(dyes.skirt, 0.64),
