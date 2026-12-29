@@ -113,7 +113,7 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
 export function frontLeg(pose: Pose, sign: number) {
   const raise = 10 * pose.flight + Math.max(0, pose.swing * sign) * 13;
   const foot = 346 - 21 * pose.crouch - 55 * pose.sit - raise - Math.max(0, pose.y) * pose.run + (1 - pose.run) * 3 * pose.step ** 2;
-  const x = sign * (29 + pose.sit * 8 + pose.step * 3);
+  const x = sign * (29 + pose.sit * 8);
   const knee = 308 - 9 * pose.crouch - pose.sit * 32 - raise * 0.5;
   return { foot, x, knee, ankle: foot - 20 + 11 * pose.sit };
 }
