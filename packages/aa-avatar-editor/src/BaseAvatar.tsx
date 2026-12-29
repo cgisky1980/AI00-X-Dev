@@ -25,7 +25,9 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
   const sleeve = look.top ? look.sleeve : undefined;
   // The sole becomes visible only as the toes turn up late in the sit.
   const toeLift = Math.max(0, (pose.sit - .62) / .38);
-  const tilt = `translate(${side ? -pose.run * 7 - pose.crouch * 6 : 0} ${pose.rise}) rotate(${side ? pose.nod - 5 * pose.crouch - 3 * pose.run : pose.nod} 0 175)`;
+  // Both profiles face left before mirroring. A negative angle lowers the chin.
+  const pitch = side ? -14 * pose.bow - 5 * pose.crouch - 3 * pose.run : 0;
+  const tilt = `translate(${side ? -pose.run * 7 - pose.crouch * 6 : 0} ${pose.rise}) rotate(${pose.nod + pitch} 0 175)`;
   return (
     <svg viewBox={portraitOnly ? '-165 -28 330 330' : '-210 -48 420 420'} width="100%" height="100%" aria-hidden="true"
       strokeLinecap="round" strokeLinejoin="round" fill="#56454a">
