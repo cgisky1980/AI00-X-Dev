@@ -10,10 +10,10 @@ export function HairPicker({ look, direction, onChange }: {
   onChange: (look: BaseLook) => void;
 }) {
   const selected = hairStyle(look.hairId);
-  const [group, setGroup] = useState(hairStyle(look.hairId).group);
+  const [group, setGroup] = useState(selected.group);
   return <div className="aa-hair">
     <div role="group" aria-label="发型分类">
-      {[...groups.slice(8), ...groups.slice(0, 8)].map(name => <button key={name} type="button" aria-pressed={group === name}
+      {groups.map(name => <button key={name} type="button" aria-pressed={group === name}
         onClick={() => setGroup(name)}>{name}</button>)}
     </div>
     <div role="group" aria-label="发型款式">
