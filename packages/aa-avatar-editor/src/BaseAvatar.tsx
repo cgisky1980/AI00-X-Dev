@@ -41,7 +41,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), vie
           <Profile direction={direction} pose={pose} colors={colors} look={look} />
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
-          <SideExpression blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
+          <SideExpression subtle={look.gender === 'male'} blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
           <Beard look={look} side/>
           {look.hair && <Hair {...hair} layer="side" mirrored={direction === 'R'}/>}
           <g data-part="ear">
@@ -76,7 +76,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), vie
           {!pose.lift && [-1,1].map(sign => <ActionArm rear={direction === 'B'} sleeve={sleeve} key={sign} sign={sign} side={false} part="forearm" pose={pose} colors={colors}/>)}
           <g transform={tilt}>
           <Head portrait={portrait} colors={colors} rear={direction === 'B' && look.hair}/>
-          {direction === 'F' && <Expression portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
+          {direction === 'F' && <Expression subtle={look.gender === 'male'} portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
           {direction==='F' && <Beard look={look}/>}
           {direction==='B' && <Headwear gear={{ear:look.gear?.ear}} rear/>}
           {look.hair && <Hair {...hair} layer={direction === 'F' ? 'front' : 'back'}/>}
@@ -255,7 +255,7 @@ function Head({ portrait, colors, rear }: { portrait: Portrait; colors: Palette;
   );
 }
 
-function Expression({ portrait, colors, blink }: { portrait: Portrait; colors: Palette; blink: boolean }) {
+function Expression({ portrait, colors, blink, subtle }: { subtle: boolean; portrait: Portrait; colors: Palette; blink: boolean }) {
   return (
     <g data-part="expression">
       {[-1, 1].map(sign => (
@@ -264,11 +264,13 @@ function Expression({ portrait, colors, blink }: { portrait: Portrait; colors: P
           <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
         </g>
       ))}
+      <g opacity={subtle ? .18 : 1}>
       <ellipse cx="-52" cy="142" rx="13" ry="6" fill="#ffad9e" stroke={ink} strokeWidth="0"/>
       <path d="M-59 143L-56 139M-53 144L-50 140M-47 144L-44 140" fill="none" stroke="#e97d78" strokeWidth="1.1"/>
       <g transform="scale(-1 1)">
         <ellipse cx="-52" cy="142" rx="13" ry="6" fill="#ffad9e" stroke={ink} strokeWidth="0"/>
         <path d="M-59 143L-56 139M-53 144L-50 140M-47 144L-44 140" fill="none" stroke="#e97d78" strokeWidth="1.1"/>
+      </g>
       </g>
       <path d="M-2 135L1 134" fill="none" stroke="#ed9b8c" strokeWidth="1.6"/>
       <path d={smiles[portrait.smile][1]} fill="none" stroke={ink} strokeWidth="1.8"/>
@@ -285,11 +287,13 @@ function ProfileFace({ portrait, colors }: { portrait: Portrait; colors: Palette
   );
 }
 
-function SideExpression({ portrait, colors, blink }: { blink: boolean; portrait: Portrait; colors: Palette }) {
+function SideExpression({ portrait, colors, blink, subtle }: { subtle: boolean; blink: boolean; portrait: Portrait; colors: Palette }) {
   return (
     <g data-part="side-expression">
+      <g opacity={subtle ? .18 : 1}>
       <ellipse cx="-54" cy="144" rx="13" ry="6" fill="#ffab9b" stroke={ink} strokeWidth="0"/>
       <path d="M-60 145L-57 141M-54 145L-51 141M-48 145L-45 141" fill="none" stroke="#ed9b8c" strokeWidth="1"/>
+      </g>
       <path transform="translate(-67 3) scale(.55 1)" d={smiles[portrait.smile][1]} fill="none" stroke={ink} strokeWidth="1.8"/>
       <g transform="translate(-58 121) scale(-.68 .94)">
         <Eye detail={portrait} index={portrait.eyes} colors={colors} blink={blink}/>

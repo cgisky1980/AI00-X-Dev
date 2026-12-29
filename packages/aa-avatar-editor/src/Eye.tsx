@@ -15,6 +15,22 @@ const designs = [
   { opening: 'M-24 -8Q-6 -10 21 1Q0 16 -17 1Z', lid: 'M-14 2L-31 -15Q-20 -10 -11 -11L-17 -16Q-8 -11 0 -9L22 1Q-7 -7 -21 -6Z', radius: 10, height: 12 },
   { opening: 'M-20 0Q-12 -21 12 -11L21 -1Q17 15 0 16Q-18 15 -20 0', lid: 'M-21 5Q-22 -12 -29 -14L-19 -12L-18 -19L-12 -15Q5 -23 21 -1Q-3 -23 -21 5', radius: 14, height: 16 },
   { opening: 'M-19 -6L19 -8L17 9Q13 17 -10 15Q-19 14 -19 -6', lid: 'M-21 -2L-24 -12Q-9 -9 20 -12L20 -6L-17 -4L-19 5Z', radius: 11, height: 16 },
+  { opening: 'M-21 -7H19L16 7Q-1 14 -17 7Z', lid: 'M-22 -9H18L20 -6H-19Z', radius: 10, height: 11 },
+  { opening: 'M-24 -13L20 -1Q-5 19 -24 -13Z', lid: 'M-26 -16L21 -2L20 0L-20 -10Z', radius: 9, height: 12 },
+  { opening: 'M-20 -1Q-4 -22 19 -5C18 20 -17 16 -20 -1Z', lid: 'M-22 1Q-6 -26 20 -6L19 -4Q-4 -20 -22 1', radius: 11, height: 14 },
+  { opening: 'M-20 1Q0 -7 19 -2Q4 18 -16 7Z', lid: 'M-21 -1Q0 -9 20 -3L19 -1Q0 -5 -19 3Z', radius: 10, height: 10 },
+  { opening: 'M-24 1L-11 -7L21 -4Q-3 10 -24 1Z', lid: 'M-24 -1L-11 -9L21 -5V-3L-11 -5L-24 2Z', radius: 8, height: 10 },
+  { opening: 'M-16 -11H16V7Q16 14 8 14H-8Q-16 14 -16 7Z', lid: 'M-17 -13H16V-10H-17Z', radius: 12, height: 14 },
+  { opening: 'M-22 7Q-14 -13 19 -10Q15 16 -22 7Z', lid: 'M-24 8Q-15 -15 19 -12V-9Q-14 -10 -24 8', radius: 10, height: 13 },
+  { opening: 'M-24 -12Q-7 -10 20 3Q-10 18 -24 -12Z', lid: 'M-26 -15Q-4 -10 21 3Q-7 -7 -21 -10Z', radius: 11, height: 12 },
+  { opening: 'M-23 -6L-14 -12L19 -2L5 10H-11Z', lid: 'M-25 -6L-14 -15L20 -2L-14 -10L-23 -4Z', radius: 9, height: 11 },
+  { opening: 'M-19 0C-16 -21 15 -18 19 -4Q19 14 0 15Q-18 14 -19 0', lid: 'M-24 -8L-17 -5C-12 -22 15 -20 20 -3C11 -16 -14 -17 -19 2Z', radius: 14, height: 16 },
+  { opening: 'M-25 -10Q-2 -16 20 2Q-3 24 -25 -10Z', lid: 'M-29 -16L-22 -12Q-1 -17 20 2Q-4 -13 -24 -8Z', radius: 13, height: 14 },
+  { opening: 'M-16 -2Q0 -33 16 -2Q16 20 0 20Q-16 20 -16 -2', lid: 'M-21 -10L-16 -7Q1 -32 17 -1Q0 -28 -17 2Z', radius: 15, height: 19 },
+  { opening: 'M-22 5Q0 -21 22 5Q0 15 -22 5Z', lid: 'M-26 3L-19 -1Q0 -22 22 5Q0 -17 -23 7Z', radius: 12, height: 11 },
+  { opening: 'M-23 -15L-4 -11Q12 -10 20 -1Q0 23 -23 -15Z', lid: 'M-30 -22L-20 -16L-22 -21L-12 -14Q9 -14 21 0Q8 -10 -4 -9L-22 -13Z', radius: 11, height: 14 },
+  { opening: 'M-19 4Q-16 -19 11 -14L19 1C20 25 -16 24 -19 4', lid: 'M-23 -7L-18 -4Q-10 -21 12 -15L20 2L10 -12Q-15 -17 -19 5Z', radius: 14, height: 18 },
+  { opening: 'M-24 -4Q-8 -14 22 1Q-8 15 -24 -4Z', lid: 'M-29 -10L-23 -6Q-8 -17 23 1Q-10 -11 -24 -2Z', radius: 10, height: 12 },
 ];
 
 const white = '#fffdf9';
@@ -24,6 +40,7 @@ const plainLids = [
   'M-23 -9Q-6 -19 20 -1', 'M-8 0Q0 -18 8 0',
   'M-20 2C-19 -23 18 -25 20 -2', 'M-24 -8Q-6 -10 21 1',
   'M-20 0Q-12 -21 12 -11L21 -1', 'M-19 -6L19 -8',
+  'M-21 -7H19', 'M-24 -13L20 -1', 'M-20 -1Q-4 -22 19 -5', 'M-20 1Q0 -7 19 -2', 'M-24 1L-11 -7L21 -4', 'M-16 -11H16', 'M-22 7Q-14 -13 19 -10', 'M-24 -12Q-7 -10 20 3', 'M-23 -6L-14 -12L19 -2', 'M-19 0C-16 -21 15 -18 19 -4', 'M-25 -10Q-2 -16 20 2', 'M-16 -2Q0 -33 16 -2', 'M-22 5Q0 -21 22 5', 'M-23 -15L-4 -11Q12 -10 20 -1', 'M-19 4Q-16 -19 11 -14L19 1', 'M-24 -4Q-8 -14 22 1',
 ];
 type Detail = Pick<Portrait, 'pupil' | 'glint' | 'lashes'>;
 
@@ -54,7 +71,7 @@ function Glint({ kind }: { kind: number }) {
 }
 
 // Anchor each optional lash at the outer corner of its own lid.
-const corners = [[-19,-8],[-17,-4],[-18,-5],[-19,0],[-19,-10],[-7,-4],[-18,-10],[-18,-8],[-18,-10],[-18,-8]];
+const corners = [[-19,-8],[-17,-4],[-18,-5],[-19,0],[-19,-10],[-7,-4],[-18,-10],[-18,-8],[-18,-10],[-18,-8],[-21,-7],[-24,-13],[-20,-1],[-20,1],[-24,1],[-16,-11],[-22,7],[-24,-12],[-23,-6],[-19,0],[-25,-10],[-16,-2],[-22,5],[-23,-15],[-19,4],[-24,-4]];
 function Lashes({ kind, index }: { kind: number; index: number }) {
   const [x, y] = corners[index] ?? corners[0];
   if (kind === 4) return <path d="M-10 8L-13 11M-6 10L-8 14M-2 11L-3 14"
@@ -69,7 +86,7 @@ export function Eye({ index, colors, blink = false, detail = neutral }: { detail
   const { opening, lid, radius, height } = designs[index] ?? designs[0];
   if (blink) return <path d="M-18 3Q0 -10 17 3" fill="none" stroke={ink} strokeWidth="3.6"/>;
   const { pupil, glint, lashes } = detail;
-  const narrow = index === 2 || index === 7 || index === 9;
+  const narrow = index === 2 || index === 7 || index === 9 || [10,11,13,14,16,17,18,22,23,25].includes(index);
   if (index === 5 && !pupil && !glint && !lashes) return <g>
     <path d={opening} fill={colors.eyes} stroke={ink} strokeWidth="2"/>
     <ellipse cy="-2" rx="7" ry="8" fill={ink}/>

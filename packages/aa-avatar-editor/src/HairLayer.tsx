@@ -231,7 +231,7 @@ export function Hair(props: Props) {
   const id=useId();
   if (props.hat===undefined) return <HairArt {...props}/>;
   const side=props.layer==='side'||props.layer==='profileBack';
-  const y=[49,45,55,49,39,42,41,52][props.hat];
+  const y=[49,45,55,49,39,42,41,52,46,48,45,48,48,48,48,46,44,48][props.hat];
   const brim=side ? `M-80 ${y-11}L79 ${y+8}` : `M-75 ${y}H75`;
   return <>
     <defs><clipPath id={id}>

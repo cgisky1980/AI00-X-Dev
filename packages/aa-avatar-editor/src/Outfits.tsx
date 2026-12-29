@@ -60,6 +60,12 @@ export const bottomViews: Record<string, Views> = {
   flare: { F: 'bow', L: 'edge', B: null, R: 'edge' },
 } as const satisfies Record<NonNullable<BaseLook['bottomId']>, Views>;
 
+function sideBand(direction: BaseDirection) {
+  return direction === 'F' || direction === 'B'
+    ? 'M-36 205H36M-37 217H37M-38 229H38M-39 241H39'
+    : 'M-28 205H22M-29 217H23M-30 229H24M-31 241H25';
+}
+
 export function TopDetail({ look, direction }: { look: BaseLook; direction: BaseDirection }) {
   const trim = '#fff6dc';
   const detail = topViews[look.topId ?? 'star']?.[direction];
@@ -71,6 +77,19 @@ export function TopDetail({ look, direction }: { look: BaseLook; direction: Base
   const hood = look.topId==='雪兔'||look.topId==='夜游';
   const front = direction==='F';
   if (item) return <g stroke={emblem} fill="none" strokeWidth="2">
+    {['巡航','夜班','雪线','格调','书斋','弦月'].includes(item[0]) && front &&
+      <path d="M0 194V255M-24 187L-12 204L0 194L12 204L24 187" strokeWidth="3"/>}
+    {['雪线','海岸','格调'].includes(item[0]) &&
+      <path d={sideBand(direction)} strokeWidth={item[0] === '海岸' ? 6 : 2} opacity={item[0] === '格调' ? .55 : .95}/>}
+    {item[0] === '格调' && <path d={front || rear ? 'M-26 195V248M-12 201V249M12 201V249M26 195V248' : 'M-22 203V248M-5 204V248M12 204V248'} opacity=".55"/>}
+    {item[0] === '疾风' && <path d={front ? 'M-20 187L3 215L20 189L28 209L15 208L-19 253M14 222L32 216' :
+      rear ? 'M-36 201L0 216L36 201M-23 218L-30 245M23 218L30 245' : 'M-31 209L20 203M-20 230L-7 243'} strokeWidth="3"/>}
+    {['蓝调','网球','白露','流萤','书斋'].includes(item[0]) &&
+      <path d={front ? item[0] === '蓝调' || item[0] === '书斋' ? 'M-22 187L0 236L22 187M0 236V251' :
+        'M-33 190Q-25 217 0 200Q25 217 33 190' : rear ? 'M-32 190Q0 220 32 190' : 'M-22 193Q0 207 25 193'} strokeWidth="5"/>}
+    {item[0] === '球场' && rear && <path d={item[6]} fill={emblem} transform="translate(0 222) scale(1.2)"/>}
+    {['巡航','锋线','攀岩','逐鹿'].includes(item[0]) && !front &&
+      <path d={rear ? 'M-37 208L0 218L37 208M-39 242H39' : 'M-29 211H24M-31 242H26'} strokeWidth="4"/>}
     {hood && <path d={front?'M-29 187L-10 202V222M29 187L10 202V222':rear?'M-35 188Q-36 228 0 237Q36 228 35 188Q0 202 -35 188Z':'M14 187Q53 193 30 228L12 213Z'} fill={look.dyes.top} strokeWidth="3"/>}
     {coat && front && <path d="M-27 188L-19 202L-26 204L0 233L26 204L19 202L27 188M0 233V257" strokeWidth="3"/>}
     {['竹影','月白','剑客'].includes(item[0]) && front && <path d="M18 189L-37 250M-19 189L0 210" strokeWidth="5"/>}

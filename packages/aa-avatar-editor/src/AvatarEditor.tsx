@@ -1,3 +1,4 @@
+import { wardrobeTags } from './wardrobeTags';
 import { BaseAvatar } from './BaseAvatar';
 import { options, type Equipment } from './equipment';
 import { decodeLook } from './svg';
@@ -8,7 +9,7 @@ import type { AvatarSelection, ClipDirection } from 'aa-avatar-contracts';
 import { AVATAR_EDITOR_DIRECTIONS, avatarEditorColorPalette, createSaveModel, directionForPreviewKey, getAvatarSaveReadiness } from './logic';
 import type { AvatarEditorCatalog, AvatarEditorColorField } from './types';
 import { AnimatedBase } from './AnimatedBase';
-import { hairStyle, hairStyles } from './hair';
+import { hairStyle, hairStyles, sharedHair } from './hair';
 import { motions, type Motion } from './motion';
 import { baseLookDefault, defaultDyes, sleeves, tops, bottoms, outfits, tuckedHem, type AvatarGender, type BaseLook } from './wardrobe';
 import { neutral, portraitLabels, portraitOptions, type Portrait } from './portrait';
@@ -326,25 +327,14 @@ const names: Record<Part, string> = {
   mood: '表情', beard: '胡须', shoes: '鞋子', socks: '袜子', hat: '帽子', glasses: '眼镜', ear: '耳饰',
 };
 
-// Untagged items are shared. Use the same tags for the set and its separates.
-const wardrobeTags: Record<string, AvatarGender> = {
-  晨跑: 'male', 远足: 'male', 场边: 'male', 电光: 'male', 山野: 'male', 剑客: 'male', 航线: 'male',
-  星光: 'female', 书院: 'female', 青梅: 'female', 春桃: 'female', 橘园: 'female', 初信: 'female',
-  唱片: 'female', 暖茶: 'female', 铃兰: 'female', 晚宴: 'female', 田园: 'female', 雪兔: 'female',
-  事务所: 'female', 咖啡馆: 'female', 竹影: 'female', 丹霞: 'female', 月白: 'female',
-  方脸: 'male', 冷月眼: 'male', 半睁眼: 'male', 包子脸: 'female', 无辜眼: 'female',
-  剑眉: 'male', 浓眉: 'male', 柳叶眉: 'female', 梨涡: 'female', 瓜子脸: 'female',
-  爱心眼: 'female', 水滴眼: 'female', 桃心: 'female', 扇形: 'female', 下睫毛: 'female',
-  玛丽珍: 'female', 芭蕾鞋: 'female', 花边袜: 'female', 过膝袜: 'female',
-  飞行镜: 'male', 爱心镜: 'female', 猫眼镜: 'female', 狸猫帽: 'female', 流苏: 'female',
-};
+
 
 function initialLook(gender: AvatarGender): BaseLook {
   if (gender === 'female') return {...baseLookDefault, gender, hair: true, top: true, skirt: true};
   return {
     gender, hair: true, hairId: 'rookie', top: true, topId: 'track', sleeve: 'long',
     skirt: true, bottomId: 'pants', dyes: {...defaultDyes, top: '#599b95', skirt: '#374760'},
-    portrait: {...neutral, face: 3, brows: 1, eyes: 2, lashes: 1, glint: 2},
+    portrait: {...neutral, face: 6, brows: 1, eyes: 12, lashes: 1, glint: 2},
   };
 }
 
@@ -421,7 +411,7 @@ function WardrobePanel({ look, change }: {
   function choices() {
     if (part === 'hair') return <>
       {card('无发', {...look, hair: false}, !look.hair)}
-      {hairStyles.filter(item => all || item.group === (look.gender === 'male' ? '男款' : '女款') || item.id === style.id).map(item =>
+      {hairStyles.filter(item => all || sharedHair.has(item.id) || item.group === (look.gender === 'male' ? '男款' : '女款') || item.id === style.id).map(item =>
         card(item.name, {...look, hair: true, hairId: item.id}, look.hair && style.id === item.id))}
     </>;
     if (part === 'set' || part === 'top' || part === 'skirt') return <>
