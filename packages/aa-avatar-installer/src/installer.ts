@@ -90,6 +90,8 @@ function failure(code: ConstructorParameters<typeof AvatarContractError>[0], mes
   return new AvatarContractError(code, message, details);
 }
 
+// Inside IndexedDB transactions use synchronous sha256Hex. Web Crypto
+// yields to a new task, which lets an unfinished transaction auto-commit.
 async function digest(bytes: Uint8Array): Promise<string> {
   if (globalThis.crypto?.subtle) {
     const copy = new Uint8Array(bytes.byteLength);
@@ -164,7 +166,7 @@ export class AvatarInstaller {
       const previous = await this.store.get<StoredBlob>('blobs', normalizedDigest, tx);
       if (previous) {
         // Content-addressed identity means existing bytes are immutable. Validate rather than overwrite.
-        if (previous.bytes.byteLength !== bytes.byteLength || (await digest(previous.bytes)) !== normalizedDigest) {
+        if (previous.bytes.byteLength !== bytes.byteLength || sha256Hex(previous.bytes) !== normalizedDigest) {
           throw failure(AVATAR_ERROR_CODES.INVALID_DIGEST, 'Existing avatar blob is corrupt');
         }
         return;
@@ -208,7 +210,7 @@ export class AvatarInstaller {
     await this.store.transaction(['blobs'], 'readwrite', async (tx) => {
       const blob = await this.store.get<StoredBlob>('blobs', normalizedDigest, tx);
       if (!blob) return;
-      if ((await digest(blob.bytes)) !== normalizedDigest) throw failure(AVATAR_ERROR_CODES.INVALID_DIGEST, 'Cached avatar blob is corrupt', { digest: normalizedDigest });
+      if (sha256Hex(blob.bytes) !== normalizedDigest) throw failure(AVATAR_ERROR_CODES.INVALID_DIGEST, 'Cached avatar blob is corrupt', { digest: normalizedDigest });
       blob.lastAccess = this.now();
       await this.store.put('blobs', normalizedDigest, blob, tx);
       const copy = new Uint8Array(blob.bytes.byteLength);
@@ -446,7 +448,7 @@ export class AvatarInstaller {
       for (const value of blobDigests) {
         const blob = await this.store.get<StoredBlob>('blobs', value, tx);
         if (!blob) throw failure(AVATAR_ERROR_CODES.NOT_FOUND, 'Required avatar blob is not staged', { digest: value });
-        if ((await digest(blob.bytes)) !== value) throw failure(AVATAR_ERROR_CODES.INVALID_DIGEST, 'Staged avatar blob is corrupt', { digest: value });
+        if (sha256Hex(blob.bytes) !== value) throw failure(AVATAR_ERROR_CODES.INVALID_DIGEST, 'Staged avatar blob is corrupt', { digest: value });
       }
       for (const node of input.plan.nodes) {
         const key = stablePackKey(node.ref);
@@ -497,7 +499,7 @@ export class AvatarInstaller {
     if (!envelope) throw failure(AVATAR_ERROR_CODES.NOT_FOUND, 'Avatar graph is not installed', { graphRevision });
     for (const value of envelope.blobDigests) {
       const blob = await this.store.get<StoredBlob>('blobs', value, tx);
-      if (!blob || (await digest(blob.bytes)) !== value) {
+      if (!blob || sha256Hex(blob.bytes) !== value) {
         throw failure(AVATAR_ERROR_CODES.INVALID_DIGEST, 'Installed avatar graph has missing or corrupt content', { graphRevision, digest: value });
       }
     }
