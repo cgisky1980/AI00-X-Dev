@@ -120,15 +120,16 @@ export class VisitorAvatar {
             if (!this.moveTarget) this.playIdleAction();
         });
         const { x, lawnY } = seat.layout();
-        this.walkTo(x, lawnY);
+        this.walkTo(x, lawnY + AVATAR_GROUND_SINK + LAWN_FOOT_INSET);
         return true;
     }
 
     private endBenchVisit(): void {
         if (!this.benchVisit) return;
         if (this.benchVisit.phase !== 'walking') {
-            const bounds = this.target.view.getBounds();
-            this.setPosition((bounds.minX + bounds.maxX) / 2, bounds.maxY);
+            // SVG bounds include transparent padding below the feet.
+            const { x, lawnY } = this.benchVisit.seat.layout();
+            this.setPosition(x, lawnY + AVATAR_GROUND_SINK + LAWN_FOOT_INSET);
         }
         this.benchVisit.release();
         this.benchVisit = null;
@@ -188,7 +189,7 @@ export class VisitorAvatar {
         }
         if (visit) {
             const { x, lawnY } = visit.seat.layout();
-            this.moveTarget = { x, y: lawnY };
+            this.moveTarget = { x, y: lawnY + AVATAR_GROUND_SINK + LAWN_FOOT_INSET };
         } else {
             this.container.zIndex = this.visitor.y;
             if (!this.moveTarget && this.visitor.phase !== 'leaving' && this.standing?.needsSpace(this.visitor.x)) {
@@ -204,11 +205,7 @@ export class VisitorAvatar {
             this.moveTarget = null;
             if (visit) {
                 this.bubble.hide();
-                const bounds = this.target.view.getBounds();
-                const x = (bounds.minX + bounds.maxX) / 2;
-                const y = bounds.maxY;
-                this.target.alignPose(x - this.visitor.x, y - this.visitor.y);
-                visit.arrive(x, y);
+                visit.arrive(this.visitor.x, this.visitor.y);
                 return;
             }
             this.standing?.clear();
