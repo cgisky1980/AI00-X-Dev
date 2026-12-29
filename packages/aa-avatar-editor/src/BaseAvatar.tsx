@@ -129,6 +129,10 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
         ? 'M-19 183Q-39 200 -35 260H30L27 206Q24 189 15 183Z'
         : `M-15 184L-30 185C-29 204 -34 ${armhole(-1)-4} -42 ${armhole(-1)}Q-39 240 -45 259Q0 268 45 259Q39 240 42 ${armhole(1)}C34 ${armhole(1)-4} 29 204 30 185L15 184` + neckline} />}
       {sleeved && !side && <path d="M-44 259Q0 268 44 259" fill="none"/>}
+      {['邮局','冬夜','诊室'].includes(look.topId ?? '') && !tucked && <g>
+        <path d={side?'M-34 244L-40 280H35L29 244':'M-43 244L-52 280L-4 283L0 267L4 283L52 280L43 244'} fill={colors.top}/>
+        <path d={side?'M-34 251H28':'M-42 251H42'} stroke={colors.hairOutline} opacity=".6" strokeWidth="6"/>
+      </g>}
       <TopDetail look={look} direction={direction}/>
       </g>;
   return (
