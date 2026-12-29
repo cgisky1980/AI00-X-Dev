@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AnimatedBase } from '../../../packages/aa-avatar-editor/src/AnimatedBase';
 import { BaseAvatar, type BaseDirection } from '../../../packages/aa-avatar-editor/src/BaseAvatar';
+import { Eye } from '../../../packages/aa-avatar-editor/src/Eye';
+import { palette } from '../../../packages/aa-avatar-editor/src/wardrobe';
 import { motions, type Motion } from '../../../packages/aa-avatar-editor/src/motion';
 import { baseLookDefault, type Dyes } from '../../../packages/aa-avatar-editor/src/wardrobe';
 import { portraitOptions, neutral, type Portrait } from '../../../packages/aa-avatar-editor/src/portrait';
@@ -61,9 +63,16 @@ function Preview() {
           <div className="choices">{keys(channels).map(id => <label key={id}>
             <input type="color" value={look.dyes[id]} onChange={event => dye(id, event.target.value)}/>{channels[id]}
           </label>)}</div>
-        </> : keys(portraitOptions).map(key => <div className="choices" key={key}>
+        </> : (['eyes','face','brows','smile'] as const).map(key => <div className={key === 'eyes' ? 'eyes' : 'choices'} key={key}>
           {portraitOptions[key].map(([name], index) =>
-            <button key={name} aria-pressed={look.portrait[key] === index} onClick={() => { turn('F'); change(key, index); }}>{name}</button>)}
+            <button key={name} aria-pressed={look.portrait[key] === index} onClick={() => { turn('F'); change(key, index); }}>
+              {key === 'eyes' && <svg viewBox="-58 -31 116 62" aria-hidden="true">
+                <rect x="-58" y="-31" width="116" height="62" rx="10" fill={look.dyes.skin}/>
+                {[-1,1].map(sign => <g key={sign} transform={`translate(${sign * 25} 0) scale(${-sign} 1)`}>
+                  <Eye index={index} colors={palette(look.dyes)}/>
+                </g>)}
+              </svg>}
+              {name}</button>)}
         </div>)}
       </aside>
     </article>
