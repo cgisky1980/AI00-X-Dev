@@ -21,6 +21,7 @@ export interface AvatarEditorProps {
   value: unknown;
   catalog: AvatarEditorCatalog;
   onSave: (selection: AvatarSelection) => void;
+  profileGender?: string | null;
   locale?: string;
   compact?: boolean;
   previewHeader?: ReactNode;
@@ -478,20 +479,22 @@ function WardrobePanel({ look, change, text }: {
   </div>;
 }
 
-export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false,locale='zh'}: AvatarEditorProps) {
+export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false,profileGender,locale='zh'}: AvatarEditorProps) {
   const text = (name: string) => avatarText(locale, name);
   const model = useMemo(() => createSaveModel(catalog), [catalog]);
   const contract = validateAvatarSelection(value);
   const readiness = getAvatarSaveReadiness(value, model);
-  const ready = contract.ok && readiness.ready;
+  const gender = profileGender === 'male' || profileGender === 'female' ? profileGender : undefined;
+  const [confirmed, setConfirmed] = useState(!!gender);
+  const ready = contract.ok && readiness.ready && confirmed;
   const [direction, setDirection] = useState<ClipDirection>('F');
   const [baseLook, setBaseLook] = useState<BaseLook>(() => {
     const saved = decodeLook(contract.ok ? contract.value.svgLook : undefined);
-    if (!saved) return initialLook('female');
-    return {...saved, gender: saved.gender ?? (saved.gear?.beard !== undefined || hairStyle(saved.hairId).group === '男款' ? 'male' : 'female')};
+    return gender && saved?.gender === gender ? saved : initialLook(gender ?? 'female');
   });
   const drafts = useRef<Partial<Record<AvatarGender, BaseLook>>>({});
   const switchGender = (gender: AvatarGender) => {
+    setConfirmed(true);
     if (baseLook.gender === gender) return;
     if (baseLook.gender) drafts.current[baseLook.gender] = baseLook;
     setBaseLook(drafts.current[gender] ?? initialLook(gender));
@@ -524,9 +527,9 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false,l
         <div className="aa-avatar-editor__preview">
           <div className="aa-avatar-editor__preview-header">
             {previewHeader}
-            <div className="aa-avatar-editor__gender" role="group" aria-label={text('头像性别')}>
+            <div className="aa-avatar-editor__gender" role="group" aria-label={text('性别')}>
               {(['male', 'female'] as const).map(gender =>
-                <button key={gender} type="button" aria-pressed={baseLook.gender === gender}
+                <button key={gender} type="button" aria-pressed={confirmed && baseLook.gender === gender}
                   onClick={() => switchGender(gender)}>{text(gender === 'male' ? '男' : '女')}</button>)}
             </div>
           </div>
@@ -574,6 +577,7 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false,l
       )}
 
       <footer className="aa-avatar-editor__footer">
+        {!confirmed && <span role="status">{text('请选择性别')}</span>}
         <Button variant="primary" disabled={!ready} onClick={save}>{label('avatarEditor.save', text('保存'))}</Button>
       </footer>
     </section>

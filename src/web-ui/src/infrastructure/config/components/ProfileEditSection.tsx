@@ -43,7 +43,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
     location: details?.location ?? profile.location ?? '',
     website: details?.website ?? profile.website ?? '',
     birthdate: details?.birthdate ?? '',
-    gender: details?.gender ?? '',
+    gender: profile.gender ?? '',
     preferredLanguage: details?.preferred_language ?? '',
   };
   const [nickname, setNickname] = useState(original.nickname);
@@ -52,7 +52,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
   const [location, setLocation] = useState(original.location);
   const [website, setWebsite] = useState(original.website);
   const [birthdate, setBirthdate] = useState(original.birthdate);
-  const [gender, setGender] = useState(original.gender);
   const [preferredLanguage, setPreferredLanguage] = useState(original.preferredLanguage);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [errorMsg, setErrorMsg] = useState('');
@@ -61,7 +60,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
   const hasChanges = !urlError && (
     nickname !== original.nickname || bio !== original.bio || phone !== original.phone ||
     location !== original.location || website !== original.website || birthdate !== original.birthdate ||
-    gender !== original.gender || preferredLanguage !== original.preferredLanguage
+    preferredLanguage !== original.preferredLanguage
   );
 
   const validateUrl = (value: string): boolean => !value || /^https?:\/\/.+/i.test(value);
@@ -75,7 +74,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
     if (location !== original.location) fields.location = location.trim();
     if (website !== original.website) fields.website = website.trim();
     if (birthdate !== original.birthdate) fields.birthdate = birthdate;
-    if (gender !== original.gender) fields.gender = gender;
     if (preferredLanguage !== original.preferredLanguage) fields.preferred_language = preferredLanguage;
     setSaveStatus('saving');
     setErrorMsg('');
@@ -96,7 +94,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
     setLocation(original.location);
     setWebsite(original.website);
     setBirthdate(original.birthdate);
-    setGender(original.gender);
     setPreferredLanguage(original.preferredLanguage);
     setUrlError('');
     setSaveStatus('idle');
@@ -189,11 +186,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
           <span className="ai00-x-profile-field__label">
             {t('profileEdit.gender', { defaultValue: '性别' })}
           </span>
-          <Select
-            value={gender}
-            onChange={(value) => setGender(String(value))}
-            options={genderOptions}
-          />
+          <Input readOnly value={genderOptions.find(item => item.value === original.gender)?.label ?? ''} />
         </label>
 
         <label className="ai00-x-profile-field">

@@ -165,6 +165,7 @@ export async function updateMemberProfile(
 
 /** Strict profile shape returned by GET /api/v1/me/profile. */
 export interface MemberProfileV1Response {
+  gender: string | null;
   memberId: number;
   username: string;
   email: string;
@@ -183,6 +184,7 @@ export interface MemberProfileV1Response {
 }
 
 export type ProfilePatchFields = Partial<{
+  gender: 'male' | 'female';
   expectedAvatarRevision: number;
   nickname: string | null;
   bio: string | null;
