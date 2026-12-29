@@ -1,3 +1,4 @@
+import { ink } from './wardrobe';
 import { neutral, type Portrait } from './portrait';
 import { useId } from 'react';
 import type { Palette } from './wardrobe';
@@ -16,7 +17,6 @@ const designs = [
   { opening: 'M-19 -6L19 -8L17 9Q13 17 -10 15Q-19 14 -19 -6', lid: 'M-21 -2L-24 -12Q-9 -9 20 -12L20 -6L-17 -4L-19 5Z', radius: 11, height: 16 },
 ];
 
-const ink = '#34202b';
 const white = '#fffdf9';
 const plainLids = [
   'M-21 4Q-7 -31 20 -5', 'M-19 7C-21 -25 14 -26 18 -6',

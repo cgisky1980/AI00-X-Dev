@@ -1,3 +1,4 @@
+import { ink } from './wardrobe';
 import type { Equipment } from './equipment';
 
 const shoes = [
@@ -16,7 +17,6 @@ const shoes = [
 ] as const;
 const lengths = [13,22,33,35,46,36,30,34];
 const cream = '#fff3dc';
-const ink = '#432834';
 
 // Origin is the floor under the ankle. Profile shoes share the rotating foot frame.
 export function Footwear({ gear, side=false, rear=false, sole=false, covered=false }: {

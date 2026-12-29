@@ -3,6 +3,7 @@ import { collection, cut, sets } from './collection';
 import { readPortrait, type Portrait } from './portrait';
 import { hairStyle } from './hair';
 
+export const ink = 'black';
 export const defaultDyes = {
   skin: '#ffdfcc', hair: '#502c31', eyes: '#934e39', top: '#ffaf75', skirt: '#426780',
 };
@@ -76,7 +77,7 @@ function shade(hex: string, fraction: number) {
 export function palette(dyes: Dyes) {
   return {
     ...dyes,
-    hairOutline: shade(dyes.hair, -0.74),
+    hairOutline: ink,
     hairMid: shade(dyes.hair, -0.13), hairShade: shade(dyes.hair, -0.35), hairLight: shade(dyes.hair, 0.24),
     hairGlint: shade(dyes.hair, 0.75), eyeLight: shade(dyes.eyes, 0.42),
     skinShade: shade(dyes.skin, -0.18), skinLight: shade(dyes.skin, 0.4),

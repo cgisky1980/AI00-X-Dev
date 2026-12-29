@@ -1,3 +1,4 @@
+import { ink } from './wardrobe';
 import { expression, Held } from './Interaction';
 import { Headwear, Bag } from './Accessories';
 import { Footwear } from './Footwear';
@@ -42,7 +43,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           <SideExpression blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
           {look.hair && <Hair {...hair} layer="side" mirrored={direction === 'R'}/>}
           <g data-part="ear">
-            <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
+            <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill={colors.skin} stroke={ink} strokeWidth="2.7"/>
             <path d="M-5 122C-2 113 8 114 8 122Q8 128 1 133Q3 126 -4 125Q1 121 4 123Q3 117 -5 122Z" fill="#e99286"/>
           </g>
           <Headwear gear={look.gear} side/>
@@ -65,9 +66,9 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           {direction === 'F' && toeLift > 0 && [-1,1].map(sign => {
             const { x, foot } = frontLeg(pose, sign);
             return <g key={sign} data-part="sole" opacity={Math.min(1, toeLift * 3)} transform={`translate(${x} ${foot}) scale(${sign} ${.18 + .82 * toeLift})`}>
-              <path d="M-12 -6Q-15 -14 -16 -28C-17 -41 -6 -44 5 -40Q21 -37 16 -22L12 -7C10 2 -9 3 -12 -6Z" fill={colors.skin} stroke="#432834" strokeWidth="2.6"/>
+              <path d="M-12 -6Q-15 -14 -16 -28C-17 -41 -6 -44 5 -40Q21 -37 16 -22L12 -7C10 2 -9 3 -12 -6Z" fill={colors.skin} stroke={ink} strokeWidth="2.6"/>
               <path d="M-10 -23Q-1 -32 12 -24Q12 -18 3 -20Q-7 -17 -10 -23M-7 -9Q-1 -15 7 -9Q8 -3 0 -3Q-6 -3 -7 -9" fill={colors.skinShade} opacity=".58"/>
-              <path d="M-6 -40Q-4 -31 -12 -32M2 -40Q4 -33 -3 -33M8 -38Q9 -32 4 -33M13 -35Q14 -30 10 -31M16 -30L14 -29" fill="none" stroke="#432834" strokeWidth="1.25"/>
+              <path d="M-6 -40Q-4 -31 -12 -32M2 -40Q4 -33 -3 -33M8 -38Q9 -32 4 -33M13 -35Q14 -30 10 -31M16 -30L14 -29" fill="none" stroke={ink} strokeWidth="1.25"/>
               <Footwear gear={look.gear} sole/>
             </g>;
           })}
@@ -102,7 +103,7 @@ function Shoulder({ pose, sign, colors, dressed }: { pose: Pose; sign: number; c
   const underarm = `M${side+5*opening} ${inner+5*slope*opening}Q${side} ${inner} ${side} ${inner+5*opening}`;
   return <g transform={`scale(${sign} 1)`} fill={colors.skin}>
     <path d={`${edge}L51 ${outer(51)+5}L${side+6} ${inner+6*slope-2}Q${side} ${inner-1} ${side} ${inner+3}L20 ${inner+3}V186Z`}/>
-    <path d={`${edge}${underarm}`} fill="none" stroke="#432834" strokeWidth="2.7"/>
+    <path d={`${edge}${underarm}`} fill="none" stroke={ink} strokeWidth="2.7"/>
   </g>;
 }
 
@@ -141,7 +142,7 @@ function Clothing({ colors, direction, look, pose }: { pose: Pose; colors: Palet
       <TopDetail look={look} direction={direction}/>
       </g>;
   return (
-    <g stroke="#432834" strokeWidth="2.7">
+    <g stroke={ink} strokeWidth="2.7">
       {tucked && top}
       {look.skirt && side && <ProfileBottom direction={direction} look={look} colors={colors} sit={pose.sit}/>}
       <g transform={side ? undefined : `translate(0 251) scale(1 ${1 - pose.sit * (look.bottomId === 'flare' ? .36 : longLeg(look.bottomId) ? 0 : .21)}) translate(0 -251)`}>
@@ -188,18 +189,18 @@ function Back({ colors, pose, sleeve, dressed }: { dressed: boolean; sleeve: Bas
   return (
     <g data-part="back">
       <g data-part="silhouette">
-        <path d={`${armContour(false)}${active(pose) || pose.sit || pose.step || pose.swing ? lowerBody(pose, true) : 'Q-47 277 -39 323Q-46 346 -34 346H-22Q-14 346 -20 322L-7 286H7L20 322Q14 346 22 346H34Q46 346 39 323Q47 277 39 245'}${armContour(true)}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
+        <path d={`${armContour(false)}${active(pose) || pose.sit || pose.step || pose.swing ? lowerBody(pose, true) : 'Q-47 277 -39 323Q-46 346 -34 346H-22Q-14 346 -20 322L-7 286H7L20 322Q14 346 22 346H34Q46 346 39 323Q47 277 39 245'}${armContour(true)}L15 165Z`} fill={colors.skin} stroke={ink} strokeWidth="2.7"/>
         <path d="M-14 177V187Q0 194 14 187V177Z" fill={colors.skinShade}/>
       </g>
       {[-1,1].map(sign => <ActionArm sleeve={sleeve} key={sign} sign={sign} side={false} rear pose={pose} colors={colors}/>)}
       <g data-part="briefs">
-        <path d="M-41 247Q0 252 41 247L43 265Q20 269 8 286H-8Q-20 269 -43 265Z" fill="#70899d" stroke="#432834" strokeWidth="2.5"/>
+        <path d="M-41 247Q0 252 41 247L43 265Q20 269 8 286H-8Q-20 269 -43 265Z" fill="#70899d" stroke={ink} strokeWidth="2.5"/>
         <path d="M-39 254Q0 259 39 254" fill="none" stroke="#eef6f6" strokeWidth="1.6"/>
       </g>
       {(!sleeve || sleeve === 'none') && [-1,1].map(sign =>
         <Shoulder key={sign} sign={sign} colors={colors} dressed={dressed} pose={pose}/>)}
       {!dressed && <g data-part="tank">
-        <path d="M-18 185L-27 186Q-26 211 -40 218V249Q0 254 40 249V218Q26 211 27 186L18 185Q0 197 -18 185Z" fill="#a3b9c6" stroke="#432834" strokeWidth="2.5"/>
+        <path d="M-18 185L-27 186Q-26 211 -40 218V249Q0 254 40 249V218Q26 211 27 186L18 185Q0 197 -18 185Z" fill="#a3b9c6" stroke={ink} strokeWidth="2.5"/>
         <path d="M-37 243Q0 248 37 243" fill="none" stroke="#eef6f6" strokeWidth="1.7"/>
         <path d="M-18 189Q0 201 18 189" fill="none" stroke="#eef6f6" strokeWidth="1.7"/>
       </g>}
@@ -211,24 +212,24 @@ function Body({ colors, sleeve, pose, dressed }: { dressed: boolean; pose: Pose;
   return (
     <g data-part="body">
       <g data-part="silhouette">
-        <path d={`${armContour(false)}${lowerBody(pose, false)}${armContour(true)}L15 165Z`} fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
+        <path d={`${armContour(false)}${lowerBody(pose, false)}${armContour(true)}L15 165Z`} fill={colors.skin} stroke={ink} strokeWidth="2.7"/>
         <path d="M-14 177V187Q0 194 14 187V177Z" fill={colors.skinShade}/>
       </g>
       {[-1,1].map(sign => {
         const {x, foot} = frontLeg(pose, sign);
         return <g key={sign} data-part="toes" opacity={1-pose.sit} transform={`translate(${x} ${foot}) scale(${sign} 1)`}>
-          <path d="M5 -1Q6 -4 5 -5M11 -2L11 -5M16 -4L15 -6" stroke="#432834" strokeWidth="1.1" opacity=".76" fill="none"/>
+          <path d="M5 -1Q6 -4 5 -5M11 -2L11 -5M16 -4L15 -6" stroke={ink} strokeWidth="1.1" opacity=".76" fill="none"/>
         </g>;
       })}
       {[-1,1].map(sign => <ActionArm sleeve={sleeve} key={sign} sign={sign} side={false} part="upper" pose={pose} colors={colors}/>)}
       <g data-part="briefs">
-        <path d="M-41 247Q0 252 41 247L43 265Q20 269 8 286H-8Q-20 269 -43 265Z" fill="#70899d" stroke="#432834" strokeWidth="2.5"/>
+        <path d="M-41 247Q0 252 41 247L43 265Q20 269 8 286H-8Q-20 269 -43 265Z" fill="#70899d" stroke={ink} strokeWidth="2.5"/>
         <path d="M-39 254Q0 259 39 254" fill="none" stroke="#eef6f6" strokeWidth="1.6"/>
       </g>
       {(!sleeve || sleeve === 'none') && [-1,1].map(sign =>
         <Shoulder key={sign} sign={sign} colors={colors} dressed={dressed} pose={pose}/>)}
       {!dressed && <g data-part="tank">
-        <path d="M-18 185L-27 186Q-26 211 -40 218V249Q0 254 40 249V218Q26 211 27 186L18 185Q0 219 -18 185Z" fill="#a3b9c6" stroke="#432834" strokeWidth="2.5"/>
+        <path d="M-18 185L-27 186Q-26 211 -40 218V249Q0 254 40 249V218Q26 211 27 186L18 185Q0 219 -18 185Z" fill="#a3b9c6" stroke={ink} strokeWidth="2.5"/>
         <path d="M-37 243Q0 248 37 243" fill="none" stroke="#eef6f6" strokeWidth="1.7"/>
         <path d="M-20 190Q0 223 20 190" fill="none" stroke="#eef6f6" strokeWidth="1.7"/>
       </g>}
@@ -239,13 +240,13 @@ function Body({ colors, sleeve, pose, dressed }: { dressed: boolean; pose: Pose;
 function Head({ portrait, colors, rear }: { portrait: Portrait; colors: Palette; rear: boolean }) {
   return (
     <g data-part="head">
-      <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
+      <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke={ink} strokeWidth="2.7"/>
       <path d="M-82 126Q-80 115 -71 129Q-77 127 -76 135" fill={colors.skinShade}/>
       <g transform="scale(-1 1)">
-        <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
+        <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke={ink} strokeWidth="2.7"/>
         <path d="M-82 126Q-80 115 -71 129Q-77 127 -76 135" fill={colors.skinShade}/>
       </g>
-      <path d={`M0 15C-59 15 -85 59 -77 123${rear ? 'Q-68 155 -20 163L-16 185H16L20 163Q68 155 77 123' : faces[portrait.face][1]}C85 59 59 15 0 15Z`} fill={colors.skin} stroke="#432834" strokeWidth="3.2"/>
+      <path d={`M0 15C-59 15 -85 59 -77 123${rear ? 'Q-68 155 -20 163L-16 185H16L20 163Q68 155 77 123' : faces[portrait.face][1]}C85 59 59 15 0 15Z`} fill={colors.skin} stroke={ink} strokeWidth="3.2"/>
       <path d="M-74 94Q-64 25 8 20Q-61 16 -74 94" fill={colors.skinLight}/>
     </g>
   );
@@ -260,14 +261,14 @@ function Expression({ portrait, colors, blink }: { portrait: Portrait; colors: P
           <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
         </g>
       ))}
-      <ellipse cx="-52" cy="142" rx="13" ry="6" fill="#ffad9e" stroke="#351e27" strokeWidth="0"/>
+      <ellipse cx="-52" cy="142" rx="13" ry="6" fill="#ffad9e" stroke={ink} strokeWidth="0"/>
       <path d="M-59 143L-56 139M-53 144L-50 140M-47 144L-44 140" fill="none" stroke="#e97d78" strokeWidth="1.1"/>
       <g transform="scale(-1 1)">
-        <ellipse cx="-52" cy="142" rx="13" ry="6" fill="#ffad9e" stroke="#351e27" strokeWidth="0"/>
+        <ellipse cx="-52" cy="142" rx="13" ry="6" fill="#ffad9e" stroke={ink} strokeWidth="0"/>
         <path d="M-59 143L-56 139M-53 144L-50 140M-47 144L-44 140" fill="none" stroke="#e97d78" strokeWidth="1.1"/>
       </g>
       <path d="M-2 135L1 134" fill="none" stroke="#ed9b8c" strokeWidth="1.6"/>
-      <path d={smiles[portrait.smile][1]} fill="none" stroke="#351e27" strokeWidth="1.8"/>
+      <path d={smiles[portrait.smile][1]} fill="none" stroke={ink} strokeWidth="1.8"/>
     </g>
   );
 }
@@ -275,7 +276,7 @@ function Expression({ portrait, colors, blink }: { portrait: Portrait; colors: P
 function ProfileFace({ portrait, colors }: { portrait: Portrait; colors: Palette }) {
   return (
     <g data-part="profile">
-      <path d={`M-79 126C-93 60 -58 15 0 15C56 15 87 51 85 100Q85 144 41 160L9 170${faces[portrait.face][2]}Q-91 139 -79 126Z`} fill={colors.skin} stroke="#432834" strokeWidth="3.2"/>
+      <path d={`M-79 126C-93 60 -58 15 0 15C56 15 87 51 85 100Q85 144 41 160L9 170${faces[portrait.face][2]}Q-91 139 -79 126Z`} fill={colors.skin} stroke={ink} strokeWidth="3.2"/>
       <path d="M-75 91Q-66 25 8 20Q-61 16 -75 91" fill={colors.skinLight}/>
     </g>
   );
@@ -284,9 +285,9 @@ function ProfileFace({ portrait, colors }: { portrait: Portrait; colors: Palette
 function SideExpression({ portrait, colors, blink }: { blink: boolean; portrait: Portrait; colors: Palette }) {
   return (
     <g data-part="side-expression">
-      <ellipse cx="-54" cy="144" rx="13" ry="6" fill="#ffab9b" stroke="#351e27" strokeWidth="0"/>
+      <ellipse cx="-54" cy="144" rx="13" ry="6" fill="#ffab9b" stroke={ink} strokeWidth="0"/>
       <path d="M-60 145L-57 141M-54 145L-51 141M-48 145L-45 141" fill="none" stroke="#ed9b8c" strokeWidth="1"/>
-      <path transform="translate(-67 3) scale(.55 1)" d={smiles[portrait.smile][1]} fill="none" stroke="#351e27" strokeWidth="1.8"/>
+      <path transform="translate(-67 3) scale(.55 1)" d={smiles[portrait.smile][1]} fill="none" stroke={ink} strokeWidth="1.8"/>
       <g transform="translate(-58 121) scale(-.68 .94)">
         <Eye detail={portrait} index={portrait.eyes} colors={colors} blink={blink}/>
         <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
@@ -301,12 +302,12 @@ function Profile({ colors, look, pose, direction }: { direction: BaseDirection; 
       <ActionArm sleeve={look.top ? look.sleeve : undefined} colors={colors} pose={pose} side sign={-1}/>
       {[-1, 1].map(sign => <ProfileLeg gear={look.gear} denim={look.bottomId !== 'pants'} pants={look.skirt && longLeg(look.bottomId)} key={sign} sign={sign} pose={pose} colors={colors}/>)}
       <g data-part="side-torso">
-        <path d="M-13 160L-16 192H15L13 160Z" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
+        <path d="M-13 160L-16 192H15L13 160Z" fill={colors.skin} stroke={ink} strokeWidth="2.7"/>
         <g data-part="briefs">
-          <path d={look.skirt ? "M-31 244L-30 256H27L26 244Z" : "M-31 244L-27 280Q-4 254 27 276L26 244Z"} fill="#70899d" stroke="#432834" strokeWidth="2.7"/>
+          <path d={look.skirt ? "M-31 244L-30 256H27L26 244Z" : "M-31 244L-27 280Q-4 254 27 276L26 244Z"} fill="#70899d" stroke={ink} strokeWidth="2.7"/>
         </g>
         <g data-part="tank">
-          <path d="M-17 185Q-35 196 -33 249H27L25 206Q23 190 14 185Z" fill="#a3b9c6" stroke="#432834" strokeWidth="2.7"/>
+          <path d="M-17 185Q-35 196 -33 249H27L25 206Q23 190 14 185Z" fill="#a3b9c6" stroke={ink} strokeWidth="2.7"/>
           <path d="M-30 243H24" fill="none" stroke="#eef6f6" strokeWidth="1.6"/>
         </g>
       </g>

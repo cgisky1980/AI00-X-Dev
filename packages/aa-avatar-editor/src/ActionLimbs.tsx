@@ -1,3 +1,4 @@
+import { ink } from './wardrobe';
 import { Footwear } from './Footwear';
 import type { Equipment } from './equipment';
 import type { Pose } from './motion';
@@ -43,7 +44,6 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
   const upper = `M${shoulder} 198L${elbowX} ${elbowY}`;
   const d = wave && !rear ? upper : upper + `L${handX} ${handY}`;
   const skin = side && sign < 0 ? colors.skinShade : colors.skin;
-  const ink = '#432834';
   const angle = Math.atan2(handY - elbowY, handX - elbowX) * 180 / Math.PI;
   const length = Math.hypot(handX - elbowX, handY - elbowY);
   const long = sleeve === 'long';
@@ -128,19 +128,19 @@ export function ProfileLeg({ pose: p, colors, sign, pants, denim, gear }: { gear
     Q${front} ${y-dy+3} ${front} ${y-dy}
     Q${-34-12*p.sit} ${270-13*p.sit} -35 252Z`;
   return <g data-part="side-leg" fill="none">
-    {!pants && <path d={d} stroke="#432834" strokeWidth="29"/>}
-    <path transform={pivot} d="M-11 -4q-2 5 -13 6c-9 1 -9 12 0 13h28q12 0 7 -19Z" stroke="#432834" fill={skin} strokeWidth="2.7"/>
+    {!pants && <path d={d} stroke={ink} strokeWidth="29"/>}
+    <path transform={pivot} d="M-11 -4q-2 5 -13 6c-9 1 -9 12 0 13h28q12 0 7 -19Z" stroke={ink} fill={skin} strokeWidth="2.7"/>
     {!pants && <path d={d} stroke={skin} strokeWidth="24"/>}
     <g transform={pivot}><g transform="translate(0 15)"><Footwear side gear={gear} covered={pants}/></g></g>
     {pants && gear?.shoes === undefined && gear?.socks === undefined && <circle cx={ankle} cy={end} r="11" fill={skin}/>}
     {pants && <g>
       {sign < 0 && p.sit < .01 ? <>
-        <path d={d} stroke="#432834" strokeWidth="36" strokeLinecap="butt"/>
+        <path d={d} stroke={ink} strokeWidth="36" strokeLinecap="butt"/>
         <path d={d} stroke={colors.skirtShade} strokeWidth="31" strokeLinecap="butt"/>
-      </> : <path d={trouser} fill={colors.skirt} stroke="#432834" strokeWidth="2.7"/>}
+      </> : <path d={trouser} fill={colors.skirt} stroke={ink} strokeWidth="2.7"/>}
       {denim ? <path d="M-13 -5H13" transform={`translate(${ankle} ${end}) rotate(${angle*180/Math.PI})`} stroke={colors.skirtTrim} strokeWidth="6"/> : <path d={`M0 262Q${knee} ${y-5} ${knee} ${y}L${ankle+4*Math.sin(angle)} ${end-4*Math.cos(angle)}`} stroke={colors.skirtTrim} strokeWidth="3"/>}
-      <path d="M-16 0H16" transform={`translate(${ankle} ${sole-15}) rotate(${angle*180/Math.PI})`} stroke="#432834" strokeWidth="3"/>
+      <path d="M-16 0H16" transform={`translate(${ankle} ${sole-15}) rotate(${angle*180/Math.PI})`} stroke={ink} strokeWidth="3"/>
     </g>}
-    {gear?.shoes === undefined && gear?.socks === undefined && <path transform={pivot} d="M-29 9q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3" stroke="#432834" opacity=".72" strokeWidth="1.1"/>}
+    {gear?.shoes === undefined && gear?.socks === undefined && <path transform={pivot} d="M-29 9q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3" stroke={ink} opacity=".72" strokeWidth="1.1"/>}
   </g>;
 }
