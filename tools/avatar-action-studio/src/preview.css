@@ -23,3 +23,6 @@ p { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 label { display: grid; text-align: center; gap: var(--spacing-1); }
 input { inline-size: 3rem; block-size: 2.6rem; border: none; background: transparent; cursor: pointer; }
 @media (max-width: 48rem) { article { grid-template-columns: 1fr; } .views svg { height: 3rem; } }
+.eyes { display: grid; grid-template-columns: repeat(auto-fit,minmax(5rem,1fr)); gap: var(--spacing-2); margin-bottom: var(--spacing-4); }
+.eyes button { padding: var(--spacing-1); font-size: var(--font-size-sm); }
+.eyes svg { display: block; width: 100%; margin-bottom: var(--spacing-1); }

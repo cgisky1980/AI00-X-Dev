@@ -1,4 +1,5 @@
-import { faces, brows, eyeShapes, smiles, neutral, type Portrait } from './portrait';
+import { Eye } from './Eye';
+import { faces, brows, smiles, neutral, type Portrait } from './portrait';
 import { BackHair, Behind, Fringe, SideHair } from './ChestnutBob';
 
 import { samplePose, type Pose } from './motion';
@@ -21,7 +22,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0) }: {
           <Profile pose={pose} colors={colors} look={look} />
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
-          <SideExpression portrait={portrait} colors={colors} />
+          <SideExpression blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
           {look.hair && <SideHair colors={colors} />}
           <g data-part="ear">
             <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
@@ -181,40 +182,12 @@ function Head({ portrait, colors }: { portrait: Portrait; colors: Palette }) {
 function Expression({ portrait, colors, blink }: { portrait: Portrait; colors: Palette; blink: boolean }) {
   return (
     <g data-part="expression">
-      {blink ? <path d="M-51 124Q-34 110 -17 124M17 124Q34 110 51 124" fill="none" stroke="#351e27" strokeWidth="4"/> : <>
-      <g transform={`translate(-34 121) rotate(${eyeShapes[portrait.eyes][3]})`}>
-          <g transform={`scale(${eyeShapes[portrait.eyes][1]} ${eyeShapes[portrait.eyes][2]})`}>
-        <path d="M-20 3Q-20 -19 0 -18Q18 -18 19 5Q10 18 -10 15Q-16 14 -20 3" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-        <ellipse cx="1" cy="0" rx="14" ry="16" fill="#191727" stroke="#351e27" strokeWidth="0"/>
-        <ellipse cx="1" cy="5" rx="12" ry="10" fill={colors.eyes} stroke="#351e27" strokeWidth="0"/>
-        <ellipse cx="1" cy="1" rx="8" ry="12" fill="#191727" stroke="#351e27" strokeWidth="0"/>
-        <path d="M-9 9Q0 16 10 9Q1 21 -9 9" fill={colors.eyeLight} stroke="#351e27" strokeWidth="0"/>
-        <ellipse cx="-6" cy="-9" rx="5" ry="5" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-        <ellipse cx="8" cy="4" rx="2.4" ry="2.4" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-        <ellipse cx="-2" cy="11" rx="1.5" ry="1.5" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-        <path d="M-23 3L-22 -7L-29 -14L-21 -12L-23 -19L-17 -15Q4 -31 19 -6Q-4 -26 -18 -6Z" fill="#351e27" stroke="#351e27" strokeWidth="1"/>
-        <path d="M-15 15L-10 16" fill="none" stroke="#351e27" strokeWidth="1.2"/>
-        </g>
-          <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
-      </g>
-      <g transform="scale(-1 1)">
-        <g transform={`translate(-34 121) rotate(${eyeShapes[portrait.eyes][3]})`}>
-          <g transform={`scale(${eyeShapes[portrait.eyes][1]} ${eyeShapes[portrait.eyes][2]})`}>
-          <path d="M-20 3Q-20 -19 0 -18Q18 -18 19 5Q10 18 -10 15Q-16 14 -20 3" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-          <ellipse cx="1" cy="0" rx="14" ry="16" fill="#191727" stroke="#351e27" strokeWidth="0"/>
-          <ellipse cx="1" cy="5" rx="12" ry="10" fill={colors.eyes} stroke="#351e27" strokeWidth="0"/>
-          <ellipse cx="1" cy="1" rx="8" ry="12" fill="#191727" stroke="#351e27" strokeWidth="0"/>
-          <path d="M-9 9Q0 16 10 9Q1 21 -9 9" fill={colors.eyeLight} stroke="#351e27" strokeWidth="0"/>
-          <ellipse cx="-6" cy="-9" rx="5" ry="5" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-          <ellipse cx="8" cy="4" rx="2.4" ry="2.4" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-          <ellipse cx="-2" cy="11" rx="1.5" ry="1.5" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-          <path d="M-23 3L-22 -7L-29 -14L-21 -12L-23 -19L-17 -15Q4 -31 19 -6Q-4 -26 -18 -6Z" fill="#351e27" stroke="#351e27" strokeWidth="1"/>
-          <path d="M-15 15L-10 16" fill="none" stroke="#351e27" strokeWidth="1.2"/>
-          </g>
+      {[-1, 1].map(sign => (
+        <g key={sign} transform={`translate(${sign * 34} 121) scale(${-sign} 1)`}>
+          <Eye index={portrait.eyes} colors={colors} blink={blink}/>
           <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
         </g>
-      </g>
-      </>}
+      ))}
       <ellipse cx="-52" cy="142" rx="13" ry="6" fill="#ffad9e" stroke="#351e27" strokeWidth="0"/>
       <path d="M-59 143L-56 139M-53 144L-50 140M-47 144L-44 140" fill="none" stroke="#e97d78" strokeWidth="1.1"/>
       <g transform="scale(-1 1)">
@@ -236,22 +209,16 @@ function ProfileFace({ portrait, colors }: { portrait: Portrait; colors: Palette
   );
 }
 
-function SideExpression({ portrait, colors }: { portrait: Portrait; colors: Palette }) {
+function SideExpression({ portrait, colors, blink }: { blink: boolean; portrait: Portrait; colors: Palette }) {
   return (
     <g data-part="side-expression">
       <ellipse cx="-54" cy="144" rx="13" ry="6" fill="#ffab9b" stroke="#351e27" strokeWidth="0"/>
       <path d="M-60 145L-57 141M-54 145L-51 141M-48 145L-45 141" fill="none" stroke="#ed9b8c" strokeWidth="1"/>
       <path transform="translate(-67 3) scale(.55 1)" d={smiles[portrait.smile][1]} fill="none" stroke="#351e27" strokeWidth="1.8"/>
-      <g transform={`translate(-58 121) scale(${eyeShapes[portrait.eyes][1]} ${eyeShapes[portrait.eyes][2]}) translate(58 -121)`}>
-      <ellipse cx="-57" cy="121" rx="14" ry="16" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-      <ellipse cx="-61" cy="121" rx="10" ry="16" fill="#191727" stroke="#351e27" strokeWidth="0"/>
-      <ellipse cx="-61" cy="127" rx="9" ry="9" fill={colors.eyes} stroke="#351e27" strokeWidth="0"/>
-      <ellipse cx="-63" cy="121" rx="6" ry="12" fill="#351e27" stroke="#351e27" strokeWidth="0"/>
-      <ellipse cx="-65" cy="113" rx="4" ry="4" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-      <ellipse cx="-57" cy="128" rx="2" ry="2" fill="#fffaf4" stroke="#351e27" strokeWidth="0"/>
-      <path d="M-71 120L-75 106L-70 109Q-55 99 -43 116Q-63 101 -71 120Z" fill="#351e27" stroke="#351e27" strokeWidth="1.4"/>
+      <g transform="translate(-58 121) scale(-.68 .94)">
+        <Eye index={portrait.eyes} colors={colors} blink={blink}/>
+        <path d={brows[portrait.brows][1]} fill="none" stroke={colors.hairShade} strokeWidth={brows[portrait.brows][2]}/>
       </g>
-      <path d="M-71 98Q-60 92 -51 98" fill="none" stroke="#282235" strokeWidth="2"/>
     </g>
   );
 }
