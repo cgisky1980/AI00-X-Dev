@@ -30,6 +30,7 @@ import type {
   AvatarPreviewProps,
 } from './types';
 import { AnimatedBase } from './AnimatedBase';
+import { HairPicker } from './HairPicker';
 import { motions, type Motion } from './motion';
 import { baseLookDefault, defaultDyes } from './wardrobe';
 import { neutral, portraitLabels, portraitOptions, type Portrait } from './portrait';
@@ -619,8 +620,8 @@ export function AvatarEditor({
                   }}>{motions[id].name}</Button>
               ))}
             </div>
+            <HairPicker look={baseLook} direction={direction} onChange={setBaseLook}/>
             {([
-              ['hair', label('avatarEditor.bob', '栗色短发')],
               ['top', label('avatarEditor.summerTop', '无袖星星上衣')],
               ['skirt', label('avatarEditor.pleatedSkirt', '百褶短裙')],
             ] as const).map(([key, title]) => (

@@ -11,6 +11,8 @@ import '../../../packages/design-system/css/tokens.css';
 import '../../../packages/design-system/css/skins.css';
 import '../../../packages/design-system/css/motion.css';
 import './preview.css';
+import { HairPicker } from '../../../packages/aa-avatar-editor/src/HairPicker';
+import { hairStyle } from '../../../packages/aa-avatar-editor/src/hair';
 
 const initial = { ...baseLookDefault, portrait: neutral, hair: true, top: true, skirt: true };
 const views = { F: '正面', L: '朝左', B: '背面', R: '朝右' };
@@ -55,10 +57,16 @@ function Preview() {
         <div className="choices">{keys(motions).map(id =>
           <button key={id} aria-pressed={action === id} onClick={() => start(id)}>{motions[id].name}</button>)}</div>
         <p>挥手会转到正面。再次点击动作可重播。</p>
-        <nav>{['装扮','五官','眼睛细节'].map(name => <button key={name} aria-pressed={tab === name} onClick={() => select(name)}>{name}</button>)}</nav>
+        <nav>{['装扮','发型','五官','眼睛细节'].map(name => <button key={name} aria-pressed={tab === name} onClick={() => select(name)}>{name}</button>)}</nav>
+        {tab === '发型' ? <>
+          <h2>发型 · 80 款</h2>
+          <HairPicker look={look} direction={direction} onChange={next => set({...look, hair: next.hair, hairId: next.hairId})}/>
+          <label>发色<input type="color" value={look.dyes.hair} onChange={event => dye('hair', event.target.value)}/></label>
+        </> :
+        <>
         {tab === '装扮' ? <>
           <div className="choices">{keys(parts).map(id =>
-            <button key={id} aria-pressed={look[id]} onClick={() => set({ ...look, [id]: !look[id] })}>{parts[id]}</button>)}</div>
+            <button key={id} aria-pressed={look[id]} onClick={() => set({ ...look, [id]: !look[id] })}>{id === 'hair' ? hairStyle(look.hairId).name : parts[id]}</button>)}</div>
           <h2>染色</h2>
           <div className="choices">{keys(channels).map(id => <label key={id}>
             <input type="color" value={look.dyes[id]} onChange={event => dye(id, event.target.value)}/>{channels[id]}
@@ -76,6 +84,7 @@ function Preview() {
               </svg>}
               {name}</button>)}
         </div></div>)}
+        </>}
       </aside>
     </article>
     <p>本地预览　·　调整仅在当前页面生效，不会修改账号头像。</p>
