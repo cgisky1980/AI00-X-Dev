@@ -4,7 +4,7 @@ export const motions = {
   wave: { name: '挥手', ms: 2350, loop: false },
   walk: { name: '行走', ms: 960, loop: true },
   run: { name: '跑步', ms: 570, loop: true },
-  jump: { name: '跳跃', ms: 940, loop: false },
+  jump: { name: '跳跃', ms: 1120, loop: false },
   sit: { name: '坐下', ms: 1100, loop: false },
 };
 export type Motion = keyof typeof motions;
@@ -21,18 +21,30 @@ export function samplePose(action: Motion, elapsed: number) {
   const sway = Math.sin((t - 0.2) * Math.PI * 8) * lift;
   const sit = action === 'sit' ? t * t * (3 - 2 * t) : 0;
   const breath = action === 'idle' ? 1 - Math.cos(phase) : 0;
-  const air = action === 'jump' ? Math.min(1, Math.max(0, (t - 0.2) / 0.6)) : 0;
-  const crouch = action === 'jump' ? Math.sin(Math.PI * Math.min(1, 5 * Math.min(t, 1 - t))) ** 2 : 0;
+  const run = action === 'run' ? 1 : 0;
+  const jump = action === 'jump' ? t : 0;
+  const ramp = (start: number, end: number) => {
+    const u = Math.min(1, Math.max(0, (jump - start) / (end - start)));
+    return u * u * (3 - 2 * u);
+  };
+  const load = ramp(0, .23) - ramp(.23, .35);
+  const land = ramp(.74, .825) - ramp(.825, 1);
+  const crouch = load + .74 * land;
+  const air = Math.max(0, Math.min(1, (jump - .35) / .39));
+  const flight = 4 * air * (1 - air);
+  const reach = ramp(.245, .44) - ramp(.61, .82);
+  const runBob = run * (2 + 6 * Math.cos(2 * phase));
   // Delay the tips relative to the stride. Single-shot clips settle at both ends.
   const hairSwing = stride ? stride * (4 * Math.cos(phase - .65) + 2 * Math.sin(2 * phase - .9))
-    : action === 'jump' ? 10 * Math.sin(phase * 2 - .35) * Math.sin(Math.PI * t)
+    : action === 'jump' ? -6 * load + 8 * Math.sin(air * 2 * Math.PI) + 6 * land
     : action === 'sit' ? 4 * Math.sin(phase) * Math.sin(Math.PI * t)
     : lift * 3 * Math.sin((t - .24) * Math.PI * 8) + breath * .48;
   return {
-    hairSwing, lift, sway, step, swing, sit,
-    y: 33 * sit + 8 * crouch - 102 * air * (1 - air) - 3 * step ** 2,
+    tailSwing: stride ? stride * (4 * Math.cos(phase - 1.28) + 2 * Math.sin(2 * phase - 1.9)) : hairSwing,
+    run, crouch, reach, flight, hairSwing, lift, sway, step, swing, sit,
+    y: 33 * sit + 21 * crouch - 47 * flight + runBob - (1 - run) * 3 * step ** 2,
     nod: -5 * lift + sway + 2 * step + 3 * sit,
-    rise: -3 * lift + sway - breath,
+    rise: 4 * crouch - 3 * lift + sway - breath,
     blink: (action === 'wave' || action === 'idle') && Math.abs(t - 0.46) < 0.026 ? 1 : 0,
   };
 }
