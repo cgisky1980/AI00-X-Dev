@@ -1,3 +1,4 @@
+import { Headwear, Bag } from './Accessories';
 import { Footwear } from './Footwear';
 import { longLeg } from './collection';
 import { ProfileBottom } from './ProfileBottom';
@@ -31,6 +32,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
       {side ? (
         <g transform={direction === 'R' ? 'scale(-1 1)' : undefined}>
           {look.hair && <g transform={tilt}><Hair {...hair} layer="profileBack"/></g>}
+          <Bag gear={look.gear} side/>
           <Profile direction={direction} pose={pose} colors={colors} look={look} />
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
@@ -40,6 +42,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
             <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
             <path d="M-5 122C-2 113 8 114 8 122Q8 128 1 133Q3 126 -4 125Q1 121 4 123Q3 117 -5 122Z" fill="#e99286"/>
           </g>
+          <Headwear gear={look.gear} side/>
           </g>
           <ActionArm sleeve={sleeve} pose={pose} colors={colors} side sign={1}/>
         </g>
@@ -54,6 +57,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
             </g>;
           })}
           <Clothing pose={pose} colors={colors} direction={direction} look={look} />
+          <Bag gear={look.gear} rear={direction==='B'}/>
           {direction === 'F' && toeLift > 0 && [-1,1].map(sign => {
             const { x, foot } = frontLeg(pose, sign);
             return <g key={sign} data-part="sole" opacity={Math.min(1, toeLift * 3)} transform={`translate(${x} ${foot}) scale(${sign} ${.18 + .82 * toeLift})`}>
@@ -67,7 +71,9 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           <g transform={tilt}>
           <Head portrait={portrait} colors={colors} rear={direction === 'B' && look.hair}/>
           {direction === 'F' && <Expression portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
+          {direction==='B' && <Headwear gear={{ear:look.gear?.ear}} rear/>}
           {look.hair && <Hair {...hair} layer={direction === 'F' ? 'front' : 'back'}/>}
+          <Headwear gear={direction==='B'?{hat:look.gear?.hat}:look.gear} rear={direction==='B'}/>
           </g>
           {direction === 'F' && pose.lift > 0 && <ActionArm sleeve={sleeve} sign={1} side={false} part="forearm" pose={pose} colors={colors}/>}
         </>

@@ -10,15 +10,17 @@ export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (ne
     <div aria-label="套装" role="group">{outfits.map(([title, topId, sleeve, bottomId, top, skirt]) =>
       <button type="button" key={title} onClick={() => onChange({...look, top: true, skirt: true,
         topId, sleeve, bottomId, dyes: {...look.dyes, top, skirt}})}>{title}</button>)}</div>
-    <div aria-label="上装" role="group">{outfits.map(([,topId,sleeve]) =>
+    <details><summary>上装 · {look.top ? tops[look.topId ?? 'star'] : '无'}</summary><div className="aa-hair"><div aria-label="上装" role="group">{outfits.map(([,topId,sleeve]) =>
       <button type="button" key={topId} aria-pressed={look.top && (look.topId ?? 'star') === topId}
         onClick={() => onChange({...look, top: true, topId, sleeve})}>{tops[topId]}</button>)}</div>
-    <div aria-label="下装" role="group">{outfits.map(([, , ,bottomId]) =>
+    </div></details>
+    <details><summary>下装 · {look.skirt ? bottoms[look.bottomId ?? 'pleats'] : '无'}</summary><div className="aa-hair"><div aria-label="下装" role="group">{outfits.map(([, , ,bottomId]) =>
       <button type="button" key={bottomId} aria-pressed={look.skirt && (look.bottomId ?? 'pleats') === bottomId}
         onClick={() => onChange({...look, skirt: true, bottomId})}>{bottoms[bottomId]}</button>)}</div>
+    </div></details>
     <button type="button" aria-pressed={tucked} onClick={() => onChange({...look, tucked: !tucked})}>衣摆 · {tucked ? '已塞入' : '外放'}</button>
     {(Object.keys(options) as (keyof Equipment)[]).map(slot=><details key={slot}>
-      <summary>{({ shoes: '鞋子', socks: '袜子' })[slot]} · {look.gear?.[slot] === undefined ? '无' : options[slot][look.gear[slot]]}</summary>
+      <summary>{({ hat:'帽子', glasses:'眼镜', ear:'耳饰', bag:'背包', shoes: '鞋子', socks: '袜子' })[slot]} · {look.gear?.[slot] === undefined ? '无' : options[slot][look.gear[slot]]}</summary>
       <div className="aa-hair"><div>{options[slot].map((name,i)=><button type="button" key={name} aria-pressed={look.gear?.[slot] === i}
         onClick={()=>{
           const gear = {...look.gear};
