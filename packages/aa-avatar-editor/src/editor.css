@@ -97,7 +97,9 @@
 }
 
 .aa-avatar-editor__preview-header {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
   inline-size: 100%;
 }
 
@@ -868,4 +870,33 @@
 
 .aa-avatar-editor .aa-avatar-editor__footer {
   justify-content: flex-end;
+}
+
+.aa-avatar-editor__preview-header > :not(.aa-avatar-editor__gender) {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.aa-avatar-editor__gender {
+  display: flex;
+  padding: var(--spacing-1);
+  background: var(--color-bg-sunken);
+  border-radius: var(--radius-base);
+}
+
+.aa-avatar-editor__gender button {
+  padding: var(--spacing-1) var(--spacing-3);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  border-radius: var(--radius-sm);
+}
+
+.aa-avatar-editor__gender button[aria-pressed='true'] {
+  background: var(--color-accent-500);
+  color: var(--color-accent-foreground);
+}
+
+.aa-avatar-editor__all {
+  margin-inline-start: auto;
 }
