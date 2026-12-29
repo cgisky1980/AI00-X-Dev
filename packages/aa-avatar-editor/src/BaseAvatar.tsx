@@ -28,7 +28,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
           <SideExpression blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
-          {look.hair && <Hair {...hair} layer="side"/>}
+          {look.hair && <Hair {...hair} layer="side" mirrored={direction === 'R'}/>}
           <g data-part="ear">
             <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
             <path d="M-5 122C-2 113 8 114 8 122Q8 128 1 133Q3 126 -4 125Q1 121 4 123Q3 117 -5 122Z" fill="#e99286"/>

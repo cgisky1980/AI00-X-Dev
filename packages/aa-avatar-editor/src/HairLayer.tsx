@@ -11,6 +11,7 @@ interface Props {
   colors: Palette;
   layer: Layer;
   swing?: number;
+  mirrored?: boolean;
 }
 
 const outline = '#351e27';
@@ -241,7 +242,7 @@ export function Hair(props: Props) {
   const { colors, layer, style } = props;
   if (style.id === 'ballet') {
     if (layer === 'behind' || layer === 'profileBack') return null;
-    return <Updo colors={colors} side={layer === 'side'} back={layer === 'back'}/>;
+    return <Updo mirrored={props.mirrored} colors={colors} side={layer === 'side'} back={layer === 'back'}/>;
   }
   if (style.id === 'chestnut') {
     const swing = props.swing ?? 0;

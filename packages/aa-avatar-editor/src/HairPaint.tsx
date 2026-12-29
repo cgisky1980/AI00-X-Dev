@@ -95,7 +95,7 @@ function Blossom({ transform }: { transform: string }) {
   </g>;
 }
 
-export function Updo({ colors, side, back }: { colors: Palette; side: boolean; back: boolean }) {
+export function Updo({ colors, side, back, mirrored }: { mirrored?: boolean; colors: Palette; side: boolean; back: boolean }) {
   const id = useId();
   const x = side ? 36 : 0;
   return <>
@@ -110,11 +110,14 @@ export function Updo({ colors, side, back }: { colors: Palette; side: boolean; b
     </HairPaint>
     {!back && !side && <path fill={colors.hairShade} d="M-63 78C-95 96 -59 131 -79 160C-64 131 -99 96 -63 78M53 79C89 90 59 138 79 148C64 134 93 90 53 79M-43 75Q-60 92 -69 84Q-59 90 -43 75M17 57Q36 84 56 83Q37 85 17 57"/>}
     {side && <path fill={colors.hairShade} d="M-37 69C-50 103 -15 128 -36 169C-18 127 -53 106 -37 69"/>}
-    <g transform={side ? 'translate(28 26)' : back ? 'translate(50 27)' : 'translate(-50 27)'}>
+    {/* The pin sits at the right base of the knot, hidden in the far profile. */}
+    {(!side || mirrored) && <g data-part="flower-pin" transform={side
+      ? 'translate(30 12) rotate(13) scale(.88)'
+      : back ? 'translate(33 13) scale(-.78 .84) rotate(-15)' : 'translate(-33 13) rotate(-15) scale(.84)'}>
       <path d="M-13 0Q-28 -1 -32 11Q-20 11 -13 0M-5 -6Q-18 -26 -24 -22Q-21 -10 -5 -6" fill="#a6a579" stroke="#543d32"/>
       <Blossom transform="translate(-13 5) scale(.72)"/>
       <Blossom transform="rotate(23)"/>
       <Blossom transform="translate(14 -5) scale(.54)"/>
-    </g>
+    </g>}
   </>;
 }
