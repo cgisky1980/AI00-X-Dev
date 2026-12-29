@@ -1,5 +1,5 @@
 // Stable IDs are persisted independently of the translated titles and display order.
-export const groups = ['利落短发', '波波短发', '披肩中发', '长发', '单马尾', '双马尾', '盘发', '编发'] as const;
+export const groups = ['利落短发', '波波短发', '披肩中发', '长发', '单马尾', '双马尾', '盘发', '编发', '男士短发', '男士造型'] as const;
 export const fringes = {
   crop: 'L-65 63L-37 70L-35 62L-4 69L6 60L38 65L41 59L67 68L76 122',
   blunt: 'L-65 81L-26 85L-20 68L-18 86L28 86L37 66L36 84L65 81L76 122',
@@ -60,6 +60,16 @@ const catalog: readonly (readonly Style[])[] = [
     ['rye','麦穗辫','braid','sweep'], ['rope','高编辫','braid','arch'], ['breeze','清风长辫','braid','airy'],
     ['fields','田园双辫','plaits','blunt'], ['anne','雀斑双辫','plaits','curtain'], ['cocoa','可可双辫','plaits','curl'], ['snow','雪绒双辫','plaits','split'],
     ['ring','花环辫','loop','scallop'], ['shell','贝壳环辫','loop','v'], ['orchid','兰花环辫','loop','crescent'],
+  ], [
+    ['buzz','青茬寸头','close','crop'], ['caesar','法式短碎','close','jagged'],
+    ['fade','渐层侧剃','close','arch'], ['bowl','蘑菇短盖','close','blunt'],
+    ['burr','圆寸短卷','puff','cloud'], ['taper','短侧分','close','sweep'],
+    ['french','微卷短盖','texture','curl'], ['rookie','少年碎发','texture','spikes'],
+  ], [
+    ['slick','露额背头','close','arch'], ['pompadour','蓬松油头','texture','hook'],
+    ['comma','逗号刘海','close','curl'], ['kpop','韩式中分','texture','curtain'],
+    ['shag','凌乱层次','texture','jagged'], ['hawk','短莫西干','spike','spikes'],
+    ['perm','自然卷烫','puff','curl'], ['surfer','风吹侧梳','texture','sweep'],
   ],
 ];
 export const hairStyles = catalog.flatMap((items, group) =>

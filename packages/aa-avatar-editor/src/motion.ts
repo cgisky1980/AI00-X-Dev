@@ -23,8 +23,13 @@ export function samplePose(action: Motion, elapsed: number) {
   const breath = action === 'idle' ? 1 - Math.cos(phase) : 0;
   const air = action === 'jump' ? Math.min(1, Math.max(0, (t - 0.2) / 0.6)) : 0;
   const crouch = action === 'jump' ? Math.sin(Math.PI * Math.min(1, 5 * Math.min(t, 1 - t))) ** 2 : 0;
+  // Delay the tips relative to the stride. Single-shot clips settle at both ends.
+  const hairSwing = stride ? stride * (4 * Math.cos(phase - .65) + 2 * Math.sin(2 * phase - .9))
+    : action === 'jump' ? 10 * Math.sin(phase * 2 - .35) * Math.sin(Math.PI * t)
+    : action === 'sit' ? 4 * Math.sin(phase) * Math.sin(Math.PI * t)
+    : lift * 3 * Math.sin((t - .24) * Math.PI * 8) + breath * .48;
   return {
-    lift, sway, step, swing, sit,
+    hairSwing, lift, sway, step, swing, sit,
     y: 33 * sit + 8 * crouch - 102 * air * (1 - air) - 3 * step ** 2,
     nod: -5 * lift + sway + 2 * step + 3 * sit,
     rise: -3 * lift + sway - breath,
