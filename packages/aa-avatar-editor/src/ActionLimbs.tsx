@@ -40,8 +40,14 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
   const overlay = part === 'forearm';
   if (overlay && !fold) return null;
   const hand = <g transform={`translate(${handX} ${handY}) rotate(${angle - 90})`}>
-    {wave > .5 ? <path d="M-9 0L-14 4Q-17 10 -10 8L-8 6L-7 17Q-3 21 -2 13L0 18Q5 21 5 13Q11 19 10 11L9 0" fill={skin} stroke={ink} strokeWidth="2.4"/>
-      : <path d="M-9 0Q-5 6 -3 0M2 9V6M6 7V5" stroke={ink} strokeWidth="1.2"/>}
+    {wave > .5 ? <path d="M-9 -4Q-19 1 -15 6Q-13 8 -9 5L-8 17Q-5 21 -3 16L-3 10L-2 20Q1 23 3 19L3 10L4 16Q7 20 8 15L8 9Q13 15 12 8L9 -4" fill={skin} stroke={ink} strokeWidth="2"/>
+      : fold ? <>
+        <path d="M-9 -4Q-13 1 -8 5Q-4 6 -2 1Q-1 -2 -6 -2" fill={skin} stroke={ink} strokeWidth="1.6"/>
+        <path d="M-3 9L-3 6M2 9L2 5M7 7L6 4" stroke={ink} strokeWidth="1.15"/>
+      </> : <>
+        <path d="M-9 -5Q-16 1 -12 5Q-10 7 -8 4L-7 11Q-5 15 -3 12Q0 17 3 12Q7 14 8 9Q12 9 10 2L9 -4" fill={skin} stroke={ink} strokeWidth="2"/>
+        <path d="M-3 12L-3 5M3 12V6M8 9L7 4" stroke={ink} strokeWidth="1.15"/>
+      </>}
   </g>;
   return <g data-part={part === 'upper' ? 'upper-arm' : part} transform={side ? undefined : `scale(${sign} 1)`} fill="none">
     {!overlay && <>
@@ -67,17 +73,27 @@ export function ActionArm({ pose, colors, sign, side, rear = false, part = 'whol
   </g>;
 }
 
-export function ProfileLeg({ pose: p, colors, sign }: { pose: Pose; colors: Palette; sign: number }) {
+export function ProfileLeg({ pose: p, colors, sign, pants }: { pose: Pose; colors: Palette; sign: number; pants: boolean }) {
   const swing = sign * p.swing / 1.5;
   const step = sign * p.step / 1.5;
-  const lift = Math.max(0, swing) * p.run;
-  const ankle = -step * 34 + lift * 15 + p.flight * 13;
-  const sole = 346 - Math.max(0, p.y) * p.run - 21 * p.crouch - 13 * p.flight - 31 * lift + 2 * p.run;
-  const knee = ankle / 2 - 28 * p.crouch - 17 * p.flight - lift * 25 - p.run * 6;
-  const y = 302 - 10 * p.crouch - 18 * lift - 6 * p.flight;
-  const d = `M0 267L${knee} ${y}L${ankle} ${sole-14}L${ankle-17} ${sole-12}`;
+  const lift = Math.max(0, swing) * (14 + 17 * p.run);
+  const ankle = -step * 34 + lift * .48 + p.flight * 13 - p.sit * 58;
+  const sole = 346 - Math.max(0, p.y) - 13 * p.flight - lift - 18 * p.sit;
+  const knee = ankle / 2 - 24 * p.crouch - 16 * p.flight - lift * .8 - p.run * 6 - 9 * p.sit;
+  const y = 302 - 10 * p.crouch - .58 * lift - 6 * p.flight - 27 * p.sit;
+  const d = `M0 266Q${knee*.45} 281 ${knee} ${y}L${ankle} ${sole-15}`;
+  const foot = `M${ankle-11} ${sole-19}q-2 5 -13 6c-9 1 -9 12 0 13h28q12 0 7 -19Z`;
+  const skin = sign < 0 ? colors.skinShade : colors.skin;
   return <g data-part="side-leg" fill="none">
-    <path d={d} stroke="#432834" strokeWidth="24"/>
-    <path d={d} stroke={sign < 0 ? colors.skinShade : colors.skin} strokeWidth="19"/>
+    <path d={d} stroke="#432834" strokeWidth="29"/>
+    <path d={foot} stroke="#432834" fill={skin} strokeWidth="2.7"/>
+    <path d={d} stroke={skin} strokeWidth="24"/>
+    {pants && <g>
+      <path d={d} stroke="#432834" strokeWidth="36" strokeLinecap="butt"/>
+      <path d={d} stroke={sign < 0 ? colors.skirtShade : colors.skirt} strokeWidth="31" strokeLinecap="butt"/>
+      <path d={`M0 266L${knee} ${y}L${ankle} ${sole-20}`} stroke={colors.skirtTrim} strokeWidth="3"/>
+      <path d="M-16 0H16" transform={`translate(${ankle} ${sole-15}) rotate(${Math.atan2(knee-ankle, sole-15-y)*180/Math.PI})`} stroke="#432834" strokeWidth="3"/>
+    </g>}
+    <path d={`M${ankle-29} ${sole-6}q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3`} stroke="#432834" opacity=".72" strokeWidth="1.1"/>
   </g>;
 }
