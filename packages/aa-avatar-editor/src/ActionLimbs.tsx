@@ -132,7 +132,7 @@ export function ProfileLeg({ pose: p, colors, sign, pants, denim, gear }: { gear
     <path transform={pivot} d="M-11 -4q-2 5 -13 6c-9 1 -9 12 0 13h28q12 0 7 -19Z" stroke={ink} fill={skin} strokeWidth="2.7"/>
     {!pants && <path d={d} stroke={skin} strokeWidth="24"/>}
     <g transform={pivot}><g transform="translate(0 15)"><Footwear side gear={gear} covered={pants}/></g></g>
-    {pants && gear?.shoes === undefined && gear?.socks === undefined && <circle cx={ankle} cy={end} r="11" fill={skin}/>}
+    {pants && gear?.shoes === undefined && <circle cx={ankle} cy={end} r="11" fill={skin}/>}
     {pants && <g>
       {sign < 0 && p.sit < .01 ? <>
         <path d={d} stroke={ink} strokeWidth="36" strokeLinecap="butt"/>
@@ -141,6 +141,6 @@ export function ProfileLeg({ pose: p, colors, sign, pants, denim, gear }: { gear
       {denim ? <path d="M-13 -5H13" transform={`translate(${ankle} ${end}) rotate(${angle*180/Math.PI})`} stroke={colors.skirtTrim} strokeWidth="6"/> : <path d={`M0 262Q${knee} ${y-5} ${knee} ${y}L${ankle+4*Math.sin(angle)} ${end-4*Math.cos(angle)}`} stroke={colors.skirtTrim} strokeWidth="3"/>}
       <path d="M-16 0H16" transform={`translate(${ankle} ${sole-15}) rotate(${angle*180/Math.PI})`} stroke={ink} strokeWidth="3"/>
     </g>}
-    {gear?.shoes === undefined && gear?.socks === undefined && <path transform={pivot} d="M-29 9q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3" stroke={ink} opacity=".72" strokeWidth="1.1"/>}
+    {gear?.shoes === undefined && <path transform={pivot} d="M-29 9q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3" stroke={ink} opacity=".72" strokeWidth="1.1"/>}
   </g>;
 }

@@ -1,5 +1,6 @@
 import { wardrobeTags } from './wardrobeTags';
-import { BaseAvatar } from './BaseAvatar';
+import { PartThumbnail } from './PartThumbnail';
+import { avatarText } from './avatarText';
 import { options, type Equipment } from './equipment';
 import { decodeLook } from './svg';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -20,6 +21,7 @@ export interface AvatarEditorProps {
   value: unknown;
   catalog: AvatarEditorCatalog;
   onSave: (selection: AvatarSelection) => void;
+  locale?: string;
   compact?: boolean;
   previewHeader?: ReactNode;
 }
@@ -72,7 +74,8 @@ function hsvToHex({ h, s, v }: HsvColor): string {
   return `#${channel(r)}${channel(g)}${channel(b)}`;
 }
 
-function ColorField({ field, value, dualColor, palette, disabled, bare = false, allowCustom = false, slotLabel, onSelect, onReset }: {
+function ColorField({ text, field, value, dualColor, palette, disabled, bare = false, allowCustom = false, slotLabel, onSelect, onReset }: {
+  text: (name: string) => string;
   field: AvatarEditorColorField;
   value?: string;
   dualColor: boolean;
@@ -120,22 +123,22 @@ function ColorField({ field, value, dualColor, palette, disabled, bare = false, 
     const h = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1) * 360;
     applyHsv({ ...hsv, h });
   };
-  const baseLabel = colorKey === 'Arm' ? label('avatarEditor.skinColor', '肤色') : slotLabel ?? colorKey;
+  const baseLabel = colorKey === 'Arm' ? label('avatarEditor.skinColor', text('肤色')) : slotLabel ?? colorKey;
   const channelLabel = field.channel === 'secondary'
-    ? label('avatarEditor.secondaryColor', '第二色')
-    : dualColor ? label('avatarEditor.primaryColor', '第一色') : undefined;
+    ? label('avatarEditor.secondaryColor', text('第二色'))
+    : dualColor ? label('avatarEditor.primaryColor', text('第一色')) : undefined;
   const displayLabel = channelLabel ?? baseLabel;
   return (
     <fieldset className="aa-avatar-editor__field" disabled={disabled} aria-label={displayLabel}>
-      {!bare && <legend className="aa-avatar-editor__field-label" title={colorKey === 'Arm' ? '肤色 · Arm' : colorKey}>{displayLabel}</legend>}
-      <div className="aa-avatar-editor__swatches" role="group" aria-label={`${displayLabel} · ${label('avatarEditor.presetColors', '预设颜色')}`}>
+      {!bare && <legend className="aa-avatar-editor__field-label" title={displayLabel}>{displayLabel}</legend>}
+      <div className="aa-avatar-editor__swatches" role="group" aria-label={`${displayLabel} · ${label('avatarEditor.presetColors', text('预设颜色'))}`}>
         <Button
           type="button"
           size="icon"
           variant="ghost"
           className="aa-avatar-editor__swatch aa-avatar-editor__swatch--default"
-          aria-label={`${displayLabel} · ${label('avatarEditor.defaultColor', '默认颜色')}`}
-          title={label('avatarEditor.defaultColor', '默认颜色')}
+          aria-label={`${displayLabel} · ${label('avatarEditor.defaultColor', text('默认颜色'))}`}
+          title={label('avatarEditor.defaultColor', text('默认颜色'))}
           aria-pressed={value === undefined}
           onClick={onReset}
         >
@@ -151,7 +154,7 @@ function ColorField({ field, value, dualColor, palette, disabled, bare = false, 
             size="icon"
             variant="ghost"
             className="aa-avatar-editor__swatch"
-            aria-label={`${displayLabel} · ${label('avatarEditor.presetColors', '预设颜色')} ${index + 1}`}
+            aria-label={`${displayLabel} · ${label('avatarEditor.presetColors', text('预设颜色'))} ${index + 1}`}
             aria-pressed={value === color}
             title={displayLabel}
             onClick={() => onSelect(color)}
@@ -167,8 +170,8 @@ function ColorField({ field, value, dualColor, palette, disabled, bare = false, 
                 size="icon"
                 variant="ghost"
                 className="aa-avatar-editor__swatch aa-avatar-editor__swatch--custom"
-                aria-label={`${displayLabel} · ${label('avatarEditor.customColor', '自定义颜色')}`}
-                title={label('avatarEditor.customColor', '自定义颜色')}
+                aria-label={`${displayLabel} · ${label('avatarEditor.customColor', text('自定义颜色'))}`}
+                title={label('avatarEditor.customColor', text('自定义颜色'))}
                 aria-pressed={!!value && !palette.includes(value)}
                 disabled={disabled}
               >
@@ -176,11 +179,11 @@ function ColorField({ field, value, dualColor, palette, disabled, bare = false, 
               </Button>
             </PopoverTrigger>
             <PopoverContent className="aa-avatar-editor__color-popover" side="bottom" align="start">
-              <p className="aa-avatar-editor__custom-color-title">{label('avatarEditor.customColor', '自定义颜色')}</p>
+              <p className="aa-avatar-editor__custom-color-title">{label('avatarEditor.customColor', text('自定义颜色'))}</p>
               <div
                 ref={svRef}
                 className="aa-avatar-editor__sv"
-                aria-label={`${displayLabel} · ${label('avatarEditor.customColor', '自定义颜色')}`}
+                aria-label={`${displayLabel} · ${label('avatarEditor.customColor', text('自定义颜色'))}`}
                 style={{
                   background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))`,
                 }}
@@ -202,7 +205,7 @@ function ColorField({ field, value, dualColor, palette, disabled, bare = false, 
               <div
                 ref={hueRef}
                 className="aa-avatar-editor__hue"
-                aria-label={label('avatarEditor.hue', '色相')}
+                aria-label={label('avatarEditor.hue', text('色相'))}
                 onPointerDown={event => {
                   event.currentTarget.setPointerCapture(event.pointerId);
                   updateHue(event.clientX);
@@ -223,7 +226,7 @@ function ColorField({ field, value, dualColor, palette, disabled, bare = false, 
                 <input
                   type="text"
                   className="aa-avatar-editor__hex-input"
-                  aria-label={`${displayLabel} · ${label('avatarEditor.hexValue', 'HEX')}`}
+                  aria-label={`${displayLabel} · ${label('avatarEditor.hexValue', text('HEX'))}`}
                   value={customColor}
                   maxLength={7}
                   spellCheck={false}
@@ -312,11 +315,11 @@ function CategoryIcon({ id }: { id: string }) {
 }
 
 const categories = {
-  appearance: { title: '面容', parts: ['face', 'brows', 'smile', 'mood', 'beard'] },
+  appearance: { title: '面容', parts: ['face', 'brows', 'smile', 'beard'] },
   eye: { title: '眼睛', parts: ['eyes', 'pupil', 'lashes', 'glint'] },
   hair: { title: '发型', parts: ['hair'] },
   outfit: { title: '服装', parts: ['set', 'top', 'skirt'] },
-  shoes: { title: '鞋袜', parts: ['shoes', 'socks'] },
+  shoes: { title: '鞋子', parts: ['shoes'] },
   accessory: { title: '配饰', parts: ['hat', 'glasses', 'ear'] },
 } as const;
 
@@ -324,7 +327,7 @@ type Category = keyof typeof categories;
 type Part = typeof categories[Category]['parts'][number];
 const names: Record<Part, string> = {
   ...portraitLabels, hair: '发型', set: '套装', top: '上装', skirt: '下装',
-  mood: '表情', beard: '胡须', shoes: '鞋子', socks: '袜子', hat: '帽子', glasses: '眼镜', ear: '耳饰',
+  beard: '胡须', shoes: '鞋子', hat: '帽子', glasses: '眼镜', ear: '耳饰',
 };
 
 
@@ -378,7 +381,8 @@ function Preview({ look, direction }: { look: BaseLook; direction: ClipDirection
   return <AnimatedBase direction={direction} look={look} action={action}/>;
 }
 
-function WardrobePanel({ look, change }: {
+function WardrobePanel({ look, change, text }: {
+  text: (name: string) => string;
   look: BaseLook;
   change: (look: BaseLook) => void;
 }) {
@@ -392,20 +396,12 @@ function WardrobePanel({ look, change }: {
   const gear = { ...look.gear };
   const style = hairStyle(look.hairId);
   const card = (name: string, next: BaseLook, selected: boolean) => {
-    const preview = { ...next, gear: { ...next.gear } };
-    if (category === 'hair') delete preview.gear.hat;
-    if (category === 'shoes') { preview.skirt = true; preview.bottomId = 'shorts'; }
-    if (part === 'socks') delete preview.gear.shoes;
-    if (part in portraitOptions) delete preview.gear.mood;
+    const title = text(name);
     return <button type="button" key={name} className="aa-avatar-editor__style-card"
-      aria-pressed={selected} onClick={() => change(next)}>
+      aria-label={title} title={title} aria-pressed={selected} onClick={() => change(next)}>
       <span className="aa-avatar-editor__style-thumb">
-        <BaseAvatar direction="F" look={preview}
-          viewBox={category === 'shoes' ? '-62 268 124 124' : part === 'top' ? '-110 175 220 220'
-            : part === 'skirt' ? '-100 214 200 200' : category === 'eye' ? '-95 33 190 190'
-            : category === 'appearance' || category === 'accessory' || category === 'hair' ? '-148 -46 296 272' : undefined}/>
+        <PartThumbnail part={part} look={next} empty={['取下','无发','赤脚'].includes(name)}/>
       </span>
-      <span className="aa-avatar-editor__style-name">{name}</span>
     </button>;
   };
   function choices() {
@@ -435,7 +431,7 @@ function WardrobePanel({ look, change }: {
     const cleared = {...gear};
     delete cleared[slot];
     return <>
-      {card(slot === 'mood' ? '自然' : '取下', {...look, gear: cleared}, gear[slot] === undefined)}
+      {card(slot === 'shoes' ? '赤脚' : '取下', {...look, gear: cleared}, gear[slot] === undefined)}
       {options[slot].map((name, i) => (visible(name) || gear[slot] === i) && card(name, {...look, gear: {...gear, [slot]: i}}, gear[slot] === i))}
     </>;
   }
@@ -448,41 +444,42 @@ function WardrobePanel({ look, change }: {
     else change({...look, dyes: {...look.dyes, [dye]: color ?? defaultDyes[dye]}});
   };
   return <div className="aa-avatar-editor__panel">
-    <nav className="aa-avatar-editor__categories" aria-label="分类">
+    <nav className="aa-avatar-editor__categories" aria-label={text('分类')}>
       {(Object.keys(categories) as Category[]).map(id =>
         <button key={id} type="button" className="aa-avatar-editor__category" aria-pressed={category === id}
           onClick={() => {
             setCategory(id);
             setPart(categories[id].parts[0]);
           }}>
-          <CategoryIcon id={id}/><span className="aa-avatar-editor__category-label">{categories[id].title}</span>
+          <CategoryIcon id={id}/><span className="aa-avatar-editor__category-label">{text(categories[id].title)}</span>
         </button>)}
     </nav>
     <div className="aa-avatar-editor__body">
       <div className="aa-avatar-editor__filters">
-        {parts.map(key =>
-          <button type="button" key={key} aria-pressed={part === key} onClick={() => setPart(key)}>{names[key]}</button>)}
+        {parts.length > 1 && parts.map(key =>
+          <button type="button" key={key} aria-pressed={part === key} onClick={() => setPart(key)}>{text(names[key])}</button>)}
         <button type="button" className="aa-avatar-editor__all" aria-pressed={all}
-          onClick={() => setAll(!all)}>全部款式</button>
+          onClick={() => setAll(!all)}>{text('全部')}</button>
       </div>
       {part === 'top' && look.top && <div className="aa-avatar-editor__filters">
         {(Object.keys(sleeves) as Array<keyof typeof sleeves>).map(sleeve =>
           <button key={sleeve} type="button" aria-pressed={(look.sleeve ?? 'none') === sleeve}
-            onClick={() => change({...look, sleeve})}>{sleeves[sleeve]}</button>)}
-        <button type="button" aria-pressed={tuckedHem(look)} onClick={() => change({...look, tucked: !tuckedHem(look)})}>扎衣摆</button>
+            onClick={() => change({...look, sleeve})}>{text(sleeves[sleeve])}</button>)}
+        <button type="button" aria-pressed={tuckedHem(look)} onClick={() => change({...look, tucked: !tuckedHem(look)})}>{text('扎衣摆')}</button>
       </div>}
-      {dye && <ColorField key={'color-' + dye} field={{key: dye, channel: 'primary'}} disabled={false}
-        slotLabel={{skin:'肤色', eyes:'瞳色', hair:'发色', top:'上衣颜色', skirt:'下装颜色', beard:'胡须颜色'}[dye]}
+      {dye && <ColorField text={text} key={'color-' + dye} field={{key: dye, channel: 'primary'}} disabled={false}
+        slotLabel={text({skin:'肤色', eyes:'瞳色', hair:'发色', top:'上衣颜色', skirt:'下装颜色', beard:'胡须颜色'}[dye])}
         value={dye === 'beard' ? look.beardColor : look.dyes[dye]} dualColor={false} allowCustom
         palette={avatarEditorColorPalette(dye === 'skin' ? 'Arm' : dye === 'eyes' ? 'Eyes' :
           dye === 'beard' || dye === 'hair' ? 'Hair' : 'Cloth')}
         onSelect={setDye} onReset={() => setDye()}/>}
-      <div key={part} className="aa-avatar-editor__styles" role="group" aria-label={names[part]}>{choices()}</div>
+      <div key={part} className="aa-avatar-editor__styles" role="group" aria-label={text(names[part])}>{choices()}</div>
     </div>
   </div>;
 }
 
-export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}: AvatarEditorProps) {
+export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false,locale='zh'}: AvatarEditorProps) {
+  const text = (name: string) => avatarText(locale, name);
   const model = useMemo(() => createSaveModel(catalog), [catalog]);
   const contract = validateAvatarSelection(value);
   const readiness = getAvatarSaveReadiness(value, model);
@@ -517,9 +514,9 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
   return (
     <section className={`aa-avatar-editor${compact ? ' aa-avatar-editor--compact' : ''}`} aria-labelledby={`${editorId}-title`}>
       <header className="aa-avatar-editor__header">
-        <h2 id={`${editorId}-title`}>{label('avatarEditor.title', '形象编辑')}</h2>
+        <h2 id={`${editorId}-title`}>{label('avatarEditor.title', text('形象编辑'))}</h2>
         <span className="aa-avatar-editor__status" role="status" data-ready={ready}>
-          {ready ? label('avatarEditor.ready', '可保存') : label('avatarEditor.blocked', '需要处理')}
+          {ready ? label('avatarEditor.ready', text('可保存')) : label('avatarEditor.blocked', text('需要处理'))}
         </span>
       </header>
 
@@ -527,18 +524,18 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
         <div className="aa-avatar-editor__preview">
           <div className="aa-avatar-editor__preview-header">
             {previewHeader}
-            <div className="aa-avatar-editor__gender" role="group" aria-label="头像性别">
+            <div className="aa-avatar-editor__gender" role="group" aria-label={text('头像性别')}>
               {(['male', 'female'] as const).map(gender =>
                 <button key={gender} type="button" aria-pressed={baseLook.gender === gender}
-                  onClick={() => switchGender(gender)}>{gender === 'male' ? '男' : '女'}</button>)}
+                  onClick={() => switchGender(gender)}>{text(gender === 'male' ? '男' : '女')}</button>)}
             </div>
           </div>
           <div className="aa-avatar-editor__stage">
-            <div className="aa-avatar-editor__viewport" role="region" aria-label={label('avatarEditor.preview', '形象预览')}>
+            <div className="aa-avatar-editor__viewport" role="region" aria-label={label('avatarEditor.preview', text('形象预览'))}>
               <Preview direction={direction} look={baseLook}/>
             </div>
           </div>
-          <div className="aa-avatar-editor__directions" role="group" aria-label={label('avatarEditor.directions', '预览方向')}>
+          <div className="aa-avatar-editor__directions" role="group" aria-label={label('avatarEditor.directions', text('预览方向'))}>
             {AVATAR_EDITOR_DIRECTIONS.map((item) => (
               <Button
                 key={item}
@@ -549,35 +546,35 @@ export function AvatarEditor({value,catalog,onSave,previewHeader,compact=false}:
                 size="sm"
                 variant={direction === item ? 'primary' : 'default'}
                 aria-pressed={direction === item}
-                aria-label={`${DIRECTION_LABELS[item]} · ${item}`}
-                title={`${DIRECTION_LABELS[item]}（${item}）`}
+                aria-label={`${text(DIRECTION_LABELS[item])} · ${item}`}
+                title={`${text(DIRECTION_LABELS[item])}（${item}）`}
                 onKeyDown={handleDirectionKey}
                 onClick={() => setDirection(item)}
               >
-                {DIRECTION_LABELS[item]}
+                {text(DIRECTION_LABELS[item])}
               </Button>
             ))}
           </div>
         </div>
 
-        <WardrobePanel key={baseLook.gender} look={baseLook} change={setBaseLook}/>
+        <WardrobePanel key={baseLook.gender} look={baseLook} change={setBaseLook} text={text}/>
       </div>
 
       {!ready && readiness.errors.length > 0 && (
         <details className="aa-avatar-editor__diagnostics">
-          <summary>{label('avatarEditor.validationErrors', '查看校验错误')}</summary>
+          <summary>{label('avatarEditor.validationErrors', text('查看校验错误'))}</summary>
           <ul>{readiness.errors.map((error) => <li key={error}>{error}</li>)}</ul>
         </details>
       )}
       {model.errors.length > 0 && (
         <details className="aa-avatar-editor__diagnostics">
-          <summary>{label('avatarEditor.catalogErrors', '目录包含无效条目')}</summary>
+          <summary>{label('avatarEditor.catalogErrors', text('目录包含无效条目'))}</summary>
           <ul>{model.errors.map((error) => <li key={error}>{error}</li>)}</ul>
         </details>
       )}
 
       <footer className="aa-avatar-editor__footer">
-        <Button variant="primary" disabled={!ready} onClick={save}>{label('avatarEditor.save', '保存形象')}</Button>
+        <Button variant="primary" disabled={!ready} onClick={save}>{label('avatarEditor.save', text('保存'))}</Button>
       </footer>
     </section>
   );
