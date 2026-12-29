@@ -5,10 +5,13 @@ export const defaultDyes = {
   skin: '#ffdfcc', hair: '#502c31', eyes: '#934e39', top: '#ffaf75', skirt: '#426780',
 };
 export type Dyes = typeof defaultDyes;
+export const sleeves = { none: '无袖', short: '短袖', long: '长袖' } as const;
+export type Sleeve = keyof typeof sleeves;
 export interface BaseLook {
   hair: boolean;
   hairId?: string;
   top: boolean;
+  sleeve?: Sleeve;
   skirt: boolean;
   dyes: Dyes;
   portrait?: Portrait;
@@ -27,9 +30,10 @@ export function readLook(value: unknown): BaseLook | undefined {
   }
   const portrait = readPortrait((value as Partial<BaseLook>).portrait);
   if (!portrait) return;
-  const { hairId } = value as Partial<BaseLook>;
+  const { sleeve, hairId } = value as Partial<BaseLook>;
+  if (sleeve !== undefined && (typeof sleeve !== 'string' || !Object.hasOwn(sleeves, sleeve))) return;
   if (hairId !== undefined && (typeof hairId !== 'string' || hairStyle(hairId).id !== hairId)) return;
-  return { hair, top, skirt, dyes: clean, ...('portrait' in value ? { portrait } : {}), ...(hairId ? {hairId} : {}) };
+  return { hair, top, skirt, dyes: clean, ...(sleeve ? {sleeve} : {}), ...('portrait' in value ? { portrait } : {}), ...(hairId ? {hairId} : {}) };
 }
 
 function shade(hex: string, fraction: number) {
@@ -43,6 +47,7 @@ function shade(hex: string, fraction: number) {
 export function palette(dyes: Dyes) {
   return {
     ...dyes,
+    hairOutline: shade(dyes.hair, -0.74),
     hairMid: shade(dyes.hair, -0.13), hairShade: shade(dyes.hair, -0.35), hairLight: shade(dyes.hair, 0.24),
     hairGlint: shade(dyes.hair, 0.75), eyeLight: shade(dyes.eyes, 0.42),
     skinShade: shade(dyes.skin, -0.18), skinLight: shade(dyes.skin, 0.4),

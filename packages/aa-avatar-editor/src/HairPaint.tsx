@@ -20,7 +20,7 @@ export function HairPaint({ colors: c, path, children }: {
         <stop offset=".83" stopColor={c.hairMid}/><stop offset="1" stopColor={c.hairShade}/>
       </radialGradient>
     </defs>
-    <path d={path} fill={`url(#${id}base)`} stroke="#351e27" strokeWidth="2.6"/>
+    <path d={path} fill={`url(#${id}base)`} stroke={c.hairOutline} strokeWidth="2.6"/>
     <g clipPath={`url(#${id})`}>
       {children}
       <rect x="-150" y="-48" width="300" height="370" fill={`url(#${id}paper)`} opacity=".115" stroke="none"/>

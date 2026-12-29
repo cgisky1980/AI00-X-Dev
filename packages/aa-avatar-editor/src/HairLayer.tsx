@@ -16,7 +16,6 @@ interface Props {
   mirrored?: boolean;
 }
 
-const outline = '#351e27';
 const crown = {
   close: 'Q-91 41 -46 21Q-10 2 37 15Q92 31 87 107',
   texture: 'L-98 78L-85 79L-91 48L-77 52Q-53 6 -10 15L13 2L11 11Q61 9 80 52L93 43L88 72L98 78L87 107',
@@ -194,7 +193,7 @@ function Locks({ style, colors, layer, swing = 0, tailSwing = swing }: Props) {
   return <>{pair.map(sign => (
     <g key={sign} data-part={side ? layer === 'side' ? 'near-lock' : 'far-lock' : 'lock'}
       transform={`scale(${sign} 1) translate(${x} ${far ? y - 6 : y}) rotate(${angle + motion * sign}) scale(${far ? .92 : 1})`}
-      stroke={outline} strokeWidth="3" fill={far ? colors.hairMid : colors.hair}>
+      stroke={colors.hairOutline} strokeWidth="3" fill={far ? colors.hairMid : colors.hair}>
       {style.id === 'jade' ? <g transform="translate(-22 -5) scale(.88)" stroke="none">
         <Knot colors={colors}/>
         <path d="M-48 6L47 -11" stroke={colors.hairGlint} strokeWidth="3"/>
