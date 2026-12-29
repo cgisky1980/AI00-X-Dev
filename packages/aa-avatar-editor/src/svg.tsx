@@ -37,3 +37,5 @@ export function hasSvgAvatar(data: string | null) {
 
 export { hairStyles } from './hair';
 export { outfits, baseLookDefault } from './wardrobe';
+export { wardrobeTags } from './wardrobeTags';
+export { options as equipmentOptions } from './equipment';

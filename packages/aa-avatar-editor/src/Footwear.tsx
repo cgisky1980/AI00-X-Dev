@@ -14,8 +14,31 @@ const shoes = [
   ['#9e7151',29,'M-12 -22H12'],
   ['#3b8b86',12,'M-14 -4L0 -11L14 -4'],
   ['#986440',10,'M-14 -9L0 -3L14 -9'],
+  ['#4e352e',16,'M-12 -7Q0 -13 12 -7M-5 -12L5 -9M5 -12L-5 -9'],
+  ['#382e31',28,'M-9 -23L-7 -12M9 -23L7 -12'],
+  ['#95713d',20,'M-12 -7L-5 -15L2 -8L9 -15M-10 -4H12'],
+  ['#b13938',26,'M-10 -21H10M-10 -16L10 -8M10 -16L-10 -8'],
+  ['#58382a',17,'M-14 -7Q0 -4 14 -7M-7 -13H7M-6 -10H6'],
+  ['#905534',30,'M-12 -25H12M-8 -20L8 -15L-8 -10L8 -6M8 -20L-8 -15L8 -10L-8 -6'],
+  ['#635346',27,'M-11 -21H11V-16H-11ZM-11 -12H11V-7H-11Z'],
+  ['#303344',17,'M-13 -6L-6 -11L3 -8L13 -12'],
+  ['#557082',14,'M-14 -8Q0 -14 14 -8M-14 -5H14'],
+  ['#7b4a54',37,'M-9 -30L9 -19L-9 -8M9 -30L-9 -19L9 -8'],
+  ['#ab5471',16,'M0 -8Q-14 -20 -10 -6L0 -8Q14 -20 10 -6Z'],
+  ['#693450',13,'M-12 -11L0 -5L12 -11'],
+  ['#a03f43',16,'M-9 -6Q6 -6 6 -14M1 -9Q-9 -15 -4 -9M4 -10Q12 -12 10 -6Z'],
+  ['#a9747a',14,'M-10 -10H10M-3 -10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0'],
+  ['#725541',19,'M-12 -13H12M-3 -16H4V-10H-3Z'],
+  ['#986478',20,'M-14 -6H14M-9 -14H9M-9 -10H9'],
 ] as const;
-const lengths = [13,22,33,35,46,36,30,34];
+const lengths = [13,22,33,35,46,36,30,34,23,46,31,35,44,40,36,38,42,39];
+const cuffs = [
+  'M-9 2L0 7L9 2','M-12 4H12M-8 8V21M8 8V21','M-12 9L-5 2L3 9L9 3',
+  'M-12 4H12M-12 9H12M-12 14H12','M-12 3H12M-10 9H10V23H-10Z',
+  'M-12 2q3 10 6 0t6 0t6 0t6 0M-10 10H10','M-8 2L8 12V2L-8 12Z',
+  'M0 1L2 6L7 6L3 9L5 14L0 11L-5 14L-3 9L-7 6L-2 6Z','M-7 3V16M0 3V16M7 3V16',
+  'M0 2L7 8L0 14L-7 8ZM0 14L6 20L0 26L-6 20Z',
+];
 const cream = '#fff3dc';
 
 // Origin is the floor under the ankle. Profile shoes share the rotating foot frame.
@@ -39,14 +62,14 @@ export function Footwear({ gear, side=false, rear=false, sole=false, covered=fal
   return <g data-part="footwear" stroke={ink} strokeWidth="2.4" strokeLinejoin="round">
     {socks !== undefined && y>top && <g transform={`translate(0 ${-y})`}>
       <path d={`M-13 0H13L11 ${y-6}H-11Z`} fill={cream}/>
-      <path d={socks===3 ? 'M-12 4H12M-12 9H12' : socks===5 ? 'M-10 8L0 2L10 8L0 15Z' : socks===6 ? 'M-13 1q4 -8 8 0q5 -8 10 0q4 -8 8 0' : 'M-11 4H11'} fill="none" stroke={socks===6 ? cream : shoe ? color : ink}/>
+      <path d={socks>=8 ? cuffs[socks-8] : socks===3 ? 'M-12 4H12M-12 9H12' : socks===5 ? 'M-10 8L0 2L10 8L0 15Z' : socks===6 ? 'M-13 1q4 -8 8 0q5 -8 10 0q4 -8 8 0' : 'M-11 4H11'} fill="none" stroke={shoe ? color : ink}/>
       {socks===7 && [-7,0,7].map(x=><circle key={x} cx={x} cy={x?11:7} r="2" fill={shoe ? color : ink} stroke="none"/>)}
     </g>}
     <path d={side ? `M-13 -${top}H13L15 -2Q14 3 9 3H-31Q-39 -5 -30 -12L-13 -17Z`
       : `M-13 -${top}H13L15 -16Q27 -6 20 2Q5 6 -15 2Q-21 -6 -13 -16Z`} fill={color}/>
     {shoe && <>
       <path d={side ? 'M-33 -2H13' : 'M-15 -2Q1 1 20 -2'} stroke={cream} fill="none" strokeWidth="3"/>
-      <path d={rear ? 'M-5 -14V-5H5V-14' : detail} transform={side ? 'translate(-8 0)' : undefined} stroke={cream} fill="none" strokeWidth={id===9?6:2.1}/>
+      <path d={rear ? 'M-5 -14V-5H5V-14' : detail} transform={covered && h>18 ? `scale(1 ${18/h})` : side && h<=20 ? 'translate(-8 0)' : undefined} stroke={cream} fill="none" strokeWidth={id===9?6:2.1}/>
     </>}
   </g>;
 }

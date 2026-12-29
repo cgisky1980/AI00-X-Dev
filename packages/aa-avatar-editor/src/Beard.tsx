@@ -23,9 +23,14 @@ export function BeardPicker({look,onChange}:{look:BaseLook;onChange:(look:BaseLo
 
 export function Beard({look,side=false}:{look:BaseLook;side?:boolean}) {
   const id=look.gear?.beard;
-  if(id===undefined)return null;
+  if(look.gender==='female' || id===undefined)return null;
   const color=look.beardColor??look.dyes.hair;
-  const chin=[183,180,190,183,188,178][look.portrait?.face??0];
+  const chin=[183,180,190,183,188,178,186,186,193,171,190,187,175][look.portrait?.face??0];
+  if (id===6) return <path data-part="beard" fill={color} stroke={ink} strokeWidth="1.5"
+    d={side?'M-75 144Q-65 138 -54 146L-57 150L-73 147Z':'M-23 147Q-9 137 0 142Q9 137 23 147L4 146L0 144L-4 146Z'}/>;
+  if (id===7) return <path data-part="beard" fill={color} stroke={ink} strokeWidth="1.5"
+    transform={`translate(0 160) scale(1 ${(chin-160)/23}) translate(0 -160)`}
+    d={side?'M-71 164Q-59 170 -36 162L-46 181L-56 192L-61 185L-69 187Z':'M-36 161Q0 178 36 161L25 180L11 191L0 183L-11 191L-25 180Z'}/>;
   const long=id===5;
   const curl=id===2;
   if(id===0)return <g data-part="beard" stroke={color} strokeWidth="2" opacity=".83"

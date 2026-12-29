@@ -1,5 +1,5 @@
 import type { AvatarSelection } from 'aa-avatar-contracts';
-import { baseLookDefault, hairStyles, outfits, type BaseLook } from 'aa-avatar-editor/svg';
+import { baseLookDefault, wardrobeTags, equipmentOptions, hairStyles, outfits, type BaseLook } from 'aa-avatar-editor/svg';
 
 /** NPC 只使用作者预设组合；不提供取色器，也不生成随机 HSL。 */
 export const NPC_LOOK_PRESETS = [
@@ -38,12 +38,17 @@ export function buildNpcSelection(base: AvatarSelection, options: { memberId: nu
   const random = mulberry32(options.memberId);
   const preset = NPC_LOOK_PRESETS.find(item=>item.id===(options.presetId ?? npcPresetId(options.memberId))) ?? NPC_LOOK_PRESETS[0];
   const hair = hairStyles[Math.floor(random()*hairStyles.length)];
-  const [,topId,sleeve,bottomId] = outfits[Math.floor(random()*outfits.length)];
+  const gender = hair.group === '男款' ? 'male' : 'female';
+  const choices = outfits.filter(([name]) => !wardrobeTags[name] || wardrobeTags[name] === gender);
+  const [,topId,sleeve,bottomId] = choices[Math.floor(random()*choices.length)];
+  const shoes = equipmentOptions.shoes.flatMap((name, i) =>
+    !wardrobeTags[name] || wardrobeTags[name] === gender ? [i] : []);
   const {Arm,Hair,Top,Bottom} = preset.colors;
   const look:BaseLook = {
+    gender, portrait:gender === 'male' ? {face:6,brows:1,eyes:12,lashes:1,glint:2,pupil:0,smile:0} : undefined,
     hair:true, hairId:hair.id, top:true, topId, sleeve, skirt:true, bottomId,
     dyes:{...baseLookDefault.dyes,skin:Arm,hair:Hair,top:Top,skirt:Bottom},
-    gear:{ shoes:Math.floor(random()*12), ...(random()<.2 ? {beard:Math.floor(random()*6)} : {}) },
+    gear:{ shoes:shoes[Math.floor(random()*shoes.length)], ...(gender === 'male' && random()<.2 ? {beard:Math.floor(random()*equipmentOptions.beard.length)} : {}) },
   };
   return {...base,svgLook:JSON.stringify(look)};
 }

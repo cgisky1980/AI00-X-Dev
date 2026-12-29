@@ -76,9 +76,10 @@ const catalog: readonly (readonly Style[])[] = [
 ];
 // Keep the full catalog for saved looks. Only the starter styles appear in the picker.
 const starter = {
-  男款: ['fade', 'rookie', 'ranger', 'poet', 'ronin', 'jade'],
-  女款: ['chestnut', 'fin', 'rain', 'fall', 'idol', 'ballet'],
+  男款: ['fade', 'rookie', 'ranger', 'poet', 'ronin', 'jade', 'crew', 'kpop', 'hawk', 'perm'],
+  女款: ['chestnut', 'fin', 'rain', 'fall', 'idol', 'ballet', 'runner', 'rye', 'panda', 'rose'],
 };
+const shared = ['ivy', 'wind', 'linen', 'tea'];
 const allStyles = catalog.flatMap((items, index) =>
   items.map(([id, name, cut, fringe]) => ({
     id, name, cut, fringe,
@@ -86,7 +87,8 @@ const allStyles = catalog.flatMap((items, index) =>
   })));
 export type HairStyle = typeof allStyles[number];
 const byId = new Map(allStyles.map(style => [style.id, style]));
-export const hairStyles = groups.flatMap(group => starter[group].map(id => byId.get(id)!));
+export const hairStyles = [...groups.flatMap(group => starter[group]), ...shared].map(id => byId.get(id)!);
+export const sharedHair = new Set(shared);
 export function hairStyle(id?: string) {
   return byId.get(id ?? 'chestnut') ?? hairStyles[0];
 }
