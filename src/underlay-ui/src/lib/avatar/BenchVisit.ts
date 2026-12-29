@@ -2,6 +2,8 @@ import type { BenchSeat } from '../../components/landscape/ParkBench';
 import type { AvatarRenderTarget } from './InstalledAvatarView';
 
 const TRANSITION_MS = 1000;
+// In the front-facing SVG pose the soles extend just below the seat contact.
+const SEATED_FEET_BELOW_SEAT = 4;
 const ACTIVITIES = ['SitIdle', 'SitListening', 'SitScenicGaze'];
 
 export class BenchVisit {
@@ -33,7 +35,7 @@ export class BenchVisit {
     const progress = Math.max(0, Math.min(1, this.elapsed / TRANSITION_MS));
     const seated = this.phase === 'seated' ? 1 : this.phase === 'standing' ? 1 - progress : progress;
     const startY = this.phase === 'sitting' ? lawnY + (this.entry?.feetY ?? 0) : standingFeetY;
-    const feetY = startY + (seatY + 22 - startY) * seated;
+    const feetY = startY + (seatY + SEATED_FEET_BELOW_SEAT - startY) * seated;
     const center = this.phase === 'sitting' ? x + (this.entry?.x ?? 0) * (1 - progress) : x;
     if (this.phase === 'sitting' && this.elapsed >= TRANSITION_MS) {
       this.phase = 'seated';

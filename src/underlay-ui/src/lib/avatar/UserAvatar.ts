@@ -120,10 +120,8 @@ export class UserAvatar {
       controller.stop();
       Matter.Body.setVelocity(body, { x: 0, y: 0 });
       Matter.Sleeping.set(body, true);
-      const bounds = this.target.view.getBounds();
-      const x = (bounds.minX + bounds.maxX) / 2;
-      this.target.alignPose(x, bounds.maxY);
-      visit.arrive(x, bounds.maxY);
+      this.syncPhysics();
+      visit.arrive(this.target.view.x, this.target.view.y);
     });
   }
 
