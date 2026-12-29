@@ -1,29 +1,34 @@
 import { Eye } from './Eye';
 import { faces, brows, smiles, neutral, type Portrait } from './portrait';
-import { BackHair, Behind, Fringe, SideHair } from './ChestnutBob';
+import { Hair } from './HairLayer';
+import { hairStyle } from './hair';
 
 import { samplePose, type Pose } from './motion';
 export type BaseDirection = 'F' | 'B' | 'L' | 'R';
 import { palette, type BaseLook, type Palette } from './wardrobe';
 
 // Approved B proportions. Keep the origin on the body centerline for wearable layers.
-export function BaseAvatar({ direction, look, pose = samplePose('still', 0) }: { direction: BaseDirection; look: BaseLook; pose?: Pose }) {
+export function BaseAvatar({ direction, look, pose = samplePose('still', 0), portraitOnly = false }: {
+  direction: BaseDirection; look: BaseLook; pose?: Pose; portraitOnly?: boolean;
+}) {
   const portrait = look.portrait ?? neutral;
   const colors = palette(look.dyes);
+  const hair = { colors, style: hairStyle(look.hairId), swing: pose.swing * 4 + pose.sway * 2 };
   const side = direction === 'L' || direction === 'R';
   const { lift, sway } = pose;
   const tilt = `translate(0 ${pose.rise}) rotate(${pose.nod} 0 175)`;
   return (
-    <svg viewBox="-200 -29 400 400" width="100%" height="100%" aria-hidden="true"
+    <svg viewBox={portraitOnly ? '-165 -28 330 330' : '-210 -48 420 420'} width="100%" height="100%" aria-hidden="true"
       strokeLinecap="round" strokeLinejoin="round" fill="#56454a">
       <g transform={`translate(0 ${pose.y})`}>
       {side ? (
         <g transform={direction === 'R' ? 'scale(-1 1)' : undefined}>
+          {look.hair && <g transform={tilt}><Hair {...hair} layer="profileBack"/></g>}
           <Profile pose={pose} colors={colors} look={look} />
           <g transform={tilt}>
           <ProfileFace portrait={portrait} colors={colors} />
           <SideExpression blink={pose.blink > 0.5} portrait={portrait} colors={colors} />
-          {look.hair && <SideHair colors={colors} />}
+          {look.hair && <Hair {...hair} layer="side"/>}
           <g data-part="ear">
             <path d="M-9 116C-4 105 12 107 14 119C16 129 10 135 6 139Q0 145 -5 137" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
             <path d="M-5 122C-2 113 8 114 8 122Q8 128 1 133Q3 126 -4 125Q1 121 4 123Q3 117 -5 122Z" fill="#e99286"/>
@@ -32,13 +37,13 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0) }: {
         </g>
       ) : (
         <>
-          {look.hair && direction === 'F' && <g transform={tilt}><Behind colors={colors} /></g>}
+          {look.hair && direction === 'F' && <g transform={tilt}><Hair {...hair} layer="behind"/></g>}
           {direction === 'B' ? <Back pose={pose} colors={colors} /> : <Body pose={pose} colors={colors} lift={lift} sway={sway} />}
           <Clothing colors={colors} direction={direction} look={look} />
           <g transform={tilt}>
-          <Head portrait={portrait} colors={colors} />
+          <Head portrait={portrait} colors={colors} rear={direction === 'B' && look.hair}/>
           {direction === 'F' && <Expression portrait={portrait} colors={colors} blink={pose.blink > 0.5} />}
-          {look.hair && (direction === 'F' ? <Fringe colors={colors} /> : <BackHair colors={colors} />)}
+          {look.hair && <Hair {...hair} layer={direction === 'F' ? 'front' : 'back'}/>}
           </g>
         </>
       )}
@@ -164,7 +169,7 @@ function Body({ colors, lift, sway, pose }: { pose: Pose; colors: Palette; lift:
   );
 }
 
-function Head({ portrait, colors }: { portrait: Portrait; colors: Palette }) {
+function Head({ portrait, colors, rear }: { portrait: Portrait; colors: Palette; rear: boolean }) {
   return (
     <g data-part="head">
       <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
@@ -173,7 +178,7 @@ function Head({ portrait, colors }: { portrait: Portrait; colors: Palette }) {
         <ellipse cx="-74" cy="125" rx="14" ry="17" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <path d="M-82 126Q-80 115 -71 129Q-77 127 -76 135" fill={colors.skinShade}/>
       </g>
-      <path d={`M0 15C-59 15 -85 59 -77 123${faces[portrait.face][1]}C85 59 59 15 0 15Z`} fill={colors.skin} stroke="#432834" strokeWidth="3.2"/>
+      <path d={`M0 15C-59 15 -85 59 -77 123${rear ? 'Q-68 155 -20 163L-16 185H16L20 163Q68 155 77 123' : faces[portrait.face][1]}C85 59 59 15 0 15Z`} fill={colors.skin} stroke="#432834" strokeWidth="3.2"/>
       <path d="M-74 94Q-64 25 8 20Q-61 16 -74 94" fill={colors.skinLight}/>
     </g>
   );
