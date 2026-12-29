@@ -29,3 +29,11 @@ export async function drawLook(look: BaseLook, size:number, direction:BaseDirect
     return canvas;
   } finally { URL.revokeObjectURL(url); }
 }
+
+export function hasSvgAvatar(data: string | null) {
+  if (!data) return false;
+  try { return !!decodeLook(JSON.parse(data).svgLook); } catch { return false; }
+}
+
+export { hairStyles } from './hair';
+export { outfits, baseLookDefault } from './wardrobe';

@@ -1,3 +1,4 @@
+import { hasSvgAvatar } from 'aa-avatar-editor/svg';
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { User } from "lucide-react";
@@ -55,7 +56,7 @@ export function LoginPage() {
         try {
           const profile = await getMyProfile();
           nickname = profile.nickname;
-          avatarSnapshot = profile.avatarSetupRequired === false ? profile.avatarSnapshot : null;
+          avatarSnapshot = profile.avatarSetupRequired === false && hasSvgAvatar(profile.avatarData) ? profile.avatarSnapshot : null;
         } catch (e) {
           // token 可能过期，但仍显示免登录入口（点击时会再验证）
           console.warn("[LoginPage] getMyProfile failed:", e);

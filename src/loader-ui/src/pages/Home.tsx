@@ -1,3 +1,4 @@
+import { hasSvgAvatar } from 'aa-avatar-editor/svg';
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -96,7 +97,7 @@ export function HomePage() {
     try {
       const next = await getMyProfile(controller.signal);
       if (controller.signal.aborted) return;
-      setProfile(next);
+      setProfile({...next, avatarSetupRequired: next.avatarSetupRequired || !hasSvgAvatar(next.avatarData) || !next.avatarSnapshot});
       setProfileLoaded(true);
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -137,10 +138,10 @@ export function HomePage() {
 
   // 用户点击"进入"按钮
   const handleEnter = useCallback(() => {
-    if (enteringRef.current || overlayOpenedRef.current) return;
+    if (!editMode || !initialized || initFailed || enteringRef.current || overlayOpenedRef.current) return;
     enteringRef.current = true;
     setEntering(true);
-  }, []);
+  }, [editMode, initialized, initFailed]);
 
   // 自动进入：用户已有形象(editMode) + 初始化完成 + 未失败 + 未在进入中 → 自动触发进入
   // 避免用户每次都要手动点"进入"按钮
@@ -152,7 +153,7 @@ export function HomePage() {
 
   // 监听 entering + initialized：用户已点击进入 且 系统初始化完成 → 打开主窗口
   useEffect(() => {
-    if (!entering) return;
+    if (!entering || !editMode) return;
     if (!initialized) return;
     if (overlayOpenedRef.current) return;
     overlayOpenedRef.current = true;
@@ -202,7 +203,7 @@ export function HomePage() {
     openMainAndListen();
 
     return () => { cancelled = true; };
-  }, [entering, initialized]);
+  }, [entering, initialized, editMode]);
 
   useEffect(() => {
     cancelledRef.current = false;
