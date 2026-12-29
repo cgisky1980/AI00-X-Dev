@@ -27,9 +27,12 @@ export function Footwear({ gear, side=false, rear=false, sole=false, covered=fal
   const shoe = id === undefined ? undefined : shoes[id];
   if (!shoe && socks === undefined) return null;
   const [color,h,detail] = shoe ?? [cream,16,''];
-  if (sole) return <g stroke={ink} strokeWidth="2.5">
-    <path d="M-14 -4Q-24 -44 0 -44T14 -4Q0 6 -14 -4Z" fill={shoe ? color : cream}/>
-    {shoe && <path d="M-12 -30H12M-12 -23H12M-10 -10H10" stroke={cream}/>}
+  if (sole) return <g data-part={shoe ? 'outsole' : 'sock-sole'} stroke={ink} strokeWidth="2.5">
+    <path d="M-15 -10C-15 -20 -21 -27 -16 -37C-11 -48 11 -48 16 -37C21 -27 15 -20 15 -10Q15 2 0 2Q-15 2 -15 -10Z" fill={shoe ? '#292929' : cream}/>
+    {shoe && <g fill="none" stroke="#858585" strokeWidth="2.7">
+      <path d="M-9 -37Q0 -42 9 -37M-12 -31L0 -27L12 -31M-11 -24L0 -20L11 -24"/>
+      <path d="M-9 -11L0 -14L9 -11M-8 -6Q0 -3 8 -6"/>
+    </g>}
   </g>;
   const top = covered ? 18 : Math.max(16,h);
   const y = socks === undefined ? 0 : covered ? 18 : lengths[socks];
