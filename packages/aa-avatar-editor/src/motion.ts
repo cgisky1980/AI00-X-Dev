@@ -1,4 +1,7 @@
 export const motions = {
+  bow: { name:'鞠躬', ms:1600, loop:false },
+  cheer: { name:'欢呼', ms:1400, loop:false },
+  present: { name:'展示', ms:2200, loop:false },
   fitting: { name: 'T 型试衣', ms: 280, loop: false },
   still: { name: '站立', ms: 1, loop: false },
   idle: { name: '呼吸', ms: 3300, loop: true },
@@ -18,6 +21,10 @@ export function samplePose(action: Motion, elapsed: number) {
   const stride = action === 'walk' ? 1 : action === 'run' ? 1.5 : 0;
   const step = Math.sin(phase) * stride;
   const swing = Math.cos(phase) * stride;
+  const pulse = t===1 ? 0 : Math.sin(Math.PI*t)**2;
+  const bow = action==='bow' ? pulse : 0;
+  const cheer = action==='cheer' ? pulse : 0;
+  const present = action==='present' ? pulse : 0;
   const lift = action === 'wave' && t < 1 ? Math.sin(Math.PI / 2 * Math.min(1, t * 5, (1 - t) * 4)) ** 2 : 0;
   const sway = Math.sin((t - 0.2) * Math.PI * 8) * lift;
   const sit = action === 'sit' ? t * t * (3 - 2 * t) : 0;
@@ -41,12 +48,13 @@ export function samplePose(action: Motion, elapsed: number) {
     : action === 'sit' ? 4 * Math.sin(phase) * Math.sin(Math.PI * t)
     : lift * 3 * Math.sin((t - .24) * Math.PI * 8) + breath * .48;
   return {
+    cheer, present,
     tailSwing: stride ? stride * (4 * Math.cos(phase - 1.28) + 2 * Math.sin(2 * phase - 1.9)) : hairSwing,
     fitting: action === 'fitting' ? t * t * (3 - 2 * t) : 0,
-    run, crouch, reach, flight, hairSwing, lift, sway, step, swing, sit,
+    run, crouch, reach:reach+cheer, flight, hairSwing, lift, sway, step, swing, sit,
     y: 55 * sit + 21 * crouch - 47 * flight + runBob - (1 - run) * 3 * step ** 2,
-    nod: -5 * lift + sway + 2 * step + 3 * sit,
-    rise: 4 * crouch - 3 * lift + sway - breath,
+    nod: 14*bow -5 * lift + sway + 2 * step + 3 * sit,
+    rise: 15*bow - 5*cheer + 4 * crouch - 3 * lift + sway - breath,
     blink: (action === 'wave' || action === 'idle') && Math.abs(t - 0.46) < 0.026 ? 1 : 0,
   };
 }

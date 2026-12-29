@@ -25,12 +25,13 @@ export function armPose(p: Pose, sign: number, side: boolean, rear = false) {
     : elbowX + 32 * Math.sin(angle) - 9 * swing ** 2 - 17 * nearSwing - 28 * run - 7 * (run - stride * run) + 13 * crouch - reach;
   const handY = elbowY + (side ? 32 : 35 * Math.cos(angle)) - (side ? 39 : 29) * run
     + (side ? 23 : 21) * stride * run - 12 * forward + 5 * nearSwing - 14 * crouch - 60 * reach - 5 * p.sit;
+  const show = (side ? sign>0 : sign<0) ? p.present : 0;
   const t = p.fitting;
   return { shoulder, wave,
     elbowX: elbowX + ((side ? 0 : 75) - elbowX) * t,
     elbowY: elbowY + (198 - elbowY) * t,
-    handX: handX + ((side ? 0 : 109) - handX) * t,
-    handY: handY + ((side ? 201 : 198) - handY) * t,
+    handX: handX + show*(side?-26:16) + ((side ? 0 : 109) - handX) * t,
+    handY: handY - 46*show + ((side ? 201 : 198) - handY) * t,
   };
 }
 
