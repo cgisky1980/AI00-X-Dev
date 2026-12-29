@@ -114,6 +114,7 @@ export function AvatarProfileSetup({ profile, onUpdated }: AvatarProfileSetupPro
       )}
       {host && selection && (
         <AvatarEditor
+          startWithSvg={profile.avatarSetupRequired}
           value={selection}
           catalog={host.catalog}
           onChange={setSelection}

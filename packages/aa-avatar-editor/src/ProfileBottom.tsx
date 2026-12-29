@@ -1,4 +1,4 @@
-import { cut, longLeg } from './collection';
+import { cut, hemPattern, longLeg } from './collection';
 import { bottomViews } from './Outfits';
 import type { BaseDirection } from './BaseAvatar';
 import type { BaseLook, Palette } from './wardrobe';
@@ -34,7 +34,7 @@ export function ProfileBottom({ direction, look, colors: c, sit: t }: {
       Q${front+2*(1-t)} ${lip+17*(1-t)} ${-37-(skirt ? 19 : 9)*t} ${lip}
       Q-35 ${lip-2} -35 ${top}Z`}/>
     <path d="M-34 260H29" stroke={c.skirtTrim} strokeWidth="2"/>
-    {item ? <path d={item[10]} transform={`translate(${-10*t} ${hem-10}) scale(${item[8]>60?.78:.67} .8)`} fill="none" stroke={c.skirtTrim} strokeWidth="3"/> : skirt ? <>
+    {item ? <path d={hemPattern(item[0],direction)} transform={`translate(${-10*t} ${hem-10}) scale(${item[8]>60 ? .78 : .67} .8)`} fill="none" stroke={c.skirtTrim} strokeWidth="3"/> : skirt ? <>
       {detail === 'plaid' && <path d={edge(18)} stroke={c.skirtTrim} strokeWidth="5" fill="none"/>}
       {detail === 'petals' ? [-1,0,1].map(i=><path key={i} d={`M${i*21-10-10*t} 263Q${i*(34-11*t)-19-10*t} ${hem-4} ${i*(33-10*t)-10*t} ${hem-4}Q${i*(34-11*t)+19-10*t} ${hem-4} ${i*21+10-10*t} 263`} fill="none" stroke={c.skirtTrim} strokeWidth="2"/>) : [-1,0,1].map(i => <path key={i} stroke={c.skirtShade} strokeWidth="2" fill="none"
         d={`M${i*20-4} 263Q${i*24-14*t} 265 ${(front+back)/2+i*(back-front)*.29} ${hem-6}`}/>)}

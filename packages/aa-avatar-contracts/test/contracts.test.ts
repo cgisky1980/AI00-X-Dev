@@ -196,9 +196,20 @@ describe('valid contracts', () => {
     expectFailure(validateAvatarGraph({ ...graph, graphRevision }), 'canonical packages');
     expectFailure(validateAvatarGraph({ ...graph, packs: [] }), 'at least one');
     expectFailure(validateAvatarGraph({ ...graph, packs: [root, { ...root, version: '2.0.0' }] }), 'duplicate graph package');
-    expectFailure(validateAvatarGraph({ ...graph, packs: Array.from({ length: 257 }, (_, index) => ({
+    const packs = Array.from({ length: 2048 }, (_, index) => ({
       ...root, packageId: `aa:ai00/outfit/pack-${index}`,
-    })) }), 'at most 256');
+    }));
+    assert.equal(validateAvatarGraph({ packs, graphRevision: avatarGraphRevision(packs) }).ok, true);
+    expectFailure(validateAvatarGraph({ ...graph, packs: [...packs, root] }), 'at most 2048');
+  });
+
+  test('keeps classic selection alongside optional bounded SVG look', () => {
+    const svgLook = JSON.stringify({hair:true,top:true,skirt:true,dyes:{}});
+    const result = validateAvatarSelection({...selection,svgLook});
+    assert.ok(result.ok);
+    assert.equal(result.value.svgLook, svgLook);
+    assert.equal(validateAvatarSelection({...selection,svgLook:'{}'}).ok,false);
+    assert.equal(validateAvatarSelection({...selection,svgLook:' '.repeat(4096)+svgLook}).ok,false);
   });
 
   test('accepts case-sensitive rig slot names without weakening asset IDs', () => {

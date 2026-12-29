@@ -1,5 +1,5 @@
 import { options, type Equipment } from './equipment';
-import { cut, longLeg } from './collection';
+import { cut, hemPattern, longLeg } from './collection';
 import type { BaseDirection } from './BaseAvatar';
 import { bottoms, outfits, tops, tuckedHem, type BaseLook, type Palette } from './wardrobe';
 import type { Pose } from './motion';
@@ -142,14 +142,15 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
   const flare = look.bottomId === 'flare';
   const item = cut(look.bottomId);
   if (item && item[7] !== 'long') {
-    const [, , , , , , , shape,w,h,trim] = item;
+    const [, , , , , , , shape,w,h] = item;
+    const trim = hemPattern(item[0],direction);
     const skirt = shape === 'skirt';
     const wide = w>60;
     return <g data-part="bottom">
       <path fill={c.skirt} d={`M-44 251Q0 259 44 251L${w} ${h}${skirt ? 'Q0 '+(h+13)+' '+(-w)+' '+h : 'l-43 3L0 284L'+(43-w)+' '+(h+3)+'L'+(-w)+' '+h}Z`}/>
       {wide && [-1,1].map(i=><path key={i} transform={`scale(${i} 1)`} d={`M25 267L${w-9} ${h-2}L${w-19} ${h-5}Z`} fill={c.skirtShade} opacity=".45" stroke="none"/>)}
       <path d="M-42 260Q0 267 42 260" fill="none" stroke={c.skirtShade} strokeWidth="5"/>
-      {(skirt ? [0] : [-1,1]).map(i=><path key={i} transform={`translate(${i*27} ${h-11})`} d={trim} fill="none" stroke={c.skirtTrim} strokeWidth="3"/>)}
+      {trim && (skirt ? [0] : [-1,1]).map(i=><path key={i} transform={`translate(${i*27} ${h-11})`} d={trim} fill="none" stroke={c.skirtTrim} strokeWidth="3"/>)}
     </g>;
   }
   const denim = look.bottomId !== 'pants';
@@ -180,7 +181,7 @@ export function Bottom({ look, direction, pose, colors: c }: { look: BaseLook; d
       const a = sign*x;
       const cuff = Math.max(ankle, knee + 2);
       return <g key={sign} transform={`scale(${sign} 1)`}>
-        {item ? <path d={item[10]} transform={`translate(${a} ${cuff-9})`} fill="none" stroke={c.skirtTrim} strokeWidth="3"/> : denim ? <path d={`M${a-13} ${cuff-3}h26`} stroke={c.skirtTrim} strokeWidth="6"/> : <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${cuff-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>}
+        {item ? <path d={hemPattern(item[0],direction)} transform={`translate(${a} ${cuff-9})`} fill="none" stroke={c.skirtTrim} strokeWidth="3"/> : denim ? <path d={`M${a-13} ${cuff-3}h26`} stroke={c.skirtTrim} strokeWidth="6"/> : <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${cuff-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>}
         <path d={`M${a-14} ${cuff-2}h28`} stroke={c.skirtShade}/>
       </g>;
     })}

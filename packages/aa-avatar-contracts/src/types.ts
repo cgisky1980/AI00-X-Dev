@@ -129,6 +129,7 @@ export interface ClipIndexEntry {
 }
 
 export interface AvatarSelection {
+  svgLook?: string;
   format: 'aa-avatar';
   version: 1;
   root: PackRef;

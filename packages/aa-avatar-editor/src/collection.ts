@@ -29,4 +29,11 @@ export const collection = [
 ] as const;
 export const sets = collection.map(([name, , sleeve, , top, skirt]) => [name,name,sleeve,name,top,skirt] as const);
 export const cut = (id?: string) => collection.find(row => row[0] === id);
+// Center-front closures, apron panels and patch pockets end before the side seam.
+const frontOnly = new Set(['橘园','初信','小熊','航线','田园','咖啡馆','月白','诊室']);
+export function hemPattern(id: string, direction: 'F'|'B'|'L'|'R') {
+  const item = cut(id);
+  if (!item || (direction !== 'F' && frontOnly.has(id))) return undefined;
+  return item[10];
+}
 export const longLeg = (id?: string) => id === 'pants' || id === 'denim' || cut(id)?.[7] === 'long';

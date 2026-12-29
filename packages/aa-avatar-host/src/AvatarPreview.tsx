@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatedBase, decodeLook } from 'aa-avatar-editor/svg';
 import { canonicalJson, validateAvatarSelection } from 'aa-avatar-contracts';
 import type { AvatarSelection } from 'aa-avatar-contracts';
 import type { Direction, InstalledAvatarSource, InstalledAvatarSession, LookInput } from 'aa-avatar-runtime';import { openHostedAvatar } from './catalog';
@@ -41,7 +42,13 @@ export interface AvatarPreviewProps {
 }
 
 /** One cancellable Pixi session per immutable pack graph; the host owns the only animation clock. */
-export function AvatarPreview({
+export function AvatarPreview(props: AvatarPreviewProps) {
+  const look = decodeLook(props.selection?.svgLook);
+  if (props.ready && look) return <AnimatedBase look={look} direction={props.direction} action="idle"/>;
+  return <ClassicPreview {...props}/>;
+}
+
+function ClassicPreview({
   source,
   selection,
   direction,
