@@ -1,3 +1,4 @@
+import { OutfitPicker } from '../../../packages/aa-avatar-editor/src/Outfits';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AnimatedBase } from '../../../packages/aa-avatar-editor/src/AnimatedBase';
@@ -19,8 +20,8 @@ const initial = {
   dyes: { ...baseLookDefault.dyes, hair: '#ffffff' },
 };
 const views = { F: '正面', L: '朝左', B: '背面', R: '朝右' };
-const channels = { skin: '肤色', eyes: '瞳色', hair: '头发', top: '上衣', skirt: '短裙' };
-const parts = { hair: '短发', top: '星星上衣', skirt: '百褶短裙' };
+const channels = { skin: '肤色', eyes: '瞳色', hair: '头发', top: '上衣', skirt: '下装' };
+const parts = { hair: '短发', top: '上装', skirt: '下装' };
 const keys = <T extends object>(obj: T) => Object.keys(obj) as (keyof T & string)[];
 
 function Preview() {
@@ -68,6 +69,7 @@ function Preview() {
         </> :
         <>
         {tab === '装扮' ? <>
+          <OutfitPicker look={look} onChange={next => set({...look,...next})}/>
           <div className="choices">{keys(sleeves).map(sleeve => <button key={sleeve} aria-pressed={look.top && (look.sleeve ?? 'none') === sleeve} onClick={() => set({...look, top: true, sleeve})}>{sleeves[sleeve]}</button>)}</div>
           <div className="choices">{keys(parts).map(id =>
             <button key={id} aria-pressed={look[id]} onClick={() => set({ ...look, [id]: !look[id] })}>{id === 'hair' ? hairStyle(look.hairId).name : parts[id]}</button>)}</div>

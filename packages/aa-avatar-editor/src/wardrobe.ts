@@ -7,7 +7,17 @@ export const defaultDyes = {
 export type Dyes = typeof defaultDyes;
 export const sleeves = { none: '无袖', short: '短袖', long: '长袖' } as const;
 export type Sleeve = keyof typeof sleeves;
+export const tops = { star: '星星背心', sailor: '水手衫', track: '运动夹克', blossom: '交领衫' } as const;
+export const bottoms = { pleats: '百褶裙', shorts: '运动短裤', pants: '束脚裤', flare: '花边裙' } as const;
+export const outfits = [
+  ['星光', 'star', 'none', 'pleats', '#ffaf75', '#426780'],
+  ['海风', 'sailor', 'short', 'shorts', '#fff5dc', '#385274'],
+  ['晨跑', 'track', 'long', 'pants', '#599b95', '#374760'],
+  ['春桃', 'blossom', 'long', 'flare', '#f6c7be', '#ae5365'],
+] as const;
 export interface BaseLook {
+  topId?: keyof typeof tops;
+  bottomId?: keyof typeof bottoms;
   hair: boolean;
   hairId?: string;
   top: boolean;
@@ -30,10 +40,12 @@ export function readLook(value: unknown): BaseLook | undefined {
   }
   const portrait = readPortrait((value as Partial<BaseLook>).portrait);
   if (!portrait) return;
-  const { sleeve, hairId } = value as Partial<BaseLook>;
+  const { sleeve, hairId, topId, bottomId } = value as Partial<BaseLook>;
+  if (topId !== undefined && (typeof topId !== 'string' || !Object.hasOwn(tops, topId))) return;
+  if (bottomId !== undefined && (typeof bottomId !== 'string' || !Object.hasOwn(bottoms, bottomId))) return;
   if (sleeve !== undefined && (typeof sleeve !== 'string' || !Object.hasOwn(sleeves, sleeve))) return;
   if (hairId !== undefined && (typeof hairId !== 'string' || hairStyle(hairId).id !== hairId)) return;
-  return { hair, top, skirt, dyes: clean, ...(sleeve ? {sleeve} : {}), ...('portrait' in value ? { portrait } : {}), ...(hairId ? {hairId} : {}) };
+  return { hair, top, skirt, dyes: clean, ...(topId ? {topId} : {}), ...(bottomId ? {bottomId} : {}), ...(sleeve ? {sleeve} : {}), ...('portrait' in value ? { portrait } : {}), ...(hairId ? {hairId} : {}) };
 }
 
 function shade(hex: string, fraction: number) {

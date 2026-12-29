@@ -1,3 +1,4 @@
+import { OutfitPicker } from './Outfits';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Popover, PopoverContent, PopoverTrigger, label } from '@ai00-x/design-system';
 import { stableAssetKey, stablePackKey, validateAvatarSelection } from 'aa-avatar-contracts';
@@ -623,10 +624,11 @@ export function AvatarEditor({
             {(Object.keys(sleeves) as Array<keyof typeof sleeves>).map(sleeve =>
               <Button key={sleeve} type="button" aria-pressed={baseLook.top && (baseLook.sleeve ?? 'none') === sleeve}
                 onClick={() => setBaseLook(current => ({ ...current, top: true, sleeve }))}>{sleeves[sleeve]}</Button>)}
+            <OutfitPicker look={baseLook} onChange={setBaseLook}/>
             <HairPicker look={baseLook} direction={direction} onChange={setBaseLook}/>
             {([
-              ['top', label('avatarEditor.starTop', '星星上衣')],
-              ['skirt', label('avatarEditor.pleatedSkirt', '百褶短裙')],
+              ['top', '上装'],
+              ['skirt', '下装'],
             ] as const).map(([key, title]) => (
               <Button key={key} type="button" aria-pressed={baseLook[key]}
                 variant={baseLook[key] ? 'primary' : 'default'}
@@ -647,7 +649,7 @@ export function AvatarEditor({
                 ))}
               </div>
             ))}
-            {([['skin', '肤色'], ['eyes', '瞳色'], ['hair', '发色'], ['top', '上衣'], ['skirt', '短裙']] as const)
+            {([['skin', '肤色'], ['eyes', '瞳色'], ['hair', '发色'], ['top', '上衣'], ['skirt', '下装']] as const)
               .map(([key, title]) => (
                 <ColorField key={key} field={{ key, channel: 'primary' }} slotLabel={title}
                   disabled={key !== 'skin' && key !== 'eyes' && !baseLook[key]}
