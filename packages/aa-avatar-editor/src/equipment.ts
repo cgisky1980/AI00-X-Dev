@@ -10,7 +10,7 @@ export const options = {
 } as const;
 export type Equipment = Partial<Record<keyof typeof options, number>>;
 export function readEquipment(value: unknown): Equipment | undefined {
-  if (!value || typeof value !== 'object') return;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const result: Equipment = {};
   for (const [key, id] of Object.entries(value)) {
     if (!Object.hasOwn(options,key) || !Number.isInteger(id) || id < 0 || id >= options[key as keyof Equipment].length) return;

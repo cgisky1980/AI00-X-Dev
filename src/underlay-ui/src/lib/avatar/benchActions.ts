@@ -12,6 +12,7 @@ const base = import.meta.env.BASE_URL + 'avatar/bench/';
 
 /** Extend the garden renderer's graph with the bundled sitting clips. */
 export async function withBenchActions(source: InstalledAvatarSource, selection: AvatarSelection, signal?: AbortSignal) {
+  if (selection.svgLook) return { source, selection };
   const installed = await source.loadGraph(selection, signal);
   const nodes: DependencyNode[] = [...installed];
   const blobs = new Map<string, string>();

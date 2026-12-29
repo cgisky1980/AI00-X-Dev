@@ -1,4 +1,5 @@
 import { OutfitPicker } from './Outfits';
+import { decodeLook } from './svg';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Popover, PopoverContent, PopoverTrigger, label } from '@ai00-x/design-system';
 import { stableAssetKey, stablePackKey, validateAvatarSelection } from 'aa-avatar-contracts';
@@ -46,6 +47,7 @@ export interface AvatarEditorProps {
   onInstall?: (request: AvatarEditorInstallRequest) => void;
   /** Loader setup chooses a look only; the runtime owns its action. */
   showActions?: boolean;
+  startWithSvg?: boolean;
   /** Semantic categories the host does not want to expose (e.g. outfit during first-run setup). */
   hiddenGroups?: readonly string[];
   /** Fits the editor into the loader's fixed setup region with internal scrolling. */
@@ -426,6 +428,7 @@ export function AvatarEditor({
   renderPreview,
   previewHeader,
   showActions = true,
+  startWithSvg = false,
   hiddenGroups,
   compact = false,
 }: AvatarEditorProps) {
@@ -464,8 +467,11 @@ export function AvatarEditor({
   const ready = effectiveContract.ok && readiness.ready;
   const selection = ready && effectiveContract.ok ? effectiveContract.value : undefined;
   const [direction, setDirection] = useState<ClipDirection>('F');
-  const [previewBase, setPreviewBase] = useState(false);
-  const [baseLook, setBaseLook] = useState(baseLookDefault);
+  const savedLook = decodeLook(selection?.svgLook);
+  const classic = selection && {...selection};
+  if (classic) delete classic.svgLook;
+  const [previewBase, setPreviewBase] = useState(startWithSvg || !!savedLook);
+  const [baseLook, setBaseLook] = useState(savedLook ?? {...baseLookDefault, hair:true, top:true, skirt:true});
   const [motion, setMotion] = useState<Motion>('still');
   const [categoryId, setCategoryId] = useState<string>();
   const [slotId, setSlotId] = useState<string>();
@@ -550,17 +556,21 @@ export function AvatarEditor({
   };
 
   const save = () => {
-    if (previewBase || !ready || !effectiveContract.ok) return;
+    if (!ready || !effectiveContract.ok) return;
     const latest = getAvatarSaveReadiness(effectiveValue, model);
-    if (latest.ready && effectiveContract.ok) onSave(effectiveContract.value);
+    if (!latest.ready) return;
+    const next = {...effectiveContract.value};
+    if (previewBase) next.svgLook = JSON.stringify(baseLook);
+    else delete next.svgLook;
+    onSave(next);
   };
 
   return (
     <section className={`aa-avatar-editor${compact ? ' aa-avatar-editor--compact' : ''}`} aria-labelledby={`${editorId}-title`}>
       <header className="aa-avatar-editor__header">
         <h2 id={`${editorId}-title`}>{label('avatarEditor.title', '形象编辑')}</h2>
-        <span className="aa-avatar-editor__status" role="status" data-ready={ready && !previewBase}>
-          {previewBase ? label('avatarEditor.baseOnly', '新版素体 · 仅预览')
+        <span className="aa-avatar-editor__status" role="status" data-ready={ready}>
+          {previewBase ? label('avatarEditor.svgReady', '新版形象')
             : ready ? label('avatarEditor.ready', '可保存') : label('avatarEditor.blocked', '需要处理')}
         </span>
       </header>
@@ -570,7 +580,7 @@ export function AvatarEditor({
           {previewHeader && <div className="aa-avatar-editor__preview-header">{previewHeader}</div>}
           <div className="aa-avatar-editor__stage">
             <div className="aa-avatar-editor__viewport" role="region" aria-label={label('avatarEditor.preview', '形象预览')}>
-              {previewBase ? <AnimatedBase direction={direction} look={baseLook} action={motion} /> : renderPreview({ selection: selection ?? null, direction, ready })}
+              {previewBase ? <AnimatedBase direction={direction} look={baseLook} action={motion} /> : renderPreview({ selection: classic ?? null, direction, ready })}
             </div>
             {!previewBase && <div className="aa-avatar-editor__skin">
               <ColorField
@@ -610,7 +620,7 @@ export function AvatarEditor({
         {previewBase ? (
           <div className="aa-avatar-editor__panel">
             <div className="aa-avatar-editor__studio">
-            {label('avatarEditor.baseHint', '用方向按钮查看新版素体。返回装扮后可继续编辑和保存原形象。')}
+            {label('avatarEditor.svgHint', '保存将启用新版形象。切回经典版并保存可恢复原形象。')}
             <div className="aa-avatar-editor__parts">
               {(Object.keys(motions) as Motion[]).map(id => (
                 <Button key={id} type="button" size="sm" aria-pressed={motion === id}
@@ -896,9 +906,9 @@ export function AvatarEditor({
 
       <footer className="aa-avatar-editor__footer">
         <Button type="button" onClick={() => setPreviewBase(current => !current)}>
-          {previewBase ? label('avatarEditor.returnToLook', '返回装扮') : label('avatarEditor.previewBase', '预览新版素体')}
+          {previewBase ? label('avatarEditor.classic', '切回经典版') : label('avatarEditor.svg', '使用新版形象')}
         </Button>
-        <Button variant="primary" disabled={!ready || previewBase} onClick={save}>{label('avatarEditor.save', '保存形象')}</Button>
+        <Button variant="primary" disabled={!ready} onClick={save}>{label('avatarEditor.save', '保存形象')}</Button>
       </footer>
     </section>
   );

@@ -18,7 +18,7 @@ import type { ActiveVisitor, AvatarActivity } from './types';
 import { VisitorAvatar } from './VisitorAvatar';
 import { generateNpc, NPC_ID_MIN, NPC_ID_MAX } from './npcGenerator';
 import { openNeighborAvatar } from '../avatar/avatarHostService';
-import { InstalledAvatarView } from '../avatar/InstalledAvatarView';
+import { InstalledAvatarView, type AvatarRenderTarget } from '../avatar/InstalledAvatarView';
 import { withBenchActions } from '../avatar/benchActions';
 import type { ParkBench } from '../../components/landscape/ParkBench';
 import type { StandingSpace } from './StandingSpace';
@@ -226,7 +226,7 @@ export class VisitorManager {
             y: startY,
         };
 
-        let view: InstalledAvatarView;
+        let view: AvatarRenderTarget;
         try {
             const source = await openNeighborAvatar(npc, this.abortController.signal);
             if (!this.isRunning) return;

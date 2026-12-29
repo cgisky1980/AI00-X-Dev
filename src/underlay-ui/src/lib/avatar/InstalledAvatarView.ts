@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js';
+import { decodeLook } from 'aa-avatar-editor/svg';
 import type { AvatarSelection } from 'aa-avatar-contracts';
 import { openHostedAvatar } from 'aa-avatar-host';
 import type { Direction, InstalledAvatarSession, InstalledAvatarSource } from 'aa-avatar-runtime';
@@ -86,8 +87,22 @@ export class InstalledAvatarView implements AvatarRenderTarget {
     source: InstalledAvatarSource,
     selection: AvatarSelection,
     options: { direction?: Direction; signal?: AbortSignal; onError?: (error: unknown) => void } = {},
-  ): Promise<InstalledAvatarView> {
+  ): Promise<AvatarRenderTarget> {
     const direction = options.direction ?? 'R';
+    const look = decodeLook(selection.svgLook);
+    if (look) {
+      const { SvgAvatarView } = await import('./SvgAvatarView');
+      options.signal?.throwIfAborted();
+      const target = new SvgAvatarView(look, direction, options.onError);
+      try {
+        await target.paint();
+        options.signal?.throwIfAborted();
+        return target;
+      } catch (error) {
+        target.destroy();
+        throw error;
+      }
+    }
     const session = await openHostedAvatar(source, selection, {
       application: app,
       signal: options.signal,

@@ -498,7 +498,7 @@ const vColorRecord: Validator = (value, path, issues) => {
 
 const vSelection: Validator = (value, path, issues) => {
   const record = fields(value, path, issues,
-    ['format', 'version', 'root', 'slots', 'colors', 'graphRevision'], ['action', 'secondaryColors']);
+    ['format', 'version', 'root', 'slots', 'colors', 'graphRevision'], ['action', 'secondaryColors', 'svgLook']);
   if (!record) return;
   if (Object.hasOwn(record, 'parts') || (Object.hasOwn(record, 'colors') && !Object.hasOwn(record, 'format'))) {
     issue(issues, AVATAR_ERROR_CODES.LEGACY_AVATAR, path, 'legacy avatar records are not supported');
@@ -516,6 +516,18 @@ const vSelection: Validator = (value, path, issues) => {
   )(record.slots, `${path}.slots`, issues);
   vColorRecord(record.colors, `${path}.colors`, issues);
   optional(record, 'secondaryColors', path, issues, vColorRecord);
+  optional(record, 'svgLook', path, issues, (data, key, errors) => {
+    string(data, key, errors, { min: 2, max: 4096 });
+    if (typeof data !== 'string') return;
+    try {
+      const look = JSON.parse(data);
+      if (new TextEncoder().encode(data).length > 4096 || typeof look.hair !== 'boolean' ||
+          typeof look.top !== 'boolean' || typeof look.skirt !== 'boolean' ||
+          !look.dyes || Array.isArray(look.dyes) || typeof look.dyes !== 'object') throw new Error();
+    } catch {
+      issue(errors, AVATAR_ERROR_CODES.INVALID_VALUE, key, 'invalid SVG avatar look');
+    }
+  });
   optional(record, 'action', path, issues, vPackRef);
   vDigest(record.graphRevision, `${path}.graphRevision`, issues);
 };

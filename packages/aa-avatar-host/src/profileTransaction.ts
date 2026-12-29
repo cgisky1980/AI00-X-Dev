@@ -123,6 +123,16 @@ async function renderProfileSnapshot(
   signal?: AbortSignal,
 ): Promise<Blob> {
   assertMatchingGraph(selection, graph);
+  if (selection.svgLook) {
+    const { decodeLook, drawLook } = await import('aa-avatar-editor/svg');
+    const look = decodeLook(selection.svgLook);
+    if (!look) throw new AvatarContractError(AVATAR_ERROR_CODES.INVALID_VALUE, 'Invalid SVG avatar');
+    const size = AVATAR_PROFILE_SNAPSHOT_SIZE;
+    const canvas = await drawLook(look, size, 'F', 'still', 0, true);
+    signal?.throwIfAborted();
+    const { encodeLosslessWebp } = await import('aa-avatar-runtime');
+    return encodeLosslessWebp(canvas.getContext('2d')!.getImageData(0, 0, size, size));
+  }
   const session = await openInstalledAvatar(source, selection, {
     direction: 'F',
     width: AVATAR_PROFILE_SNAPSHOT_SIZE,
