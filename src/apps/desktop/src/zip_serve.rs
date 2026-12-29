@@ -265,6 +265,21 @@ pub async fn serve_main_app(req: &mut Request, res: &mut Response) {
     serve_from_zip_or_fallback(&MAIN_APP_ASSETS, &main_dir_candidates(), &path, req, res).await
 }
 
+/// 服务主应用构建资源（对应 `main/assets/{*path}`，优先 main.zip，目录兜底）
+#[handler]
+pub async fn serve_main_assets(req: &mut Request, res: &mut Response) {
+    let path = req.param::<String>("path").unwrap_or_default();
+    let asset_path = format!("assets/{}", path);
+    serve_from_zip_or_fallback(
+        &MAIN_APP_ASSETS,
+        &main_dir_candidates(),
+        &asset_path,
+        req,
+        res,
+    )
+    .await
+}
+
 #[handler]
 pub async fn serve_underlay(req: &mut Request, res: &mut Response) {
     let path = req.param::<String>("path").unwrap_or_default();
@@ -272,6 +287,21 @@ pub async fn serve_underlay(req: &mut Request, res: &mut Response) {
         &UNDERLAY_ASSETS,
         &underlay_dir_candidates(),
         &path,
+        req,
+        res,
+    )
+    .await
+}
+
+/// 服务桌宠构建资源（对应 `underlay/assets/{*path}`，优先 underlay.zip，目录兜底）
+#[handler]
+pub async fn serve_underlay_assets(req: &mut Request, res: &mut Response) {
+    let path = req.param::<String>("path").unwrap_or_default();
+    let asset_path = format!("assets/{}", path);
+    serve_from_zip_or_fallback(
+        &UNDERLAY_ASSETS,
+        &underlay_dir_candidates(),
+        &asset_path,
         req,
         res,
     )
