@@ -1,3 +1,4 @@
+import { expression, Held } from './Interaction';
 import { Headwear, Bag } from './Accessories';
 import { Footwear } from './Footwear';
 import { longLeg } from './collection';
@@ -17,7 +18,7 @@ import { palette, tuckedHem, type BaseLook, type Palette } from './wardrobe';
 export function BaseAvatar({ direction, look, pose = samplePose('still', 0), portraitOnly = false }: {
   direction: BaseDirection; look: BaseLook; pose?: Pose; portraitOnly?: boolean;
 }) {
-  const portrait = look.portrait ?? neutral;
+  const portrait = expression(look.portrait ?? neutral,look.gear,pose);
   const colors = palette(look.dyes);
   const hair = { colors, style: hairStyle(look.hairId), swing: pose.hairSwing, tailSwing: pose.tailSwing };
   const side = direction === 'L' || direction === 'R';
@@ -45,6 +46,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           <Headwear gear={look.gear} side/>
           </g>
           <ActionArm sleeve={sleeve} pose={pose} colors={colors} side sign={1}/>
+          <Held gear={look.gear} pose={pose} side/>
         </g>
       ) : (
         <>
@@ -75,6 +77,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
           {look.hair && <Hair {...hair} layer={direction === 'F' ? 'front' : 'back'}/>}
           <Headwear gear={direction==='B'?{hat:look.gear?.hat}:look.gear} rear={direction==='B'}/>
           </g>
+          <Held gear={look.gear} pose={pose} rear={direction==='B'}/>
           {direction === 'F' && pose.lift > 0 && <ActionArm sleeve={sleeve} sign={1} side={false} part="forearm" pose={pose} colors={colors}/>}
         </>
       )}
