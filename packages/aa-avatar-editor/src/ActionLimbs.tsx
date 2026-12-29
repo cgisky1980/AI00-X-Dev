@@ -77,16 +77,17 @@ export function ProfileLeg({ pose: p, colors, sign, pants }: { pose: Pose; color
   const swing = sign * p.swing / 1.5;
   const step = sign * p.step / 1.5;
   const lift = Math.max(0, swing) * (14 + 17 * p.run);
-  const ankle = -step * 34 + lift * .48 + p.flight * 13 - p.sit * 48;
+  const ankle = -step * 34 + lift * .48 + p.flight * 13 - p.sit * 81;
   const sole = 346 - Math.max(0, p.y) - 13 * p.flight - lift;
-  const knee = ankle / 2 - 24 * p.crouch - 16 * p.flight - lift * .8 - p.run * 6 - 23 * p.sit;
-  const y = 302 - 10 * p.crouch - .58 * lift - 6 * p.flight - 34 * p.sit;
-  const d = `M0 266Q${knee*.45} ${281-16*p.sit} ${knee} ${y}L${ankle} ${sole-15}`;
-  const foot = `M${ankle-11} ${sole-19}q-2 5 -13 6c-9 1 -9 12 0 13h28q12 0 7 -19Z`;
+  const knee = ankle / 2 - 24 * p.crouch - 16 * p.flight - lift * .8 - p.run * 6 - 3 * p.sit;
+  const y = 302 - 10 * p.crouch - .58 * lift - 6 * p.flight - 29 * p.sit;
+  const d = `M0 266Q${knee*.45} ${281-7*p.sit} ${knee} ${y}L${ankle} ${sole-15}`;
+  const footAngle = 86 * p.sit;
+  const pivot = `translate(${ankle} ${sole-15}) rotate(${footAngle})`;
   const skin = sign < 0 ? colors.skinShade : colors.skin;
   return <g data-part="side-leg" fill="none">
     <path d={d} stroke="#432834" strokeWidth="29"/>
-    <path d={foot} stroke="#432834" fill={skin} strokeWidth="2.7"/>
+    <path transform={pivot} d="M-11 -4q-2 5 -13 6c-9 1 -9 12 0 13h28q12 0 7 -19Z" stroke="#432834" fill={skin} strokeWidth="2.7"/>
     <path d={d} stroke={skin} strokeWidth="24"/>
     {pants && <g>
       <path d={d} stroke="#432834" strokeWidth="36" strokeLinecap="butt"/>
@@ -94,6 +95,6 @@ export function ProfileLeg({ pose: p, colors, sign, pants }: { pose: Pose; color
       <path d={`M0 266L${knee} ${y}L${ankle} ${sole-20}`} stroke={colors.skirtTrim} strokeWidth="3"/>
       <path d="M-16 0H16" transform={`translate(${ankle} ${sole-15}) rotate(${Math.atan2(knee-ankle, sole-15-y)*180/Math.PI})`} stroke="#432834" strokeWidth="3"/>
     </g>}
-    <path d={`M${ankle-29} ${sole-6}q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3`} stroke="#432834" opacity=".72" strokeWidth="1.1"/>
+    <path transform={pivot} d="M-29 9q4 -4 8 -1m-4 5q0 -3 3 -4m2 4l2 -3" stroke="#432834" opacity=".72" strokeWidth="1.1"/>
   </g>;
 }

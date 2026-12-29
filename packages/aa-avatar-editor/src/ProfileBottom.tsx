@@ -9,11 +9,11 @@ export function ProfileBottom({ look, colors: c, sit: t }: {
   const pants = look.bottomId === 'pants';
   const shorts = look.bottomId === 'shorts';
   const skirt = !pants && !shorts;
-  const front = flare ? -61 - 15*t : skirt ? -49 - 17*t : -40 - (pants ? 2 : 9)*t;
+  const front = flare ? -61 - 8*t : skirt ? -49 - 8*t : -40 - (pants ? 2 : 9)*t;
   const back = (flare ? 61 : skirt ? 46 : 37) * (1-t) + 27*t;
-  const hem = (flare ? 305 : skirt ? 291 : 286) * (1-t) + (skirt ? 294 : 289)*t;
+  const hem = (flare ? 305 : skirt ? 291 : 286) * (1-t) + (skirt ? 288 : 284)*t;
   const top = 243;
-  const lip = 251 + (skirt ? 0 : 3)*t;
+  const lip = 251 + (skirt ? 4 : 5)*t;
   const arc = flare ? 10 - 7*t : 8 - 6*t;
   const edge = (offset: number) => `M${front + offset*.35} ${hem-offset}
     Q${(front+back)/2} ${hem+arc-offset} ${back-offset*.35} ${hem-offset}`;

@@ -45,10 +45,11 @@ export function Bottom({ look, side, pose, colors: c }: { look: BaseLook; side: 
     {pants && !side && [-1,1].map(sign => {
       const { x, knee, ankle } = frontLeg(pose, sign);
       const a = sign*x;
+      const cuff = Math.max(ankle, knee + 2);
       return <g key={sign} transform={`scale(${sign} 1)`}>
-        <path d={`M4 267L5 286L${a-15} ${ankle+3}H${a+15}L${47+pose.crouch*10} ${knee}L44 266Z`} fill={c.skirt}/>
-        <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${ankle-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>
-        <path d={`M${a-14} ${ankle-2}h28`} stroke={c.skirtShade}/>
+        <path d={`M4 267L5 286L${a-15} ${cuff+3}H${a+15}L${47+pose.crouch*10-3*pose.sit} ${knee}L44 266Z`} fill={c.skirt}/>
+        <path d={`M38 271L${40+pose.crouch*10} ${knee}L${a+9} ${cuff-4}`} stroke={c.skirtTrim} fill="none" strokeWidth="3"/>
+        <path d={`M${a-14} ${cuff-2}h28`} stroke={c.skirtShade}/>
       </g>;
     })}
     <g transform={side ? 'scale(.79 1)' : undefined}>
@@ -71,8 +72,8 @@ export function Bottom({ look, side, pose, colors: c }: { look: BaseLook; side: 
 
 export function frontLeg(pose: Pose, sign: number) {
   const raise = 10 * pose.flight + Math.max(0, pose.swing * sign) * 13;
-  const foot = 346 - 21 * pose.crouch - 33 * pose.sit - raise - Math.max(0, pose.y) * pose.run + (1 - pose.run) * 2 * pose.step ** 2;
+  const foot = 346 - 21 * pose.crouch - 55 * pose.sit - raise - Math.max(0, pose.y) * pose.run + (1 - pose.run) * 2 * pose.step ** 2;
   const x = sign * (29 + pose.sit * 8 + pose.step * 3);
-  const knee = 308 - 9 * pose.crouch - pose.sit * 24 - raise * 0.5;
-  return { foot, x, knee, ankle: foot - 20 + 4 * pose.sit };
+  const knee = 308 - 9 * pose.crouch - pose.sit * 32 - raise * 0.5;
+  return { foot, x, knee, ankle: foot - 20 + 11 * pose.sit };
 }
