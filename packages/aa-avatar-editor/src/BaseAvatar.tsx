@@ -1,3 +1,4 @@
+import { Footwear } from './Footwear';
 import { longLeg } from './collection';
 import { ProfileBottom } from './ProfileBottom';
 import { Bottom, TopDetail, frontLeg } from './Outfits';
@@ -46,6 +47,12 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
         <>
           {look.hair && direction === 'F' && <g transform={tilt}><Hair {...hair} layer="behind"/></g>}
           {direction === 'B' ? <Back dressed={look.top} sleeve={sleeve} pose={pose} colors={colors} /> : <Body dressed={look.top} pose={pose} colors={colors} sleeve={sleeve} />}
+          {[-1,1].map(sign=>{
+            const {x,foot} = frontLeg(pose,sign);
+            return <g key={sign} transform={`translate(${x} ${foot-(direction==='B'?12*pose.sit:0)}) scale(${sign} 1)`}>
+              <Footwear gear={look.gear} rear={direction==='B'} covered={look.skirt && longLeg(look.bottomId)}/>
+            </g>;
+          })}
           <Clothing pose={pose} colors={colors} direction={direction} look={look} />
           {direction === 'F' && toeLift > 0 && [-1,1].map(sign => {
             const { x, foot } = frontLeg(pose, sign);
@@ -53,6 +60,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
               <path d="M-12 -6Q-15 -14 -16 -28C-17 -41 -6 -44 5 -40Q21 -37 16 -22L12 -7C10 2 -9 3 -12 -6Z" fill={colors.skin} stroke="#432834" strokeWidth="2.6"/>
               <path d="M-10 -23Q-1 -32 12 -24Q12 -18 3 -20Q-7 -17 -10 -23M-7 -9Q-1 -15 7 -9Q8 -3 0 -3Q-6 -3 -7 -9" fill={colors.skinShade} opacity=".58"/>
               <path d="M-6 -40Q-4 -31 -12 -32M2 -40Q4 -33 -3 -33M8 -38Q9 -32 4 -33M13 -35Q14 -30 10 -31M16 -30L14 -29" fill="none" stroke="#432834" strokeWidth="1.25"/>
+              <Footwear gear={look.gear} sole/>
             </g>;
           })}
           {!pose.lift && [-1,1].map(sign => <ActionArm rear={direction === 'B'} sleeve={sleeve} key={sign} sign={sign} side={false} part="forearm" pose={pose} colors={colors}/>)}
@@ -276,7 +284,7 @@ function Profile({ colors, look, pose, direction }: { direction: BaseDirection; 
   return (
     <g data-part="side">
       <ActionArm sleeve={look.top ? look.sleeve : undefined} colors={colors} pose={pose} side sign={-1}/>
-      {[-1, 1].map(sign => <ProfileLeg denim={look.bottomId !== 'pants'} pants={look.skirt && longLeg(look.bottomId)} key={sign} sign={sign} pose={pose} colors={colors}/>)}
+      {[-1, 1].map(sign => <ProfileLeg gear={look.gear} denim={look.bottomId !== 'pants'} pants={look.skirt && longLeg(look.bottomId)} key={sign} sign={sign} pose={pose} colors={colors}/>)}
       <g data-part="side-torso">
         <path d="M-13 160L-16 192H15L13 160Z" fill={colors.skin} stroke="#432834" strokeWidth="2.7"/>
         <g data-part="briefs">

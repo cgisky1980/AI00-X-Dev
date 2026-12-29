@@ -1,3 +1,4 @@
+import { options, type Equipment } from './equipment';
 import { cut, longLeg } from './collection';
 import type { BaseDirection } from './BaseAvatar';
 import { bottoms, outfits, tops, tuckedHem, type BaseLook, type Palette } from './wardrobe';
@@ -16,6 +17,16 @@ export function OutfitPicker({ look, onChange }: { look: BaseLook; onChange: (ne
       <button type="button" key={bottomId} aria-pressed={look.skirt && (look.bottomId ?? 'pleats') === bottomId}
         onClick={() => onChange({...look, skirt: true, bottomId})}>{bottoms[bottomId]}</button>)}</div>
     <button type="button" aria-pressed={tucked} onClick={() => onChange({...look, tucked: !tucked})}>衣摆 · {tucked ? '已塞入' : '外放'}</button>
+    {(Object.keys(options) as (keyof Equipment)[]).map(slot=><details key={slot}>
+      <summary>{({ shoes: '鞋子', socks: '袜子' })[slot]} · {look.gear?.[slot] === undefined ? '无' : options[slot][look.gear[slot]]}</summary>
+      <div className="aa-hair"><div>{options[slot].map((name,i)=><button type="button" key={name} aria-pressed={look.gear?.[slot] === i}
+        onClick={()=>{
+          const gear = {...look.gear};
+          if (gear[slot] === i) delete gear[slot];
+          else gear[slot] = i;
+          onChange({...look,gear});
+        }}>{name}</button>)}</div></div>
+    </details>)}
   </div>;
 }
 
