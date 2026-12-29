@@ -17,8 +17,8 @@ export type BaseDirection = 'F' | 'B' | 'L' | 'R';
 import { palette, tuckedHem, type BaseLook, type Palette } from './wardrobe';
 
 // Approved B proportions. Keep the origin on the body centerline for wearable layers.
-export function BaseAvatar({ direction, look, pose = samplePose('still', 0), portraitOnly = false }: {
-  direction: BaseDirection; look: BaseLook; pose?: Pose; portraitOnly?: boolean;
+export function BaseAvatar({ direction, look, pose = samplePose('still', 0), viewBox, portraitOnly = false }: {
+  direction: BaseDirection; look: BaseLook; pose?: Pose; viewBox?: string; portraitOnly?: boolean;
 }) {
   const portrait = expression(look.portrait ?? neutral,look.gear,pose);
   const colors = palette(look.dyes);
@@ -32,7 +32,7 @@ export function BaseAvatar({ direction, look, pose = samplePose('still', 0), por
   const hideUpper = direction === 'F' ? Math.min(1,toeLift*2.5) : Math.min(1,pose.sit*1.45);
   const tilt = `translate(${side ? -pose.run * 7 - pose.crouch * 6 : 0} ${pose.rise}) rotate(${pose.nod + pitch} 0 175)`;
   return (
-    <svg viewBox={portraitOnly ? '-165 -28 330 330' : '-210 -48 420 420'} width="100%" height="100%" aria-hidden="true"
+    <svg viewBox={viewBox ?? (portraitOnly ? '-165 -28 330 330' : '-210 -48 420 420')} width="100%" height="100%" aria-hidden="true"
       strokeLinecap="round" strokeLinejoin="round" fill="#56454a">
       <g transform={`translate(0 ${pose.y + (look.hair && ['ballet','ronin','jade'].includes(hair.style.id) ? 28 * pose.flight : 0)})`}>
       {side ? (
