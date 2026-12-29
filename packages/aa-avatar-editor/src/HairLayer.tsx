@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { HairDetail } from './HairDetail';
 import { HairPaint, Knot, Updo } from './HairPaint';
 import { longHair } from './longHair';
@@ -8,6 +9,7 @@ import type { Palette } from './wardrobe';
 
 type Layer = 'behind' | 'front' | 'back' | 'side' | 'profileBack';
 interface Props {
+  hat?: number;
   style: HairStyle;
   colors: Palette;
   layer: Layer;
@@ -226,6 +228,20 @@ function Locks({ style, colors, layer, swing = 0, tailSwing = swing }: Props) {
 }
 
 export function Hair(props: Props) {
+  const id=useId();
+  if (props.hat===undefined) return <HairArt {...props}/>;
+  const side=props.layer==='side'||props.layer==='profileBack';
+  const y=[49,45,55,49,39,42,41,52][props.hat];
+  const brim=side ? `M-80 ${y-11}L79 ${y+8}` : `M-75 ${y}H75`;
+  return <>
+    <defs><clipPath id={id}>
+      <path d={`${brim}Q91 60 124 77H210V360H-210V77H-124Q-96 57 ${side?-80:-75} ${side?y-11:y}Z`}/>
+    </clipPath></defs>
+    <g clipPath={`url(#${id})`}><HairArt {...props}/></g>
+  </>;
+}
+
+function HairArt(props: Props) {
   const { colors, layer, style } = props;
   if (style.id === 'ballet') {
     if (layer === 'behind' || layer === 'profileBack') return null;

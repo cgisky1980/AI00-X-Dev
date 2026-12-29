@@ -11,6 +11,17 @@ const hats=[
  'M-80 49L-60 0L-34 16Q0 1 34 16L60 0L80 49Z',
  'M-85 56Q-73 -8 -19 5L0 11L19 5Q73 -8 85 56Z',
 ];
+// Profiles face left in local coordinates. The outer head transform mirrors R.
+const profileHats=[
+ 'M-85 48Q-74 -10 3 -7Q82 -5 91 65Q17 46 -85 48Z',
+ 'M-81 46Q-100 24 -62 12Q30 -26 88 14Q114 34 77 63Z',
+ 'M-87 49L-59 7Q12 -9 71 17L88 61Z',
+ 'M-81 53Q-81 -4 26 -11Q94 -1 88 67Z',
+ 'M-78 47L-89 -9L-45 20L-12 -3L32 23L81 7L80 62Z',
+ 'M-84 45Q-68 3 -18 7L18 -8L45 12Q77 17 88 62Z',
+ 'M-83 46Q-63 6 -17 8L20 -7L43 14Q76 15 87 62Z',
+ 'M-80 47Q-70 -9 -26 5L-3 9Q71 -2 82 60Z',
+];
 const frames=[
  'M-22 0a22 20 0 1 0 44 0a22 20 0 1 0 -44 0',
  'M-25 -16H24V6Q24 17 12 17H-12Q-25 17 -25 6Z',
@@ -32,14 +43,17 @@ export function Headwear({gear,side=false,rear=false}:{gear?:Equipment;side?:boo
   const {hat,glasses,ear}=gear;
   return <g stroke={ink} strokeWidth="3" strokeLinejoin="round">
     {hat!==undefined && <g fill={['#466697','#b84b46','#e1b16c','#568178',gold,'#383842','#db8060','#665342'][hat]}>
-      <path d={hats[hat]}/>
-      {hat===3 && <circle cy="-10" r="12" fill={cream}/>}
-      {hat===0 && !rear && <path d={side?'M-86 44L-120 62Q-99 70 -46 49Z':'M-73 53Q0 27 73 53Q0 79 -73 53Z'}/>}
-      {(hat===2||hat===7) && <path d="M-78 42Q0 31 78 42L111 63Q0 74 -111 63Z"/>}
-      {hat===3 && <rect x="-87" y="37" width="174" height="23" rx="10"/>}
-      {hat===4 && <path d="M0 18L10 32L0 45L-10 32Z" fill="#bc4757"/>}
-      {hat===6 && [-1,1].map(i=><path key={i} transform={`scale(${i} 1)`} d="M36 26L57 11L65 32Z" fill={cream} stroke="none"/>)}
-      {hat===1 && <path d="M-7 1L0 -12L9 -9L4 1" />}
+      <path d={(side ? profileHats : hats)[hat]}/>
+      {hat===3 && <circle cx={side?26:0} cy="-10" r="12" fill={cream}/>}
+      {hat===0 && !rear && <path d={side?'M-83 40Q-110 45 -125 58Q-106 64 -54 47Z':'M-73 53Q0 27 73 53Q0 79 -73 53Z'}/>}
+      {(hat===2||hat===7) && <path d={side
+        ? hat===2?'M-78 36Q0 31 82 48L106 76Q12 59 -115 61Z':'M-76 35Q0 32 77 45Q98 53 118 67Q3 55 -126 58Z'
+        :'M-78 42Q0 31 78 42L111 63Q0 74 -111 63Z'}/>}
+      {hat===3 && <rect x="-87" y="37" width="174" height="23" rx="10" transform={side?'translate(4 4) rotate(6 0 48)':undefined}/>}
+      {hat===4 && !rear && <path d={side?'M-80 15L-71 29L-75 41L-82 28Z':'M0 18L10 32L0 45L-10 32Z'} fill="#bc4757"/>}
+      {hat===6 && !rear && (side?<path d="M-9 15L19 3L29 29Z" fill={cream} stroke="none"/>:
+        [-1,1].map(i=><path key={i} transform={`scale(${i} 1)`} d="M36 26L57 11L65 32Z" fill={cream} stroke="none"/>))}
+      {hat===1 && <path d="M-7 1L0 -12L9 -9L4 1" transform={side?'translate(25 0)':undefined}/>}
     </g>}
     {glasses!==undefined&&!rear&&<g fill={glasses===3||glasses===5?'#283747':'none'} strokeWidth="4">
       <path d={side?'M-44 115L3 119':'M-13 118Q0 112 13 118M-58 115L-76 117M58 115L76 117'} fill="none"/>
