@@ -48,16 +48,3 @@ export function Headwear({gear,side=false,rear=false}:{gear?:Equipment;side?:boo
     {ear!==undefined&&(side?[1]:[-1,1]).map(i=><path key={i} d={jewels[ear]} transform={`translate(${side?2:78*i} 138)`} fillRule="evenodd" strokeWidth="1.7" fill={ear===0?cream:gold}/>)}
   </g>;
 }
-export function Bag({gear,side=false,rear=false}:{gear?:Equipment;side?:boolean;rear?:boolean}){
-  const id=gear?.bag;
-  if(id===undefined)return null;
-  const w=[34,40,28,39,34,37,29,36,32,42][id];
-  const h=[58,48,61,52,53,50,54,56,49,46][id];
-  const color=['#ab583c','#416191','#eab444','#49604a','#ba5b6b','#52878a','#765948','#504764','#d28a40','#455364'][id];
-  if(!rear&&!side)return <path d={id>=6?'M-31 191L38 251':'M-31 190L-35 238M31 190L35 238'} stroke={color} strokeWidth="8" fill="none"/>;
-  return <g transform={side?'translate(38 199) scale(.44 1)':'translate(0 199)'} stroke={ink} strokeWidth="2.5" fill={color}>
-    <rect x={-w} width={w*2} height={h} rx={[15,4,24,9,22,6,15,4,18,5][id]}/>
-    <path d={`M${-w+3} 14Q0 ${22+id*2} ${w-3} 14`} fill="none"/>
-    {!side&&<path fill={cream} strokeWidth="2" d={['M-21 30H21V48H-21Z','M-24 9H24V24H-24Z','M0 15L12 30L0 45L-12 30Z','M-25 22H-4V42H-25ZM4 22H25V42H4Z','M0 43Q-31 19 0 24Q31 19 0 43','M-26 31H26V38H-26Z','M-4 3H4V44H-4Z','M-25 38L25 14V20L-25 44Z','M-13 26a13 13 0 1 0 26 0a13 13 0 1 0 -26 0','M-24 5H-16V40H-24ZM16 5H24V40H16Z'][id]}/>}
-  </g>;
-}
