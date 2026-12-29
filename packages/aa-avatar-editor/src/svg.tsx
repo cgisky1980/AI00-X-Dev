@@ -7,7 +7,10 @@ export type { BaseLook } from './wardrobe';
 
 export function decodeLook(data?:string) {
   if(!data)return;
-  try { return readLook(JSON.parse(data)); } catch { return; }
+  try {
+    const look = readLook(JSON.parse(data));
+    return look?.gender ? look : undefined;
+  } catch { return; }
 }
 
 // Only serialize our own validated component tree, never user-supplied SVG.

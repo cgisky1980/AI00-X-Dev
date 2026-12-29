@@ -95,6 +95,7 @@ export function AvatarProfileSetup({ profile, onUpdated }: AvatarProfileSetupPro
       )}
       {host && selection && (
         <AvatarEditor
+          profileGender={profile.gender}
           locale={locale}
           value={selection}
           catalog={host.catalog}

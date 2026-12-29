@@ -29,6 +29,7 @@ export interface AvatarProfileRecord extends AvatarSelection {
 }
 
 export interface AvatarProfilePatch {
+  gender?: 'male' | 'female';
   expectedAvatarRevision: number;
   avatarData: AvatarSelection;
   /** Optional legacy field; new clients derive referenced packs server-side. */
@@ -40,6 +41,7 @@ export interface AvatarProfilePatch {
 }
 
 export interface AvatarProfilePatchResponse {
+  gender?: string | null;
   nickname: string | null;
   bio: string | null;
   avatarData: string | null;
@@ -183,6 +185,12 @@ export async function saveInstalledAvatar(
     });
   }
   const selection = selected.value;
+  let gender: AvatarProfilePatch['gender'];
+  if (selection.svgLook !== undefined) {
+    const { decodeLook } = await import('aa-avatar-editor/svg');
+    gender = decodeLook(selection.svgLook)?.gender;
+    if (!gender) throw new AvatarContractError(AVATAR_ERROR_CODES.INVALID_VALUE, 'Missing avatar gender');
+  }
   const resolved = validateAvatarGraph(options.graph);
   if (!resolved.ok) {
     throw new AvatarContractError(AVATAR_ERROR_CODES.GRAPH_MISMATCH, 'Invalid avatar graph', {
@@ -206,11 +214,15 @@ export async function saveInstalledAvatar(
   })) as AvatarProfileRecord;
   const patch: AvatarProfilePatch = {
     expectedAvatarRevision: options.expectedAvatarRevision,
+    ...(gender ? { gender } : {}),
     avatarData: selection,
     avatarSnapshot: toWebpDataUrl(bytes),
   };
   options.signal?.throwIfAborted();
   const profile = await options.commit(patch, options.signal);
   assertCommitResponse(profile, options.expectedAvatarRevision);
+  if (gender && profile.gender !== gender) {
+    throw new AvatarContractError(AVATAR_ERROR_CODES.INVALID_VALUE, 'Profile gender mismatch');
+  }
   return { record, profile };
 }

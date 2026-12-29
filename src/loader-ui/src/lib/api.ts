@@ -153,6 +153,7 @@ export interface VerifyResponse {
 
 /** Strict profile shape returned by GET /api/v1/me/profile. */
 export interface MemberProfileV1Response {
+  gender: string | null;
   memberId: number;
   username: string;
   email: string;
@@ -171,6 +172,7 @@ export interface MemberProfileV1Response {
 }
 
 export type ProfilePatchFields = Partial<{
+  gender: 'male' | 'female';
   expectedAvatarRevision: number;
   nickname: string | null;
   bio: string | null;
@@ -198,7 +200,7 @@ function assertMemberProfile(value: unknown): asserts value is MemberProfileV1Re
     Number.isSafeInteger(profile.memberId) && (profile.memberId as number) >= 1 &&
     typeof profile.username === 'string' && typeof profile.email === 'string' &&
     typeof profile.planTier === 'string' && typeof profile.createdAt === 'string' &&
-    isNullableString(profile.nickname) && isNullableString(profile.bio) &&
+    isNullableString(profile.gender) && isNullableString(profile.nickname) && isNullableString(profile.bio) &&
     isNullableString(profile.location) && isNullableString(profile.website) &&
     isNullableString(profile.coverPath) &&
     Number.isSafeInteger(profile.avatarRevision) && (profile.avatarRevision as number) >= 0 &&
