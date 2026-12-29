@@ -6,7 +6,7 @@ import { Eye } from '../../../packages/aa-avatar-editor/src/Eye';
 import { palette } from '../../../packages/aa-avatar-editor/src/wardrobe';
 import { motions, type Motion } from '../../../packages/aa-avatar-editor/src/motion';
 import { baseLookDefault, type Dyes } from '../../../packages/aa-avatar-editor/src/wardrobe';
-import { portraitOptions, neutral, type Portrait } from '../../../packages/aa-avatar-editor/src/portrait';
+import { portraitOptions, portraitLabels, neutral, type Portrait } from '../../../packages/aa-avatar-editor/src/portrait';
 import '../../../packages/design-system/css/tokens.css';
 import '../../../packages/design-system/css/skins.css';
 import '../../../packages/design-system/css/motion.css';
@@ -55,7 +55,7 @@ function Preview() {
         <div className="choices">{keys(motions).map(id =>
           <button key={id} aria-pressed={action === id} onClick={() => start(id)}>{motions[id].name}</button>)}</div>
         <p>挥手会转到正面。再次点击动作可重播。</p>
-        <nav>{['装扮','五官'].map(name => <button key={name} aria-pressed={tab === name} onClick={() => select(name)}>{name}</button>)}</nav>
+        <nav>{['装扮','五官','眼睛细节'].map(name => <button key={name} aria-pressed={tab === name} onClick={() => select(name)}>{name}</button>)}</nav>
         {tab === '装扮' ? <>
           <div className="choices">{keys(parts).map(id =>
             <button key={id} aria-pressed={look[id]} onClick={() => set({ ...look, [id]: !look[id] })}>{parts[id]}</button>)}</div>
@@ -63,17 +63,19 @@ function Preview() {
           <div className="choices">{keys(channels).map(id => <label key={id}>
             <input type="color" value={look.dyes[id]} onChange={event => dye(id, event.target.value)}/>{channels[id]}
           </label>)}</div>
-        </> : (['eyes','face','brows','smile'] as const).map(key => <div className={key === 'eyes' ? 'eyes' : 'choices'} key={key}>
+        </> : (tab === '五官' ? ['eyes','face','brows','smile'] as const : ['pupil','lashes','glint'] as const).map(key => <div key={key}>
+          <h2>{portraitLabels[key]}</h2>
+          <div className={key === 'eyes' || tab === '眼睛细节' ? 'eyes' : 'choices'}>
           {portraitOptions[key].map(([name], index) =>
             <button key={name} aria-pressed={look.portrait[key] === index} onClick={() => { turn('F'); change(key, index); }}>
-              {key === 'eyes' && <svg viewBox="-58 -31 116 62" aria-hidden="true">
+              {(key === 'eyes' || tab === '眼睛细节') && <svg viewBox="-58 -31 116 62" aria-hidden="true">
                 <rect x="-58" y="-31" width="116" height="62" rx="10" fill={look.dyes.skin}/>
                 {[-1,1].map(sign => <g key={sign} transform={`translate(${sign * 25} 0) scale(${-sign} 1)`}>
-                  <Eye index={index} colors={palette(look.dyes)}/>
+                  <Eye index={key === 'eyes' ? index : look.portrait.eyes} detail={{...look.portrait, [key]: index}} colors={palette(look.dyes)}/>
                 </g>)}
               </svg>}
               {name}</button>)}
-        </div>)}
+        </div></div>)}
       </aside>
     </article>
     <p>本地预览　·　调整仅在当前页面生效，不会修改账号头像。</p>

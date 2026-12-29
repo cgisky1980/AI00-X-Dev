@@ -32,9 +32,15 @@ export const eyeShapes = [
   ['豆豆眼'], ['星芒眼'], ['丹凤眼'], ['爱心眼'], ['半睁眼'],
 ] as const;
 
-export const portraitOptions = { face: faces, brows, smile: smiles, eyes: eyeShapes };
+export const eyeDetails = {
+  pupil: [['随眼型'], ['圆瞳'], ['竖瞳'], ['四芒星'], ['桃心'], ['菱形'], ['月牙']],
+  lashes: [['随眼型'], ['自然'], ['外翘'], ['扇形'], ['下睫毛']],
+  glint: [['随眼型'], ['无高光'], ['双点'], ['星屑'], ['弧光'], ['水光']],
+} as const;
+export const portraitLabels = { face: '脸型', brows: '眉形', smile: '嘴型', eyes: '眼型', pupil: '瞳孔', lashes: '睫毛', glint: '高光' };
+export const portraitOptions = { face: faces, brows, smile: smiles, eyes: eyeShapes, ...eyeDetails };
 export type Portrait = Record<keyof typeof portraitOptions, number>;
-export const neutral: Portrait = {face: 0, brows: 0, smile: 0, eyes: 0};
+export const neutral: Portrait = {face: 0, brows: 0, smile: 0, eyes: 0, pupil: 0, lashes: 0, glint: 0};
 
 export function readPortrait(value: unknown): Portrait | undefined {
   if (value === undefined) return neutral;
@@ -42,6 +48,7 @@ export function readPortrait(value: unknown): Portrait | undefined {
   const result = { ...neutral };
   for (const key of Object.keys(neutral) as Array<keyof Portrait>) {
     const index = (value as Portrait)[key];
+    if (index === undefined && Object.hasOwn(eyeDetails, key)) continue;
     if (!Number.isInteger(index) || !portraitOptions[key][index]) return;
     result[key] = index;
   }
