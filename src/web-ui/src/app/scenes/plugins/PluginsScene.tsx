@@ -45,6 +45,7 @@ import {
   type MarketSubmission,
 } from '@/infrastructure/api/service-api/PluginMarketApi';
 import { useInstalledPlugins } from './hooks/useInstalledPlugins';
+import DeclarativeWorkbench from './DeclarativeWorkbench';
 import './PluginsScene.scss';
 
 type PluginsView = 'installed' | 'discover' | 'published';
@@ -106,6 +107,10 @@ const PluginsScene: React.FC = () => {
   const [challenge, setChallenge] = useState<MarketChallenge | null>(null);
   const [authorBusy, setAuthorBusy] = useState<string | null>(null);
   const [inspectReport, setInspectReport] = useState<LocalInspectReport | null>(null);
+  const [workbenchTarget, setWorkbenchTarget] = useState<{
+    pluginId: string;
+    name: string;
+  } | null>(null);
 
   const loadMarket = useCallback(async (category: string, query: string) => {
     setMarketLoading(true);
@@ -443,6 +448,17 @@ const PluginsScene: React.FC = () => {
                     </span>
                   </div>
                   <div className="ai00-x-plugins-scene__card-actions">
+                    {plugin.manifest.runtime === 'workbench-schema-v1' && plugin.source === 'market' && (
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        onClick={() =>
+                          setWorkbenchTarget({ pluginId: manifest.id, name: manifest.name })
+                        }
+                      >
+                        {t('workbench.open')}
+                      </Button>
+                    )}
                     <Switch
                       size="small"
                       checked={plugin.enabled}
@@ -750,6 +766,22 @@ const PluginsScene: React.FC = () => {
               <span>{formatBytes(detail.item.initialDownloadBytes)}</span>
               <span>{detail.item.runtime}</span>
               <span>{detail.item.license}</span>
+              {installedVersionByPlugin[detail.item.pluginId] &&
+                detail.item.runtime === 'workbench-schema-v1' && (
+                  <Button
+                    variant="primary"
+                    size="small"
+                    onClick={() => {
+                      setWorkbenchTarget({
+                        pluginId: detail.item.pluginId,
+                        name: detail.item.title,
+                      });
+                      setDetail(null);
+                    }}
+                  >
+                    {t('workbench.open')}
+                  </Button>
+                )}
             </div>
             <p>{detail.descriptionMd || detail.item.summary}</p>
             <div className="ai00-x-plugins-scene__chips">
@@ -830,6 +862,13 @@ const PluginsScene: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      <DeclarativeWorkbench
+        isOpen={workbenchTarget !== null}
+        pluginId={workbenchTarget?.pluginId ?? ''}
+        pluginName={workbenchTarget?.name ?? ''}
+        onClose={() => setWorkbenchTarget(null)}
+      />
 
       <ConfirmDialog
         isOpen={!!uninstallTarget}

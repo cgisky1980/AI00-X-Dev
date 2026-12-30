@@ -29,7 +29,7 @@ use ai00_x_core::wallpaper::service as wallpaper_service;
 const CORE_DATA_WORKBENCHES: &[&str] = &["tasks"];
 
 /// Slug guard: project ids / dataDir names must stay path-safe.
-fn is_safe_slug(value: &str) -> bool {
+pub(crate) fn is_safe_slug(value: &str) -> bool {
     !value.is_empty()
         && value
             .chars()
