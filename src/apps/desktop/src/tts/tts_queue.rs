@@ -130,7 +130,15 @@ impl TtsPlaybackManager {
                                 "[TtsQ] Available speakers: {:?}",
                                 speakers_map.keys().collect::<Vec<_>>()
                             );
-                            let voice = eng.get_speaker(requested_speaker).clone();
+                            let voice = match eng.get_speaker(requested_speaker) {
+                                Ok(voice) => voice.clone(),
+                                Err(e) => {
+                                    log::warn!("[TtsQueue] {e}");
+                                    *current_segment_id.lock().unwrap() = None;
+                                    let _ = app_handle_inner.emit("tts://segment_done", &seg.id);
+                                    continue;
+                                }
+                            };
                             eprintln!(
                                 "[TtsQ] Voice loaded: name={:?}, spk_emb_len={}",
                                 voice.name,

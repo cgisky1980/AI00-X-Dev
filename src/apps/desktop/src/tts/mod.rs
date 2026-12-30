@@ -7,6 +7,7 @@ pub mod voice_file;
 
 pub use audio_buffer::AudioBuffer;
 pub use audio_player::AudioPlayer;
+pub(crate) use native::ensure_presets;
 pub use native::TtsEngine;
 pub use tts_queue::{PlaybackStatus, TtsPlaybackManager, TtsSegment};
 pub use types::{scan_preset_speakers, AudioSample, SamplerConfig, SpeakerInfo};
