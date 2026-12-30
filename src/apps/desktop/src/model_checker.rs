@@ -219,9 +219,7 @@ impl ModelChecker {
                 {
                     continue;
                 }
-                // 内置音色已换成本地 speakers_cloned 库（954 个），不再跟远端
-                // manifest 同步旧的 preset_speakers 默认音色，否则每次启动都会
-                // 把删掉的旧音色重新下载回来。
+                // 新音色包由 tts::ensure_presets 单独校验安装，跳过旧清单的逐个音色。
                 if remote_info.url.starts_with("tts/preset_speakers/") {
                     continue;
                 }

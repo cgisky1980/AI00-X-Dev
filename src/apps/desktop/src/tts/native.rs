@@ -235,6 +235,68 @@ pub struct TtsEngine {
     native: NativeTts,
 }
 
+pub(crate) async fn ensure_presets(model_dir: &Path) -> Result<(), String> {
+    static INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = INSTALL.lock().await;
+    let dest = model_dir.join("preset_speakers");
+    if VoiceFile::load(dest.join("female_youth/0024.json")).is_ok()
+        || !super::scan_preset_speakers(&dest).is_empty()
+    {
+        return Ok(());
+    }
+    std::fs::create_dir_all(model_dir).map_err(|e| e.to_string())?;
+    log::info!("[TTS] No local voices, installing preset_speakers.zip");
+    const FILE: &str = "tts/Qwen3-TTS-1.7B/shared/preset_speakers.zip";
+    let tmp = tempfile::tempdir_in(model_dir).map_err(|e| e.to_string())?;
+    let archive = tmp.path().join("voices.zip");
+    let urls = ["hf-mirror.com", "huggingface.co"]
+        .map(|host| format!("https://{host}/cgisky/ai00-x-gguf/resolve/main/{FILE}"));
+    crate::channels::download_urls(
+        &urls,
+        "preset_speakers.zip",
+        15_213_698,
+        "59048cbbb5a2c0388856a6013adf2c5bef36cbcb951fcf28a0395749043326a5",
+        &archive,
+        |_| {},
+    )
+    .await?;
+    crate::components::unpack(&archive, tmp.path()).map_err(|e| e.to_string())?;
+    let source = tmp.path().join("preset_speakers");
+    VoiceFile::load(source.join("female_youth/0024.json"))?;
+    if !dest.exists() || std::fs::read_dir(&dest).is_ok_and(|mut entries| entries.next().is_none())
+    {
+        if dest.exists() {
+            std::fs::remove_dir(&dest).map_err(|e| e.to_string())?;
+        }
+        return std::fs::rename(source, dest).map_err(|e| e.to_string());
+    }
+    // 保留已有目录中的自定义文件，只补一个可用的默认音色。
+    let default = source.join("female_youth/0024.json");
+    let mut output = tempfile::NamedTempFile::new_in(&dest).map_err(|e| e.to_string())?;
+    let mut input = std::fs::File::open(default).map_err(|e| e.to_string())?;
+    std::io::copy(&mut input, &mut output).map_err(|e| e.to_string())?;
+    output
+        .persist_noclobber(dest.join("ai00-default.json"))
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn select_voice<'a>(
+    voices: &'a HashMap<String, VoiceFile>,
+    id: &str,
+) -> Result<&'a VoiceFile, String> {
+    voices
+        .get(id)
+        .or_else(|| voices.values().find(|v| v.name.as_deref() == Some(id)))
+        .or_else(|| voices.get("female_youth/0024"))
+        .or_else(|| voices.values().next())
+        .ok_or_else(|| "TTS: no usable voice in preset_speakers".to_string())
+}
+
+#[cfg(test)]
+#[path = "../../test/tts_speakers.rs"]
+mod speaker_tests;
+
 impl TtsEngine {
     pub async fn new(model_dir: impl AsRef<Path>, quant: &str) -> Result<Self, String> {
         let model_dir = model_dir.as_ref();
@@ -257,6 +319,11 @@ impl TtsEngine {
         };
         if speakers_dir.exists() {
             engine.load_speakers(&speakers_dir)?;
+        }
+        if engine.speakers.is_empty() {
+            ensure_presets(model_dir).await?;
+            engine.load_speakers(model_dir.join("preset_speakers"))?;
+            engine.get_speaker("female_youth/0024")?;
         }
         Ok(engine)
     }
@@ -415,23 +482,8 @@ impl TtsEngine {
         Ok(())
     }
 
-    pub fn get_speaker(&self, id_or_name: &str) -> &VoiceFile {
-        if let Some(v) = self.speakers.get(id_or_name) {
-            return v;
-        }
-        for v in self.speakers.values() {
-            if let Some(ref name) = v.name {
-                if name == id_or_name {
-                    return v;
-                }
-            }
-        }
-        self.speakers.get("female_youth/0024").unwrap_or_else(|| {
-            self.speakers
-                .values()
-                .next()
-                .expect("No speakers loaded in engine!")
-        })
+    pub fn get_speaker(&self, id_or_name: &str) -> Result<&VoiceFile, String> {
+        select_voice(&self.speakers, id_or_name)
     }
 
     pub fn generate_with_voice(

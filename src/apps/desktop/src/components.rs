@@ -218,7 +218,7 @@ pub fn initialize() {
         }
     }
 }
-fn unpack(file: &Path, dir: &Path) -> R<()> {
+pub(crate) fn unpack(file: &Path, dir: &Path) -> R<()> {
     let mut zip = zip::ZipArchive::new(fs::File::open(file)?)?;
     // DSH 0.2.2-rc.5 with Node 24 and npm has 104,374 entries.
     if zip.len() > 150_000 {

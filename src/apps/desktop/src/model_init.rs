@@ -236,7 +236,15 @@ pub async fn check_model_updates() -> Result<CheckResult, String> {
     }
 
     let checker = ModelChecker::new();
-    checker.check_updates(None).await
+    let tts = models_dir.join("tts");
+    let (updates, voices) = tokio::join!(
+        checker.check_updates(None),
+        crate::tts::ensure_presets(&tts)
+    );
+    if let Err(e) = voices {
+        log::warn!("[TTS] Preset setup failed, will retry at first use: {e}");
+    }
+    updates
 }
 
 #[tauri::command]
@@ -711,19 +719,19 @@ fn start_tts_worker(
                                     }
                                 }
 
-                                let voice = {
-                                    let guard = match TTS_ENGINE.try_lock() {
-                                        Ok(g) => g,
-                                        Err(_) => continue,
-                                    };
-                                    if guard.is_none() {
+                                let voice = match TTS_ENGINE.try_lock() {
+                                    Ok(guard) => guard
+                                        .as_ref()
+                                        .ok_or_else(|| "TTS engine not available".to_string())
+                                        .and_then(|engine| engine.get_speaker(&speaker).cloned()),
+                                    Err(e) => Err(format!("TTS engine lock failed: {e}")),
+                                };
+                                let voice = match voice {
+                                    Ok(voice) => voice,
+                                    Err(e) => {
+                                        let _ = result_tx.send(Err(e));
                                         continue;
                                     }
-                                    guard
-                                        .as_ref()
-                                        .expect("TTS Engine should be Some")
-                                        .get_speaker(&speaker)
-                                        .clone()
                                 };
 
                                 let (stream_tx, stream_rx) = std::sync::mpsc::channel::<Vec<f32>>();
@@ -1245,7 +1253,7 @@ pub async fn tts_preview(
             .lock()
             .map_err(|e| format!("TTS engine lock failed: {}", e))?;
         match guard.as_ref() {
-            Some(engine) => engine.get_speaker(&speaker_id).clone(),
+            Some(engine) => engine.get_speaker(&speaker_id)?.clone(),
             None => return Err("TTS engine not available".to_string()),
         }
     };
