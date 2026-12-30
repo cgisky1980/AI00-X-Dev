@@ -174,6 +174,7 @@ export interface MemberProfileV1Response {
 export type ProfilePatchFields = Partial<{
   gender: 'male' | 'female';
   expectedAvatarRevision: number;
+  location: string | null;
   nickname: string | null;
   bio: string | null;
   avatarData: AvatarProfilePatch['avatarData'] | null;
@@ -246,7 +247,7 @@ export async function patchMyProfile(
 }
 
 export const commitAvatarProfile: (
-  patch: AvatarProfilePatch,
+  patch: AvatarProfilePatch & { location?: string | null },
   signal?: AbortSignal,
 ) => Promise<AvatarProfilePatchResponse> = patchMyProfile;
 

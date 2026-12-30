@@ -13,8 +13,9 @@
  * Usage: node scripts/zip-dir.mjs <srcDir> <destZip>
  */
 import { spawnSync } from 'child_process';
-import { existsSync } from 'fs';
-import { resolve } from 'path';
+import { cpSync, existsSync, mkdtempSync, renameSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, resolve } from 'path';
 
 const [src, dest] = process.argv.slice(2);
 if (!src || !dest) {
@@ -30,19 +31,41 @@ if (!existsSync(absSrc)) {
   process.exit(0);
 }
 
+// Only the desktop split packages share the loader's avatar bootstrap.
+// Leave Vite output intact for standalone previews and keep underlay's bench actions.
+const shared = ['main', 'underlay'].some(name =>
+  absSrc === resolve('dist', name) && absDest === resolve('dist', name + '.zip'));
+const stage = shared ? mkdtempSync(join(tmpdir(), 'ai00-split-')) : undefined;
 let result;
-if (process.platform === 'win32') {
-  result = spawnSync(
-    'powershell',
-    [
-      '-NoProfile',
-      '-Command',
-      `Compress-Archive -Path '${absSrc.replace(/'/g, "''")}/*' -DestinationPath '${absDest.replace(/'/g, "''")}' -Force`,
-    ],
-    { stdio: 'inherit' }
-  );
-} else {
-  result = spawnSync('bash', ['-c', `cd '${absSrc}' && zip -r -q '${absDest}' .`], { stdio: 'inherit' });
+try {
+  if (stage) {
+    const excluded = new Set(['avatar-bootstrap.zip', 'avatar-bootstrap-release.json']
+      .map(name => join(absSrc, 'avatar', name)));
+    cpSync(absSrc, stage, { recursive: true, filter: file => !excluded.has(file) });
+  }
+  result = archive(stage ?? absSrc);
+} finally {
+  if (stage) rmSync(stage, { recursive: true, force: true });
+}
+
+function archive(directory) {
+  if (process.platform === 'win32') {
+    return spawnSync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-Command',
+        `Compress-Archive -Path '${directory.replace(/'/g, "''")}/*' -DestinationPath '${absDest.replace(/'/g, "''")}' -Force`,
+      ],
+      { stdio: 'inherit' }
+    );
+  }
+  // zip updates an existing archive in place, which would retain obsolete entries.
+  const output = absDest + '.new.zip';
+  rmSync(output, { force: true });
+  const packed = spawnSync('zip', ['-r', '-q', output, '.'], { cwd: directory, stdio: 'inherit' });
+  if (packed.status === 0) renameSync(output, absDest);
+  return packed;
 }
 
 if (result.error) {
