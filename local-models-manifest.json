@@ -82,55 +82,55 @@
     ]
   },
   {
-    "id": "rwkv7-g1n-3b-q4",
-    "name": "RWKV-7 G1n 2.9B · Q4_K_M",
+    "id": "rwkv7-g1n-3b-q8",
+    "name": "RWKV-7 G1n 2.9B · Q8_0",
     "backend": "gguf",
     "version": 1,
     "min_llama_build": 0,
     "files": [
       {
-        "name": "rwkv7-g1n-2.9b-Q4_K_M.gguf",
-        "size": 1875798304,
-        "sha256": "278473d40be44c8ad718ace84e9afd934e18ad7ecd7de2c454bf96bc6e2cbed2",
+        "name": "rwkv7-g1n-2.9b-Q8_0.gguf",
+        "size": 3258607936,
+        "sha256": "ebd77f31161e8bd50adf32330a31bc642d603515314e72d0205bbaaa210886bb",
         "urls": [
-          "https://hf-mirror.com/shoumenchougou/RWKV7-G1n-2.9B-GGUF/resolve/main/rwkv7-g1n-2.9b-Q4_K_M.gguf",
-          "https://huggingface.co/shoumenchougou/RWKV7-G1n-2.9B-GGUF/resolve/main/rwkv7-g1n-2.9b-Q4_K_M.gguf"
+          "https://hf-mirror.com/shoumenchougou/RWKV7-G1n-2.9B-GGUF/resolve/main/rwkv7-g1n-2.9b-Q8_0.gguf",
+          "https://huggingface.co/shoumenchougou/RWKV7-G1n-2.9B-GGUF/resolve/main/rwkv7-g1n-2.9b-Q8_0.gguf"
         ]
       }
     ]
   },
   {
-    "id": "rwkv7-g1n-7b-q4",
-    "name": "RWKV-7 G1n 7.2B · Q4_K_M",
+    "id": "rwkv7-g1n-7b-q8",
+    "name": "RWKV-7 G1n 7.2B · Q8_0",
     "backend": "gguf",
     "version": 1,
     "min_llama_build": 0,
     "files": [
       {
-        "name": "rwkv7-g1n-7.2b-Q4_K_M.gguf",
-        "size": 4510370080,
-        "sha256": "b74ac32297575f2729bea78b1fb48a418267053498e72409e53d6c14452e6efc",
+        "name": "rwkv7-g1n-7.2b-Q8_0.gguf",
+        "size": 7930825024,
+        "sha256": "3e2b9858d4c49036a3bb9a64b3065cbef3ba0fdb6cbf00484399f462b2fd3281",
         "urls": [
-          "https://hf-mirror.com/shoumenchougou/RWKV7-G1n-7.2B-GGUF/resolve/main/rwkv7-g1n-7.2b-Q4_K_M.gguf",
-          "https://huggingface.co/shoumenchougou/RWKV7-G1n-7.2B-GGUF/resolve/main/rwkv7-g1n-7.2b-Q4_K_M.gguf"
+          "https://hf-mirror.com/shoumenchougou/RWKV7-G1n-7.2B-GGUF/resolve/main/rwkv7-g1n-7.2b-Q8_0.gguf",
+          "https://huggingface.co/shoumenchougou/RWKV7-G1n-7.2B-GGUF/resolve/main/rwkv7-g1n-7.2b-Q8_0.gguf"
         ]
       }
     ]
   },
   {
-    "id": "rwkv7-g1n-13b-q4",
-    "name": "RWKV-7 G1n 13.3B · Q4_K_M",
+    "id": "rwkv7-g1n-13b-q8",
+    "name": "RWKV-7 G1n 13.3B · Q8_0",
     "backend": "gguf",
     "version": 1,
     "min_llama_build": 0,
     "files": [
       {
-        "name": "rwkv7-g1n-13.3b-Q4_K_M.gguf",
-        "size": 8388170016,
-        "sha256": "8c90d7f816c3b526a8ae7f57c52071dc8d7a31c0334a53aa22e47a2cd42085ba",
+        "name": "rwkv7-g1n-13.3b-Q8_0.gguf",
+        "size": 14727860576,
+        "sha256": "3a29ac5b764c68332a60aca455a016a480a54b9444397c163d05e551b0085dcd",
         "urls": [
-          "https://hf-mirror.com/shoumenchougou/RWKV7-G1n-13.3B-GGUF/resolve/main/rwkv7-g1n-13.3b-Q4_K_M.gguf",
-          "https://huggingface.co/shoumenchougou/RWKV7-G1n-13.3B-GGUF/resolve/main/rwkv7-g1n-13.3b-Q4_K_M.gguf"
+          "https://hf-mirror.com/shoumenchougou/RWKV7-G1n-13.3B-GGUF/resolve/main/rwkv7-g1n-13.3b-Q8_0.gguf",
+          "https://huggingface.co/shoumenchougou/RWKV7-G1n-13.3B-GGUF/resolve/main/rwkv7-g1n-13.3b-Q8_0.gguf"
         ]
       }
     ]
