@@ -588,6 +588,7 @@ pub(crate) fn find_engine_exe() -> Option<PathBuf> {
 struct EngineLaunch {
     exe: PathBuf,
     moe: bool,
+    grow_kv: bool,
 }
 
 /// 该 GGUF 是否交给自研引擎：引擎可执行文件存在且架构受支持。
@@ -606,7 +607,11 @@ fn engine_for(gguf_path: &Path) -> Option<EngineLaunch> {
         return None;
     }
     let moe = arch == "qwen4exp" || arch.ends_with("moe");
-    Some(EngineLaunch { exe, moe })
+    Some(EngineLaunch {
+        exe,
+        moe,
+        grow_kv: arch == "spark2_5",
+    })
 }
 
 /// Windows WDDM 下为 MoE 引擎计算专家池显存预算（MB）。
@@ -785,7 +790,14 @@ async fn ensure_once(gguf_path: &str) -> Result<String, String> {
         .unwrap_or(0);
     let kv_estimate = context_resolution
         .as_ref()
-        .map(|r| r.kv_bytes)
+        // Spark 从 512 token 起步，按首个 4096 token 预填块预留，避免启动时误驱逐语音引擎。
+        .map(|r| {
+            if launch.grow_kv {
+                r.kv_bytes_per_token * u64::from(r.effective_context.min(4096))
+            } else {
+                r.kv_bytes
+            }
+        })
         .unwrap_or(1024 * 1024 * 1024);
     let estimate = file_bytes + mmproj_bytes + file_bytes / 7 + kv_estimate;
     // MoE 大模型（Qwen4-35B-A3B 等）与另一 GGUF 槽位在 22GB 卡上放不下：
@@ -837,6 +849,10 @@ async fn ensure_once(gguf_path: &str) -> Result<String, String> {
         .arg("--no-webui")
         .arg("--kv")
         .arg("q8");
+    if launch.grow_kv {
+        // 引擎的单槽按需扩容开关也适用于稠密 Spark，保留完整历史与 Q8 精度。
+        cmd.env("STRATA_KV_GROW_MOE", "1");
+    }
     if launch.moe {
         // MoE：主分片整体读入匿名内存（避免外部慢盘逐 token 随机读），
         // PLE 表由引擎后台预热进页缓存（`STRATA_PRELOAD_PLE=1`）。

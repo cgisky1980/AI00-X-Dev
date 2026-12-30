@@ -32,9 +32,7 @@ pub const FIXED_OVERHEAD_BYTES: u64 = 1024 * 1024 * 1024;
 /// 无可用显存信息时的回退上下文（与旧上限一致）。
 const FALLBACK_CONTEXT: u32 = 32768;
 
-/// 实证校准系数：按架构算出的全注意力层 KV 偏乐观（实测 Spark-X2.6-4B Q8_0
-/// 约 24 KiB/token vs 19.1 KiB/token，1.7B Q5_K_M 约 10.6 vs 7.4），乘 1.5
-/// 作为保守估算，避免自动档位选得过大。
+/// 其他架构的滑窗估算保留安全系数。Spark 使用引擎的全层 Q8 实际布局。
 const KV_SAFETY_NUM: u64 = 3;
 const KV_SAFETY_DEN: u64 = 2;
 
@@ -47,6 +45,9 @@ fn per_layer_per_token_bytes(meta: &LlmMeta) -> u64 {
     let elems = 2u64
         .saturating_mul(u64::from(meta.n_kv_heads))
         .saturating_mul(u64::from(meta.head_dim));
+    if meta.architecture == "spark2_5" {
+        return elems.saturating_mul(KV_Q8_NUM) / KV_Q8_DEN;
+    }
     elems
         .saturating_mul(KV_Q8_NUM)
         .saturating_mul(KV_SAFETY_NUM)
@@ -55,12 +56,21 @@ fn per_layer_per_token_bytes(meta: &LlmMeta) -> u64 {
 
 /// 全注意力层每 token 的 KV 字节数估算。
 pub fn kv_bytes_per_token(meta: &LlmMeta) -> u64 {
-    per_layer_per_token_bytes(meta).saturating_mul(u64::from(meta.full_attn_layers))
+    // Spark 的滑窗限制注意力范围，但引擎为每个注意力层分配相同容量。
+    let layers = if meta.architecture == "spark2_5" {
+        meta.n_layers
+    } else {
+        meta.full_attn_layers
+    };
+    per_layer_per_token_bytes(meta).saturating_mul(u64::from(layers))
 }
 
 /// 指定上下文下的 KV cache 字节数估算：全注意力层随上下文线性增长，
 /// 滑窗层只计 `min(ctx, sliding_window)`。
 pub fn kv_bytes_for_context(meta: &LlmMeta, context: u32) -> u64 {
+    if meta.architecture == "spark2_5" {
+        return kv_bytes_per_token(meta).saturating_mul(u64::from(context));
+    }
     let per_layer = per_layer_per_token_bytes(meta);
     let full = u64::from(meta.full_attn_layers).saturating_mul(u64::from(context));
     let swa_layers = u64::from(meta.n_layers.saturating_sub(meta.full_attn_layers));
@@ -320,7 +330,7 @@ mod tests {
 
     fn spark_meta(layers: u32, full_layers: u32, kv_heads: u32) -> LlmMeta {
         LlmMeta {
-            architecture: "spark".to_string(),
+            architecture: "spark2_5".to_string(),
             n_layers: layers,
             n_kv_heads: kv_heads,
             head_dim: 256,
@@ -334,16 +344,18 @@ mod tests {
     fn picks_largest_ladder_within_total_vram_budget() {
         let total = 22_528u64 * 1024 * 1024;
         // 22GB 卡：系统预留 25% + ASR/TTS/路由预留后——
-        // 1.7B Q5_K_M（28 层 / 7 全注意力层 / 2 KV head）自动到 512K（1M 放不下）
+        // 1.7B Q5_K_M（28 层 / 7 全注意力层 / 2 KV head）自动到 256K（512K 放不下）
         let m17 = spark_meta(28, 7, 2);
         let r17 = resolve(&m17, 1_331_620_768, Some(total), None);
-        assert_eq!(r17.auto_context, 524_288);
-        assert_eq!(r17.effective_context, 524_288);
+        assert_eq!(r17.auto_context, 262_144);
+        assert_eq!(r17.effective_context, 262_144);
 
-        // 4B Q8_0（36 层 / 9 全注意力层 / 4 KV head）自动到 128K
+        // 4B Q8_0（36 层 / 9 全注意力层 / 4 KV head）自动到 64K
         let m4 = spark_meta(36, 9, 4);
         let r4 = resolve(&m4, 4_375_021_824, Some(total), None);
-        assert_eq!(r4.auto_context, 131_072);
+        assert_eq!(r4.auto_context, 65_536);
+        assert_eq!(kv_bytes_for_context(&m4, 131_072), 9792 * 1024 * 1024);
+        assert_eq!(kv_bytes_for_context(&m4, 512), 39_168 * 1024);
         // 估算总占用 + 辅助引擎预留不超过 75% 总显存
         assert!(
             r4.estimated_vram_bytes + AUX_ENGINE_RESERVE_BYTES <= total * AUTO_BUDGET_PERCENT / 100
@@ -355,7 +367,7 @@ mod tests {
         let total = 22_528u64 * 1024 * 1024;
         let m17 = spark_meta(28, 7, 2);
         let r = resolve(&m17, 1_331_620_768, Some(total), Some("1048576"));
-        assert_eq!(r.auto_context, 524_288);
+        assert_eq!(r.auto_context, 262_144);
         assert_eq!(r.manual_context, Some(1_048_576));
         assert_eq!(r.effective_context, 1_048_576);
     }
