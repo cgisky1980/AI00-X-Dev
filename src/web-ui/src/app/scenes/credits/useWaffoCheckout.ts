@@ -37,7 +37,23 @@ export interface PendingWaffoCheckout extends WaffoPurchaseOffer {
 }
 
 const POLL_INTERVAL_MS = 3000;
-const WAFFO_CHECKOUT_HOST = 'pancake.waffo.ai';
+
+/** 仅允许打开 Waffo 官方收银台域名（含新版 checkout / 沙箱域名） */
+function isAllowedCheckoutUrl(raw: string, allowSandbox: boolean): boolean {
+  try {
+    const url = new URL(raw);
+    const officialHost = url.hostname === 'waffo.ai' || url.hostname.endsWith('.waffo.ai');
+    const sandboxHost = url.hostname.includes('sandbox');
+    return (
+      url.protocol === 'https:' &&
+      officialHost &&
+      (allowSandbox || !sandboxHost) &&
+      url.pathname.includes('/checkout/')
+    );
+  } catch {
+    return false;
+  }
+}
 
 function normalizeTestStatus(raw: WaffoTestCheckoutStatus): WaffoCheckoutStatus {
   const verified = raw.paymentVerified && !raw.refunded;
@@ -130,8 +146,7 @@ export function useWaffoCheckout(onPaid: () => void | Promise<void>) {
         const session = betaBuild
           ? await createTestWaffoCheckout(offer.currency)
           : await createWaffoCheckout(offer.sku, offer.currency);
-        const link = new URL(session.checkoutUrl);
-        if (link.protocol !== 'https:' || link.hostname !== WAFFO_CHECKOUT_HOST) {
+        if (!isAllowedCheckoutUrl(session.checkoutUrl, betaBuild)) {
           throw new Error('invalid checkout origin');
         }
         paidOrderRef.current = null;
@@ -143,7 +158,7 @@ export function useWaffoCheckout(onPaid: () => void | Promise<void>) {
           testMode: betaBuild,
         });
         try {
-          await systemAPI.openExternal(link.href);
+          await systemAPI.openExternal(session.checkoutUrl);
         } catch {
           const message = t('purchase.openFailed');
           setError(message);
