@@ -1137,6 +1137,8 @@ pub async fn uninstall_plugin(app: AppHandle, plugin_id: String) -> Result<(), S
     write_registry(&registry)
         .await
         .map_err(|e| format!("write plugin registry: {}", e))?;
+    // 仅回收没有任何已装插件引用的市场摘要缓存。
+    crate::api::plugin_market_api::gc_market_cache(&registry).await;
 
     info!("Plugin uninstalled: {}", plugin_id);
     emit_plugins_changed(&app, "uninstalled", &plugin_id);

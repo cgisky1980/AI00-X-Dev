@@ -349,6 +349,27 @@ export async function syncMarketRevocations(): Promise<{ seq: number; blockedPlu
   return invoke<{ seq: number; blockedPluginIds: string[] }>('plugin_market_sync_revocations');
 }
 
+export interface LocalInspectReport {
+  passed: boolean;
+  errors: string[];
+  pluginId?: string;
+  version?: string;
+  name?: string;
+  runtime?: string;
+  permissions?: string[];
+  workbenchId?: string;
+  components?: string[];
+  actions?: Array<{ id: string; kind: string }>;
+  expectedAssetName?: string;
+  expectedReleaseTag?: string;
+  githubReleaseGuide?: string;
+}
+
+/** 本地 .a00pkg 自检（与平台冻结规范同口径，供作者发布前检查）。 */
+export async function inspectLocalMarketPackage(packagePath: string): Promise<LocalInspectReport> {
+  return invoke<LocalInspectReport>('plugin_market_inspect_package', { packagePath });
+}
+
 /** 初始化声明式受限工作台（无签名/未验证时宿主拒绝）。 */
 export async function runDeclarativeWorkbench(request: {
   pluginId: string;

@@ -750,6 +750,7 @@ pub async fn run() {
             api::plugin_market_api::plugin_market_install,
             api::plugin_market_api::plugin_market_sync_revocations,
             api::plugin_market_api::plugin_market_run_workbench,
+            api::plugin_market_api::plugin_market_inspect_package,
             api::plugin_api::uninstall_plugin,
             api::plugin_api::set_plugin_enabled,
             api::plugin_api::proxy_http_request,

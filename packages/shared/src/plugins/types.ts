@@ -106,6 +106,8 @@ export interface PluginInfo {
   enabled: boolean
   /** Install timestamp (ms). Used as module cache-busting version. */
   installedAt: number
+  /** Install source: market (platform-verified copy) | bundled | manual. */
+  source?: 'market' | 'bundled' | 'manual' | string
 }
 
 /** Payload of the `plugins-changed` event. */
