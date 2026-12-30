@@ -23,8 +23,10 @@ const inject = ["llm"];
 /** provider 路由名（dsh 模型选择器里显示为 ai00-x/<model>）。 */
 const PROVIDER = "ai00-x";
 
-/** 默认网关地址（Ai00-X 桌面客户端内嵌 Salvo，仅本机监听）。 */
+/** 默认网关地址（Ai00-X 桌面客户端内嵌 Salvo，仅本机监听；正式 2100）。 */
 const DEFAULT_BASE_URL = "http://127.0.0.1:2100";
+/** 宿主传入的网关地址环境变量（Beta 内嵌端口 2110，不能写死 2100）。 */
+const BASE_URL_ENV = "AI00_X_GATEWAY_BASE_URL";
 /** 内部 token 环境变量名（与客户端 AI00_S_INTERNAL_TOKEN 约定一致）。 */
 const TOKEN_ENV = "AI00_S_INTERNAL_TOKEN";
 
@@ -661,6 +663,24 @@ class EmptyStreamError extends Error {
  */
 const RETRYABLE_HTTP_STATUS = new Set([429, 500, 502, 503, 504]);
 
+/**
+ * 连接级瞬时失败也自动重试：本地网关没监听（启动/重启瞬间）或回环连接被重置。
+ * Node fetch 只抛笼统的 `fetch failed`，具体 code 在 `error.cause` 里；
+ * 连接阶段尚未产出任何输出，重发安全。
+ */
+const RETRYABLE_CONNECT_CODES = new Set(["ECONNREFUSED", "ECONNRESET"]);
+
+/** 取 Node fetch 连接错误的底层 code（`error.cause.code`；聚合错误取首项）。 */
+function connectErrorCode(error) {
+  const cause = error?.cause;
+  if (typeof cause?.code === "string") return cause.code;
+  if (Array.isArray(cause?.errors)) {
+    const first = cause.errors.find((item) => typeof item?.code === "string");
+    if (first) return first.code;
+  }
+  return typeof error?.code === "string" ? error.code : undefined;
+}
+
 /** 自动重试的退避（毫秒）。数组长度 = 自动重试次数，之后才把错误回灌给模型。 */
 const RETRY_DELAYS_MS = [800, 2000];
 
@@ -938,13 +958,24 @@ class Ai00XAdapter {
           signal: options.signal,
         });
       } catch (error) {
+        const connectCode = connectErrorCode(error);
+        if (
+          RETRYABLE_CONNECT_CODES.has(connectCode) &&
+          attempt < RETRY_DELAYS_MS.length &&
+          !options.signal?.aborted
+        ) {
+          await sleepMs(RETRY_DELAYS_MS[attempt], options.signal);
+          if (options.signal?.aborted) return;
+          attempt += 1;
+          continue;
+        }
         yield* yieldTransportError(
           "AI00X_UNREACHABLE",
           {
-            message: `Ai00-X gateway unreachable (${baseURL}): ${error.message}. Is the Ai00-X desktop client running?`,
+            message: `Ai00-X gateway unreachable (${baseURL}): ${error.message}${connectCode ? ` (${connectCode})` : ""}. Is the Ai00-X desktop client running?`,
             code: "AI00X_UNREACHABLE",
           },
-          "本地 AI 网关（Ai00-X 客户端内嵌服务）暂时连不上。若你正在桌面客户端里运行，这通常是瞬时的：请直接就刚才的请求重试一次；若连续两次仍失败，再向用户说明并停下。"
+          "本地 AI 网关（Ai00-X 客户端内嵌服务）暂时连不上，自动重试后仍未恢复。请向用户说明：请确认桌面客户端仍在运行后重试本操作；不要修改计划、不要放弃当前任务。"
         );
         return;
       }
@@ -1006,7 +1037,7 @@ class Ai00XAdapter {
 // ---------------------------------------------------------------------------
 
 function apply(ctx, config) {
-  const baseURL = config?.baseURL ?? DEFAULT_BASE_URL;
+  const baseURL = config?.baseURL ?? process.env[BASE_URL_ENV] ?? DEFAULT_BASE_URL;
   const token = process.env[TOKEN_ENV] ?? "";
   if (!token) {
     ctx.logger.warn(
