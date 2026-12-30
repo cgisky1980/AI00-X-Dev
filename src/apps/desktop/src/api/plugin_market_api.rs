@@ -1262,3 +1262,359 @@ pub async fn plugin_market_run_workbench(request: MarketWorkbenchRequest) -> Res
         }
     }))
 }
+
+// ---------------------------------------------------------------------------
+// Declarative workbench runtime (isolated project directories + host-gated actions)
+// ---------------------------------------------------------------------------
+
+/// Load and validate an installed market plugin's declarative manifest.
+async fn installed_market_manifest(plugin_id: &str) -> Result<PluginManifest, String> {
+    validate_plugin_id(plugin_id).map_err(|e| e.to_string())?;
+    let registry = read_registry().await;
+    let source = registry
+        .sources
+        .get(plugin_id)
+        .cloned()
+        .ok_or_else(|| "插件未安装或缺少来源记录".to_string())?;
+    if source.source != "market" {
+        return Err("仅市场审核副本可通过声明式运行时使用".to_string());
+    }
+    let content = tokio::fs::read_to_string(plugins_dir().join(plugin_id).join("manifest.json"))
+        .await
+        .map_err(|e| format!("读取已安装清单失败: {e}"))?;
+    let manifest: PluginManifest =
+        serde_json::from_str(&content).map_err(|e| format!("清单解析失败: {e}"))?;
+    validate_declarative_manifest(&manifest)?;
+    Ok(manifest)
+}
+
+/// Workbench root directory (shared convention with `workbench_api`): every
+/// project gets its own sub-directory; writes stay inside that directory.
+fn workbench_root_for(manifest: &PluginManifest) -> Result<std::path::PathBuf, String> {
+    let wb = manifest
+        .workbench
+        .as_ref()
+        .ok_or_else(|| "缺少 workbench 声明".to_string())?;
+    let root = crate::api::workbench_api::resolve_workbench_root(&wb.id, wb.data_dir.as_deref())?;
+    std::fs::create_dir_all(&root).map_err(|e| format!("创建工作台目录失败: {e}"))?;
+    Ok(root)
+}
+
+fn project_dir_for(root: &Path, project_id: &str) -> Result<std::path::PathBuf, String> {
+    if !crate::api::workbench_api::is_safe_slug(project_id) || project_id.len() > 64 {
+        return Err("项目标识非法".to_string());
+    }
+    Ok(root.join(project_id))
+}
+
+async fn read_project_file(dir: &Path) -> Result<Value, String> {
+    let raw = tokio::fs::read_to_string(dir.join("project.json"))
+        .await
+        .map_err(|e| format!("读取项目失败: {e}"))?;
+    serde_json::from_str(&raw).map_err(|e| format!("项目文件损坏: {e}"))
+}
+
+async fn write_project_file(dir: &Path, value: &Value) -> Result<(), String> {
+    tokio::fs::create_dir_all(dir)
+        .await
+        .map_err(|e| format!("创建项目目录失败: {e}"))?;
+    let content = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!("project.json.tmp-{}", std::process::id()));
+    tokio::fs::write(&tmp, content)
+        .await
+        .map_err(|e| format!("写入项目失败: {e}"))?;
+    tokio::fs::rename(&tmp, dir.join("project.json"))
+        .await
+        .map_err(|e| format!("保存项目失败: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn plugin_market_workbench_list_projects(plugin_id: String) -> Result<Value, String> {
+    let manifest = installed_market_manifest(&plugin_id).await?;
+    let wb = manifest
+        .workbench
+        .as_ref()
+        .ok_or_else(|| "缺少 workbench 声明".to_string())?;
+    let root = workbench_root_for(&manifest)?;
+    let mut projects: Vec<Value> = Vec::new();
+    if let Ok(mut entries) = tokio::fs::read_dir(&root).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            if !entry.file_type().await.map(|t| t.is_dir()).unwrap_or(false) {
+                continue;
+            }
+            let Some(id) = entry.file_name().to_str().map(ToString::to_string) else {
+                continue;
+            };
+            if !crate::api::workbench_api::is_safe_slug(&id) {
+                continue;
+            }
+            let Ok(raw) = tokio::fs::read_to_string(entry.path().join("project.json")).await else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            projects.push(json!({
+                "id": val.get("id").and_then(Value::as_str).unwrap_or(&id),
+                "name": val.get("name").and_then(Value::as_str).unwrap_or("未命名项目"),
+                "updatedAt": val.get("updatedAt").and_then(Value::as_str).unwrap_or(""),
+            }));
+        }
+    }
+    projects.sort_by(|a, b| {
+        b.get("updatedAt")
+            .and_then(Value::as_str)
+            .cmp(&a.get("updatedAt").and_then(Value::as_str))
+    });
+    Ok(json!({
+        "workbenchId": wb.id,
+        "title": wb.title,
+        "dataDir": wb.data_dir,
+        "projects": projects,
+    }))
+}
+
+#[tauri::command]
+pub async fn plugin_market_workbench_create_project(
+    plugin_id: String,
+    name: String,
+) -> Result<Value, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("项目名称必填".to_string());
+    }
+    let manifest = installed_market_manifest(&plugin_id).await?;
+    let root = workbench_root_for(&manifest)?;
+    let ts = chrono::Utc::now().to_rfc3339();
+    let short = uuid::Uuid::new_v4().simple().to_string();
+    let id = format!("p{}-{}", chrono::Utc::now().timestamp_millis(), &short[..8]);
+    let dir = project_dir_for(&root, &id)?;
+    let value = json!({
+        "id": id,
+        "name": name.chars().take(80).collect::<String>(),
+        "createdAt": ts,
+        "updatedAt": ts,
+        "data": {},
+    });
+    write_project_file(&dir, &value).await?;
+    Ok(value)
+}
+
+#[tauri::command]
+pub async fn plugin_market_workbench_load_project(
+    plugin_id: String,
+    project_id: String,
+) -> Result<Value, String> {
+    let manifest = installed_market_manifest(&plugin_id).await?;
+    let root = workbench_root_for(&manifest)?;
+    let dir = project_dir_for(&root, &project_id)?;
+    read_project_file(&dir).await
+}
+
+#[tauri::command]
+pub async fn plugin_market_workbench_save_project(
+    plugin_id: String,
+    project_id: String,
+    data: Value,
+) -> Result<Value, String> {
+    if !data.is_object() {
+        return Err("项目数据必须是对象".to_string());
+    }
+    if serde_json::to_string(&data)
+        .map(|s| s.len())
+        .unwrap_or(usize::MAX)
+        > 2 * 1024 * 1024
+    {
+        return Err("项目数据超过 2MB 上限".to_string());
+    }
+    let manifest = installed_market_manifest(&plugin_id).await?;
+    let root = workbench_root_for(&manifest)?;
+    let dir = project_dir_for(&root, &project_id)?;
+    let mut value = read_project_file(&dir).await?;
+    value["data"] = data;
+    value["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
+    write_project_file(&dir, &value).await?;
+    Ok(value)
+}
+
+#[tauri::command]
+pub async fn plugin_market_workbench_import_file(
+    plugin_id: String,
+    project_id: String,
+    field: String,
+    source_path: String,
+) -> Result<Value, String> {
+    if !crate::api::workbench_api::is_safe_slug(&field) || field.len() > 32 {
+        return Err("字段名非法".to_string());
+    }
+    let meta = tokio::fs::metadata(&source_path)
+        .await
+        .map_err(|e| format!("读取文件失败: {e}"))?;
+    if meta.len() > 1024 * 1024 {
+        return Err("导入文件超过 1MB 上限".to_string());
+    }
+    let text = tokio::fs::read_to_string(&source_path)
+        .await
+        .map_err(|e| format!("仅支持 UTF-8 文本文件: {e}"))?;
+    let manifest = installed_market_manifest(&plugin_id).await?;
+    let root = workbench_root_for(&manifest)?;
+    let dir = project_dir_for(&root, &project_id)?;
+    let mut value = read_project_file(&dir).await?;
+    if !value["data"].is_object() {
+        value["data"] = json!({});
+    }
+    value["data"][field] = Value::String(text);
+    value["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
+    write_project_file(&dir, &value).await?;
+    Ok(value)
+}
+
+fn render_project_markdown(project: &Value) -> String {
+    let name = project
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("project");
+    let mut out = format!("# {name}\n\n");
+    if let Some(data) = project.get("data").and_then(Value::as_object) {
+        for (key, value) in data {
+            out.push_str(&format!("## {key}\n\n"));
+            match value {
+                Value::String(text) => {
+                    out.push_str(text);
+                    out.push_str("\n\n");
+                }
+                other => {
+                    out.push_str(&format!(
+                        "```json\n{}\n```\n\n",
+                        serde_json::to_string_pretty(other).unwrap_or_default()
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub async fn plugin_market_workbench_export_file(
+    plugin_id: String,
+    project_id: String,
+    dest_path: String,
+    format: String,
+) -> Result<Value, String> {
+    let ext = match format.to_ascii_lowercase().as_str() {
+        "markdown" | "md" => "md",
+        "json" => "json",
+        "txt" => "txt",
+        other => return Err(format!("不支持的导出格式: {other}")),
+    };
+    let dest = std::path::PathBuf::from(&dest_path);
+    let actual_ext = dest
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if actual_ext != ext {
+        return Err(format!("导出文件扩展名必须为 .{ext}"));
+    }
+    let manifest = installed_market_manifest(&plugin_id).await?;
+    let root = workbench_root_for(&manifest)?;
+    let dir = project_dir_for(&root, &project_id)?;
+    let value = read_project_file(&dir).await?;
+    let data = value.get("data").cloned().unwrap_or_else(|| json!({}));
+    let content = match ext {
+        "json" => serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?,
+        "md" => render_project_markdown(&value),
+        _ => serde_json::to_string(&data).map_err(|e| e.to_string())?,
+    };
+    if content.len() > 5 * 1024 * 1024 {
+        return Err("导出内容超过 5MB 上限".to_string());
+    }
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|e| format!("创建导出目录失败: {e}"))?;
+        }
+    }
+    tokio::fs::write(&dest, content.as_bytes())
+        .await
+        .map_err(|e| format!("写入导出文件失败: {e}"))?;
+    Ok(json!({
+        "writtenBytes": content.len(),
+        "format": ext,
+    }))
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkbenchAiActionRequest {
+    pub plugin_id: String,
+    pub action_id: String,
+    pub input_text: String,
+}
+
+/// Host-gated AI action for declarative workbenches: requires the installed
+/// market plugin to declare `ai:model` and the action kind to be allowlisted.
+#[tauri::command]
+pub async fn plugin_market_workbench_ai_action(
+    state: tauri::State<'_, crate::api::app_state::AppState>,
+    request: WorkbenchAiActionRequest,
+) -> Result<Value, String> {
+    let manifest = installed_market_manifest(&request.plugin_id).await?;
+    if !manifest.permissions.iter().any(|p| p == "ai:model") {
+        return Err("插件未声明 ai:model 权限，宿主拒绝调用模型".to_string());
+    }
+    let wb = manifest
+        .workbench
+        .as_ref()
+        .ok_or_else(|| "缺少 workbench 声明".to_string())?;
+    let action = wb
+        .actions
+        .iter()
+        .find(|a| a.get("id").and_then(Value::as_str) == Some(request.action_id.as_str()))
+        .ok_or_else(|| "动作未在清单中声明".to_string())?;
+    let kind = action
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if !matches!(kind, "ai.summarize" | "ai.extract" | "ai.classify") {
+        return Err(format!("动作 {kind} 不是宿主允许的 AI 动作"));
+    }
+    if request.input_text.trim().is_empty() {
+        return Err("输入内容为空".to_string());
+    }
+    let system_prompt = match kind {
+        "ai.summarize" => "你是文本摘要助手。直接输出简洁的中文摘要，不要添加多余解释。",
+        "ai.extract" => {
+            "你是信息抽取助手。从文本中按主题抽取要点，用简洁的 Markdown 列表输出结果。"
+        }
+        _ => "你是文本分类助手。给出分类结果与一句话理由。",
+    };
+    let response = crate::api::plugin_api::plugin_ai_complete_inner(
+        &state,
+        crate::api::plugin_api::PluginAiCompleteRequest {
+            plugin_id: request.plugin_id.clone(),
+            prompt: request.input_text.chars().take(20000).collect(),
+            system_prompt: Some(system_prompt.to_string()),
+            model: None,
+            max_tokens: Some(1024),
+            temperature: Some(0.2),
+            top_p: None,
+            presence_penalty: None,
+            frequency_penalty: None,
+            stop: None,
+            tag: Some(format!("workbench:{}", wb.id)),
+            messages: None,
+        },
+    )
+    .await?;
+    Ok(json!({
+        "actionId": request.action_id,
+        "kind": kind,
+        "text": response.text,
+        "model": response.model,
+        "local": response.local,
+    }))
+}

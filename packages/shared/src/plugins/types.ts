@@ -52,6 +52,14 @@ export interface PluginManifest {
   minAi00xVersion?: string
   homepage?: string
   repository?: string
+  /** 受限运行时标识（社区市场：`workbench-schema-v1`）。 */
+  runtime?: string
+  /** 声明权限（受限运行时白名单）。 */
+  permissions?: string[]
+  license?: string
+  summary?: string
+  category?: string
+  tags?: string[]
   /** Hook id -> hook config. */
   hooks: Record<string, HookConfig>
   /**
@@ -98,6 +106,12 @@ export interface WorkbenchDeclaration {
    * 空会话时展示的示例任务（宿主最多显示 3 条；点击只填入输入框，不自动发送）。
    */
   starterPrompts?: string[]
+  /** 声明式工作台 schema 版本（社区受限运行时为 1）。 */
+  schemaVersion?: number
+  /** 声明式页面/组件树（宿主按组件白名单渲染）。 */
+  pages?: Array<Record<string, unknown>>
+  /** 声明式动作（宿主按动作白名单执行）。 */
+  actions?: Array<Record<string, unknown>>
 }
 
 /** Plugin info returned by the `get_plugins` command. */

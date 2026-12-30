@@ -378,3 +378,121 @@ export async function runDeclarativeWorkbench(request: {
 }): Promise<{ ok: boolean; result?: unknown }> {
   return invoke<{ ok: boolean; result?: unknown }>('plugin_market_run_workbench', { request });
 }
+
+// ---------------------------------------------------------------------------
+// 声明式工作台运行时（隔离项目目录 + 宿主授权动作）
+// ---------------------------------------------------------------------------
+
+export interface MarketWorkbenchComponent {
+  component: string;
+  id?: string;
+  props?: Record<string, unknown>;
+}
+
+export interface MarketWorkbenchPage {
+  id: string;
+  title: string;
+  layout: MarketWorkbenchComponent[];
+}
+
+export interface MarketWorkbenchAction {
+  id: string;
+  label?: string;
+  kind: string;
+  input?: string[];
+  output?: string[];
+  permissions?: string[];
+}
+
+export interface MarketWorkbenchDeclaration {
+  id: string;
+  title: string;
+  dataDir?: string | null;
+  schemaVersion?: number;
+  pages: MarketWorkbenchPage[];
+  actions: MarketWorkbenchAction[];
+  starterPrompts?: string[];
+}
+
+export interface WorkbenchProjectSummary {
+  id: string;
+  name: string;
+  updatedAt: string;
+}
+
+export interface WorkbenchProject {
+  id: string;
+  name: string;
+  createdAt?: string;
+  updatedAt?: string;
+  data: Record<string, unknown>;
+}
+
+export async function listLocalWorkbenchProjects(pluginId: string): Promise<{
+  workbenchId: string;
+  title: string;
+  dataDir?: string | null;
+  projects: WorkbenchProjectSummary[];
+}> {
+  return invoke('plugin_market_workbench_list_projects', { pluginId });
+}
+
+export async function createLocalWorkbenchProject(
+  pluginId: string,
+  name: string,
+): Promise<WorkbenchProject> {
+  return invoke('plugin_market_workbench_create_project', { pluginId, name });
+}
+
+export async function loadLocalWorkbenchProject(
+  pluginId: string,
+  projectId: string,
+): Promise<WorkbenchProject> {
+  return invoke('plugin_market_workbench_load_project', { pluginId, projectId });
+}
+
+export async function saveLocalWorkbenchProject(
+  pluginId: string,
+  projectId: string,
+  data: Record<string, unknown>,
+): Promise<WorkbenchProject> {
+  return invoke('plugin_market_workbench_save_project', { pluginId, projectId, data });
+}
+
+export async function importLocalWorkbenchFile(
+  pluginId: string,
+  projectId: string,
+  field: string,
+  sourcePath: string,
+): Promise<WorkbenchProject> {
+  return invoke('plugin_market_workbench_import_file', {
+    pluginId,
+    projectId,
+    field,
+    sourcePath,
+  });
+}
+
+export async function exportLocalWorkbenchFile(
+  pluginId: string,
+  projectId: string,
+  destPath: string,
+  format: string,
+): Promise<{ writtenBytes: number; format: string }> {
+  return invoke('plugin_market_workbench_export_file', {
+    pluginId,
+    projectId,
+    destPath,
+    format,
+  });
+}
+
+export async function runWorkbenchAiAction(
+  pluginId: string,
+  actionId: string,
+  inputText: string,
+): Promise<{ actionId: string; kind: string; text: string; model: string; local: boolean }> {
+  return invoke('plugin_market_workbench_ai_action', {
+    request: { pluginId, actionId, inputText },
+  });
+}

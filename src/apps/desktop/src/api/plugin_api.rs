@@ -1543,6 +1543,15 @@ pub async fn plugin_ai_complete(
     state: State<'_, AppState>,
     request: PluginAiCompleteRequest,
 ) -> Result<PluginAiCompleteResponse, String> {
+    plugin_ai_complete_inner(&state, request).await
+}
+
+/// Inner entry so host-owned runtimes (declarative market workbench) can reuse
+/// the same gated, rate-limited, usage-accounted AI channel.
+pub(crate) async fn plugin_ai_complete_inner(
+    state: &AppState,
+    request: PluginAiCompleteRequest,
+) -> Result<PluginAiCompleteResponse, String> {
     if request.prompt.trim().is_empty() && request.messages.as_ref().is_none_or(|m| m.is_empty()) {
         return Err("prompt must not be empty".to_string());
     }
