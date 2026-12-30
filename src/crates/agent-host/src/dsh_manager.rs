@@ -3215,6 +3215,15 @@ async fn spawn_sidecar() -> Result<(), String> {
             "AI00_S_INTERNAL_TOKEN",
             ai00_x_core::infrastructure::ai::client_factory::ai00_s_internal_token(),
         )
+        // 本地网关地址随构建通道变化（正式 2100 / Beta 2110，见生成常量）：
+        // 插件默认写死 2100 会让 Beta 的 sidecar 连错端口（fetch failed）。
+        .env(
+            "AI00_X_GATEWAY_BASE_URL",
+            format!(
+                "http://127.0.0.1:{}",
+                ai00_x_core::service::config::server_endpoints::LOCAL_EMBEDDED_SERVER_PORT
+            ),
+        )
         .env("PATH", prepend_path(node_dir()))
         .current_dir(dsh_home())
         .kill_on_drop(true);

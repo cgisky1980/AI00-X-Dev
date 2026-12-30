@@ -45,6 +45,8 @@ const PLUGIN_ID = "@ai00-x/dsh-tools";
 
 /** 默认宿主地址（Ai00-X 桌面客户端内嵌 Salvo，仅本机监听）。 */
 const DEFAULT_BASE_URL = "http://127.0.0.1:2100";
+/** 宿主传入的网关地址环境变量（Beta 内嵌端口 2110，不能写死 2100）。 */
+const BASE_URL_ENV = "AI00_X_GATEWAY_BASE_URL";
 /** 内部 token 环境变量名（与客户端 AI00_S_INTERNAL_TOKEN 约定一致）。 */
 const TOKEN_ENV = "AI00_S_INTERNAL_TOKEN";
 
@@ -3946,7 +3948,7 @@ function apply(ctx, config) {
     return;
   }
 
-  const baseURL = config?.baseURL ?? DEFAULT_BASE_URL;
+  const baseURL = config?.baseURL ?? process.env[BASE_URL_ENV] ?? DEFAULT_BASE_URL;
   const token = process.env[TOKEN_ENV] ?? "";
   if (!token) {
     ctx.logger.warn(
