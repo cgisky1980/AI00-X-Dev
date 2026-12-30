@@ -13,7 +13,7 @@ GUI 视觉模型归入自有模型库的 gui 组件，独立于对话模型选�
 | DSH Runtime | Windows x64，dsh-stable，Node、DSH、四份补丁和内置插件一起发。沿用宿主固定的可信插件列表。升级前执行 DSH 兼容检查、插件检查与隔离测试 |
 | Ai00-X Engine | Windows x64，engine-stable，协议 1。保留显式开发路径。新 GUI 包验证可执行文件摘要及 hidden、gui-parse 能力。协议或宿主权限改变时联动桌面发版 |
 | JEV | jev-stable，主干和十个头共用版本清单，已有正确主干时只下载头。使用本地引擎验证，热加载失败恢复 |
-| 本地对话模型 | Loader 在进入前检查已选模型。缺失时按可用内存、显存和磁盘优先推荐 Spark-X2.6 4B Q8_0 或 1.7B Q5_K_M。高配机器推荐 Qwen4 35B-A3B UD-Q4_K_M（两分片），另可选 RWKV-7 G1n 2.9B、7.2B、13.3B Q4_K_M，用户确认后仅下载所选模型，校验大小及 SHA-256。可直接选本机兼容 GGUF。保留既有 DeskForge 视觉配置和云端主模型。发布清单为 local-models-manifest.json，由 Actions 签署。 |
+| 本地对话模型 | Loader 在进入前检查已选模型。缺失时按可用内存、显存和磁盘优先推荐 Spark-X2.6 4B Q8_0 或 1.7B Q5_K_M。高配机器推荐 Qwen4 35B-A3B UD-Q4_K_M（两分片），另可选 RWKV-7 G1n 2.9B、7.2B、13.3B Q8_0，用户确认后仅下载所选模型，校验大小及 SHA-256。可直接选本机兼容 GGUF。保留既有 DeskForge 视觉配置和云端主模型。发布清单为 local-models-manifest.json，由 Actions 签署。 |
 | 语音模型 | 沿用 Loader 原有模型管理流程。独立通道的清单验签不覆盖旧语音模型目录 |
 
 稳定通道使用 GitHub 同名预发布标签，禁止占用 Latest。每个目录含组件名-manifest.json、同名 .sig 和带版本的 ZIP。先上传归档，最后切换清单。签名包与源码、发布工具分开。魔搭 cgisky/Ai00-X 的 master 和 Hugging Face cgisky/ai00-x 的 main 使用 resources/ 下的同名目录。桌面发布目录直接放在 resources/ 下。只同步审核后的发布目录，运行 uv run scripts/sync-models.py --only-resources --signed-updates --resources-dir <目录>，预演增加 --dry-run。签名由客户端用内置公钥验证，镜像脚本核对文件集合、大小和摘要。同步和上架均为发布者操作。
