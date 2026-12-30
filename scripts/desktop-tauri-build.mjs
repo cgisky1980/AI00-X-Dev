@@ -228,6 +228,7 @@ async function buildResourceArtifacts() {
     // 3. build the content-addressed manifest (per-platform filename)
     const entries = [
       { key: 'main', file: 'main.zip', kind: 'zip', version: pkg.version },
+      { key: 'office', file: 'office.zip', kind: 'zip', version: pkg.version },
       { key: 'underlay', file: 'underlay.zip', kind: 'zip', version: pkg.version },
       { key: 'cua-driver', file: `cua-driver-${platformId()}.zip`, kind: 'extract:cua-driver', version: String(cuaLock.version) },
       { key: 'dsh-plugins', file: 'dsh-plugins.zip', kind: 'extract:dsh-plugins', version: pkg.version },

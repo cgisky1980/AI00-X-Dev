@@ -151,6 +151,7 @@ export default defineConfig(({ mode, command }) => {
     sourcemap: !isProduction,
     // Output to the project root directory dist/main/
     outDir: '../../dist/main',
+    manifest: true,
     // Empty the output directory
     emptyOutDir: true,
     // 禁用 modulePreload — 避免初始加载 12.6MB JS 文件

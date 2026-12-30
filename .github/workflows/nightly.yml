@@ -302,6 +302,7 @@ jobs:
           retention-days: 7
           path: |
             dist/main.zip
+            dist/office.zip
             dist/underlay.zip
             dist/sounds.zip
             dist/cua-driver-*.zip

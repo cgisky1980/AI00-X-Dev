@@ -381,6 +381,9 @@ pub async fn resources_check() -> Result<ResourcesCheckResult, String> {
     let mut statuses = Vec::new();
     let mut all_ok = true;
     for (key, entry) in &manifest.resources {
+        if key == "office" {
+            continue;
+        }
         let state = entry_state(key, entry, &local).await;
         if state != "ok" {
             all_ok = false;
@@ -441,6 +444,49 @@ pub async fn resources_download(key: String) -> Result<String, String> {
 
     refresh_host_speeds().await;
     install_resource(&key, &entry).await
+}
+
+/// Pin the optional editor to the running UI, even if the release channel advances.
+#[tauri::command]
+pub async fn ensure_office_assets() -> Result<(), String> {
+    use crate::zip_serve::MAIN_APP_ASSETS;
+    let Some((digest, _)) = MAIN_APP_ASSETS
+        .as_ref()
+        .and_then(|main| main.get("office.sha256"))
+    else {
+        // Standalone builds and older main.zip include all editor assets.
+        return Ok(());
+    };
+    let expected = std::str::from_utf8(digest).map_err(|e| e.to_string())?;
+    static LOAD: Mutex<()> = Mutex::const_new(());
+    let _guard = LOAD.lock().await;
+    if crate::zip_serve::OFFICE_ASSETS.get().is_some() {
+        return Ok(());
+    }
+    let path = exe_dir()?.join("office.zip");
+    let mut local = None;
+    for candidate in crate::zip_serve::zip_candidates("office.zip") {
+        if sha256_file(&candidate).await.as_deref() == Ok(expected) {
+            local = Some(candidate);
+            break;
+        }
+    }
+    if local.is_none() {
+        let manifest = fetch_remote_manifest().await?;
+        let entry = manifest
+            .resources
+            .get("office")
+            .filter(|e| e.file == "office.zip" && e.kind == "zip" && e.sha256 == expected)
+            .ok_or("Office resources do not match the installed workbench")?;
+        refresh_host_speeds().await;
+        install_resource("office", entry).await?;
+    }
+    let path = local.unwrap_or(path);
+    let assets = tokio::task::spawn_blocking(move || crate::zip_serve::ZipAssets::load(path, ""))
+        .await
+        .map_err(|e| e.to_string())??;
+    crate::zip_serve::OFFICE_ASSETS.get_or_init(|| std::sync::Arc::new(assets));
+    Ok(())
 }
 
 /// Core download + verify + install for one resource entry. Called in
@@ -714,6 +760,9 @@ pub async fn resources_download_all() -> Result<Vec<ResourceDownloadOutcome>, St
     let local = load_local_state();
     let mut pending: Vec<(String, ResourceEntry)> = Vec::new();
     for (key, entry) in &manifest.resources {
+        if key == "office" {
+            continue;
+        }
         if entry_state(key, entry, &local).await != "ok" {
             pending.push((key.clone(), entry.clone()));
         }

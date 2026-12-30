@@ -467,7 +467,7 @@ export function activate(ctx) {
     opening.setAttribute('role', 'status');
     const bar = add(opening, 'span', 'office-editor-loading__bar');
     bar.setAttribute('aria-hidden', 'true');
-    add(opening, 'span', 'office-editor-loading__name', disk.filename(doc));
+    const label = add(opening, 'span', 'office-editor-loading__name', disk.filename(doc));
 
     function changed() {
       session.edits++;
@@ -480,6 +480,10 @@ export function activate(ctx) {
 
     const cache = (await window.__TAURI__.path.appCacheDir()) + '/office-open-' + crypto.randomUUID();
     try {
+      label.textContent = t('正在准备办公编辑器，首次使用需下载资源…', 'Preparing Office editor. First use requires a download…');
+      await ctx.invoke('ensure_office_assets', {});
+      if (active !== project || !editor.isConnected) return;
+      label.textContent = disk.filename(doc);
       await disk.copy(join(project.path, disk.filename(doc)), cache);
       const bytes = await window.__TAURI__.fs.readFile(cache);
       if (active !== project || !editor.isConnected) return;
