@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { gib, hasSpace, recommend, type Hardware, type Model } from "./modelRecommendation";
 
 type Setup = { hardware: Hardware; models: Model[] };
-const size = (bytes?: number) => bytes == null ? "—" : (bytes / gib).toFixed(1) + " GiB";
+const size = (bytes?: number | null) => bytes == null ? "—" : (bytes / gib).toFixed(1) + " GiB";
 
 export function AgentModelSetup({ onReady }: { onReady: () => void }) {
   const { t } = useI18n();
@@ -62,16 +62,17 @@ export function AgentModelSetup({ onReady }: { onReady: () => void }) {
       </p>
       {!h.engine ? <p role="alert">{t("agentEngine")}</p> :
         !suggested && <p role="status">{t("agentLow")}</p>}
-      <fieldset disabled={busy || !h.engine} className="flex flex-col gap-2">
-        {setup.models.map(model => {
+      <fieldset disabled={busy || !h.engine} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+        {[...setup.models].sort((a, b) => Number(b === suggested) - Number(a === suggested)).map(model => {
           const fits = hasSpace(model, h);
-          return <label key={model.id} className="flex items-center gap-3 rounded-md border p-3 text-sm">
+          return <label key={model.id} className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
             <input type="radio" name="localModel" disabled={!fits} checked={choice === model.id}
               className="accent-[var(--color-accent-500)]" onChange={() => select(model.id)} />
             <span className="flex-1 break-all font-medium">{model.name}</span>
             {model === suggested && <strong className="rounded-md bg-[var(--color-accent-500)] px-2 py-1 font-medium text-[var(--color-accent-foreground)]">{t("agentRecommended")}</strong>}
-            <span className="font-mono tabular-nums">{model.installed ? t("agentInstalled") :
-              fits ? size(model.bytes) : t("agentSpace")}</span>
+            <span className="font-mono tabular-nums">
+              {model.installed ? t("agentInstalled") : `${fits ? "" : t("agentSpace") + " · "}${size(model.bytes)}`}
+            </span>
           </label>;
         })}
       </fieldset>

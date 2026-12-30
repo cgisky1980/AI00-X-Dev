@@ -2,7 +2,7 @@
   "agentDetect": "Checking local chat model…",
   "agentUpdating": "Setting up local model",
   "agentChoose": "Choose a default local model",
-  "agentHint": "Island chat requires a local model. Recommendations use available resources. Only the model you confirm will be downloaded.",
+  "agentHint": "Choose one local model for Island chat. Spark suits everyday use. Qwen4 targets 24 GB VRAM and 64 GB RAM. Only your confirmed choice downloads.",
   "agentFree": "Available",
   "agentDisk": "Disk",
   "agentEngine": "Install or repair Ai00-X Engine, then check again.",

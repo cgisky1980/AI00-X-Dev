@@ -67,8 +67,10 @@ fn local_ref_available(reference: &str) -> bool {
             || (valid_id(key) && installed(key).is_some());
     }
     if let Some(path) = reference.strip_prefix("gguf-local:") {
-        return Path::new(path).is_file()
-            && crate::llama_server_manager::engine_arch_supported(Path::new(path));
+        let path = Path::new(path);
+        return path.is_file()
+            && complete_chat_files(path)
+            && crate::llama_server_manager::engine_arch_supported(path);
     }
     true
 }
@@ -161,6 +163,34 @@ fn disk_free() -> Option<u64> {
         .map(|d| d.available_space())
 }
 
+fn chat_family(id: &str) -> Option<&'static str> {
+    match id.split('-').next()? {
+        "spark" => Some("spark"),
+        "rwkv7" => Some("rwkv7"),
+        "qwen4" => Some("qwen4"),
+        _ => None,
+    }
+}
+
+// 本机手动放置的分片也必须完整，后续分片不能单独充当入口。
+fn complete_chat_files(path: &Path) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    for model in bundled_catalog() {
+        if chat_family(&model.id).is_none() || !model.files.iter().any(|f| name == f.name.as_str())
+        {
+            continue;
+        }
+        return name == model.files[0].name.as_str()
+            && model.files.iter().all(|f| {
+                std::fs::metadata(path.with_file_name(&f.name))
+                    .is_ok_and(|m| m.is_file() && m.len() == f.size)
+            });
+    }
+    true
+}
+
 fn hardware() -> serde_json::Value {
     let mut system = sysinfo::System::new();
     system.refresh_memory();
@@ -209,7 +239,7 @@ pub async fn agent_model_setup(
                 .find(|r| r.id == reference)
                 .ok_or("Unknown model")?;
             if installed(&reference).is_none() {
-                if !reference.starts_with("spark-") {
+                if chat_family(&reference).is_none() {
                     return Err("Unknown model".into());
                 }
                 install(&release, |p| {
@@ -245,20 +275,39 @@ pub async fn agent_model_setup(
     let mut models = Vec::new();
     let mut local = crate::llama_server_manager::gguf_builtin_catalog();
     let bundled = bundled_ids();
-    local.retain(|entry| !bundled.contains(&entry.key));
+    local.retain(|entry| {
+        !bundled.contains(&entry.key)
+            && entry
+                .resolved_path
+                .as_deref()
+                .is_some_and(|path| complete_chat_files(Path::new(path)))
+    });
     for model in refresh_catalog().await {
         let installed = installed(&model.id).is_some();
-        if !installed && !model.id.starts_with("spark-") {
+        let family = chat_family(&model.id);
+        if !installed && family.is_none() {
             continue;
         }
         let bytes: u64 = model.files.iter().map(|file| file.size).sum();
+        let staging = root()
+            .join(&model.id)
+            .join(format!(".{}.partial", model.version));
+        let staged: u64 = model
+            .files
+            .iter()
+            .filter_map(|file| {
+                std::fs::metadata(staging.join(&file.name))
+                    .ok()
+                    .filter(|m| m.is_file())
+                    .map(|m| m.len().min(file.size))
+            })
+            .sum();
         let mut choice = model.id.clone();
         if !installed {
             if let Some(index) = local.iter().position(|entry| {
-                entry.size_bytes == bytes
-                    && entry.resolved_path.as_deref().is_some_and(|path| {
-                        Path::new(path).file_name() == Some(model.files[0].name.as_ref())
-                    })
+                entry.resolved_path.as_deref().is_some_and(|path| {
+                    Path::new(path).file_name() == Some(model.files[0].name.as_ref())
+                })
             }) {
                 if let Some(path) = local.remove(index).resolved_path {
                     choice = format!("gguf-local:{path}");
@@ -266,8 +315,8 @@ pub async fn agent_model_setup(
             }
         }
         models.push(serde_json::json!({
-            "id":choice, "name":model.name, "bytes":bytes, "spark":model.id.starts_with("spark-"),
-            "installed":installed || choice != model.id
+            "id":choice, "name":model.name, "bytes":bytes, "family":family,
+            "installed":installed || choice != model.id, "remaining":bytes - staged
         }));
     }
     for entry in local {
@@ -353,6 +402,11 @@ fn parse_catalog(bytes: &[u8]) -> Result<Vec<ModelRelease>, String> {
                 }) && projection.name == "mmproj-DeskForge-Qwen3.5-4B-F16.gguf"
                     && prompt.name == "system_prompt.txt"
                     && template.name == "chat_template.jinja"
+            }
+            (Backend::Gguf, files) if release.id == "qwen4-35b-a3b-q4" => {
+                matches!(files, [first, second]
+                    if first.name == "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+                    && second.name == "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf")
             }
             (Backend::Gguf, files) => {
                 !release.id.starts_with("deskforge-")
@@ -506,7 +560,7 @@ pub fn installed_slots() -> Vec<crate::llama_server_manager::BuiltinGgufEntry> {
                 key: model.id,
                 display: release.name,
                 file_rel: main.name.clone(),
-                size_bytes: main.size,
+                size_bytes: release.files.iter().map(|file| file.size).sum(),
                 downloaded: true,
                 resolved_path: Some(path.to_string_lossy().into_owned()),
                 downloadable: false,
@@ -627,14 +681,6 @@ async fn install(release: &ModelRelease, progress: impl Fn(u64)) -> Result<(), S
         .await
         .map_err(|e| e.to_string())?;
     let total: u64 = release.files.iter().map(|file| file.size).sum();
-    if tokio::task::spawn_blocking(disk_free)
-        .await
-        .ok()
-        .flatten()
-        .is_some_and(|free| free < total.saturating_add(512 * 1024 * 1024))
-    {
-        return Err("Insufficient disk space".into());
-    }
     let mut completed = 0;
     for file in &release.files {
         let target = staging.join(&file.name);
@@ -643,6 +689,15 @@ async fn install(release: &ModelRelease, progress: impl Fn(u64)) -> Result<(), S
                 tokio::fs::remove_file(&target)
                     .await
                     .map_err(|e| e.to_string())?;
+            }
+            // 分片重试时，已有且校验通过的部分不再占用额外下载空间。
+            if tokio::task::spawn_blocking(disk_free)
+                .await
+                .ok()
+                .flatten()
+                .is_some_and(|free| free < (total - completed).saturating_add(512 * 1024 * 1024))
+            {
+                return Err("Insufficient disk space".into());
             }
             let legacy = crate::runtime::get_models_dir()
                 .join("llm")

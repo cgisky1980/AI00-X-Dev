@@ -2,7 +2,7 @@
   "agentDetect": "正在检查本地对话模型…",
   "agentUpdating": "正在配置本地模型",
   "agentChoose": "选择默认本地模型",
-  "agentHint": "灵动岛对话需要一个本地模型。推荐基于当前可用资源估算，确认后才会下载所选模型。",
+  "agentHint": "灵动岛需要一个本地模型。日常推荐 Spark，高配可选 Qwen4（建议 24 GB 显存、64 GB 内存）。仅下载你确认的模型。",
   "agentFree": "可用资源",
   "agentDisk": "磁盘",
   "agentEngine": "未检测到 Ai00-X Engine，请安装或修复引擎后重新检查。",

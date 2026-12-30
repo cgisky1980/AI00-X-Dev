@@ -11,6 +11,10 @@ const layouts = {
   ],
   'spark-x26-4b-q8': ['Spark-X2.6-4B-Q8_0.gguf'],
   'spark-x26-17b-q5': ['Spark-X2.6-1.7B-Q5_K_M.gguf'],
+  'rwkv7-g1n-3b-q4': ['rwkv7-g1n-2.9b-Q4_K_M.gguf'],
+  'rwkv7-g1n-7b-q4': ['rwkv7-g1n-7.2b-Q4_K_M.gguf'],
+  'rwkv7-g1n-13b-q4': ['rwkv7-g1n-13.3b-Q4_K_M.gguf'],
+  'qwen4-35b-a3b-q4': ['Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf', 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'],
 };
 assert.deepEqual(models.map(model => model.id), Object.keys(layouts));
 for (const model of models) {
