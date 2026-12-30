@@ -1,6 +1,7 @@
 {
   "agentDetect": "Checking local chat model…",
   "agentUpdating": "Setting up local model",
+  "agentCompiling": "Compiling local inference kernels (first run only, this may take a moment)…",
   "agentChoose": "Choose a default local model",
   "agentHint": "Choose one local model for Island chat. Spark suits everyday use. Qwen4 targets 24 GB VRAM and 64 GB RAM. Only your confirmed choice downloads.",
   "agentFree": "Available",

@@ -14,12 +14,14 @@ export function AgentModelSetup({ onReady }: { onReady: () => void }) {
   const [choice, select] = useState("");
   const [attempt, retry] = useState(0);
   const [progress, setProgress] = useState<number>();
+  const [stage, setStage] = useState<"download" | "compile">("download");
   const [error, setError] = useState("");
   const busy = progress != null;
 
   useEffect(() => {
     let cancelled = false;
     setError("");
+    setStage("download");
     setSetup(undefined);
     select("");
     invoke<Setup | null>("agent_model_setup", { choice: null }).then(result => {
@@ -34,11 +36,16 @@ export function AgentModelSetup({ onReady }: { onReady: () => void }) {
 
   async function confirm() {
     setProgress(0);
+    setStage("download");
     setError("");
     let stop: (() => void) | undefined;
     try {
       stop = await listen<[string, number]>("loader-transfer", ({ payload: [kind, value] }) => {
         if (kind === "local-model") setProgress(value);
+        else if (kind === "local-model-engine") {
+          setStage("compile");
+          setProgress(100);
+        }
       });
       await invoke("agent_model_setup", { choice });
       onReady();
@@ -79,8 +86,10 @@ export function AgentModelSetup({ onReady }: { onReady: () => void }) {
     </>}
     {error && <p role="alert" className="break-all text-sm">{t("agentFailed")} {error}</p>}
     {busy ? <div role="status">
-      <p>{t("agentUpdating")} · {progress}%</p>
-      <progress className="w-full" value={progress} max={100} />
+      <p>{stage === "compile" ? t("agentCompiling") : `${t("agentUpdating")} · ${progress}%`}</p>
+      {stage === "compile"
+        ? <progress className="w-full" />
+        : <progress className="w-full" value={progress} max={100} />}
     </div> : <div className="mt-auto flex justify-end gap-2">
       {(setup || error) && <Button variant="ghost" onClick={() => retry(n => n + 1)}>{t("agentRefresh")}</Button>}
       {h && <Button variant="primary" disabled={!selected || !h.engine || !hasSpace(selected, h)}

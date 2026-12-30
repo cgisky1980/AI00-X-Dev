@@ -230,9 +230,10 @@ pub async fn agent_model_setup(
         }
         if reference.starts_with("gguf-local:") && local_ref_available(&reference) {
             service
-                .set_config("ai.local_model", reference)
+                .set_config("ai.local_model", reference.clone())
                 .await
                 .map_err(|e| e.to_string())?;
+            prewarm_after_setup(&app, &reference).await;
         } else {
             let release = cached_catalog()
                 .into_iter()
@@ -247,7 +248,8 @@ pub async fn agent_model_setup(
                 })
                 .await?;
             }
-            select_agent_model(reference).await?;
+            select_agent_model(reference.clone()).await?;
+            prewarm_after_setup(&app, &format!("local-model:{reference}")).await;
         }
         return Ok(None);
     }
@@ -345,6 +347,26 @@ fn publish_vision_path(model: &Path) -> Result<(), String> {
     tmp.write_all(value.as_bytes()).map_err(|e| e.to_string())?;
     tmp.persist(path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// 模型下载/选择完成后立即预热本地推理引擎：首次使用不再承担 NVRTC 内核编译
+/// 与 GGUF 冷加载。失败或超时只记录日志，不阻断已完成的模型配置。
+async fn prewarm_after_setup(app: &tauri::AppHandle, reference: &str) {
+    const PREWARM_TIMEOUT_SECS: u64 = 300;
+    crate::components::progress(app, "local-model-engine", 0);
+    match tokio::time::timeout(
+        std::time::Duration::from_secs(PREWARM_TIMEOUT_SECS),
+        activate(reference),
+    )
+    .await
+    {
+        Ok(Ok(_)) => log::info!("[local-model] prewarmed after setup: {reference}"),
+        Ok(Err(e)) => log::warn!("[local-model] prewarm after setup failed: {e}"),
+        Err(_) => log::warn!(
+            "[local-model] prewarm after setup timed out after {PREWARM_TIMEOUT_SECS}s: {reference}"
+        ),
+    }
+    crate::components::progress(app, "local-model-engine", 100);
 }
 
 async fn select_agent_model(id: String) -> Result<(), String> {
