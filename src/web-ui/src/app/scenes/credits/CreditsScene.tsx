@@ -14,6 +14,7 @@ import { getMemberProfile } from '@/infrastructure/account/api';
 import UsageView from './UsageView';
 import RechargeView from './RechargeView';
 import MembershipView from './MembershipView';
+import OrdersView from './OrdersView';
 import InviteView from './InviteView';
 import {
   consumePendingCreditsTab,
@@ -65,6 +66,7 @@ const CreditsScene: React.FC = () => {
             <TabPane tabKey="usage" label={t('tabs.usage')} />
             <TabPane tabKey="recharge" label={t('tabs.recharge')} />
             <TabPane tabKey="membership" label={t('tabs.membership')} />
+            <TabPane tabKey="orders" label={t('tabs.orders')} />
             <TabPane tabKey="invite" label={t('tabs.invite')} />
           </Tabs>
         </header>
@@ -77,6 +79,7 @@ const CreditsScene: React.FC = () => {
         {activeKey === 'usage' && <UsageView />}
         {activeKey === 'recharge' && <RechargeView />}
         {activeKey === 'membership' && <MembershipView />}
+        {activeKey === 'orders' && <OrdersView />}
         {activeKey === 'invite' && <InviteView />}
       </div>
     </div>

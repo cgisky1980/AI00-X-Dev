@@ -5,6 +5,7 @@
     "usage": "Usage",
     "recharge": "Credit Packs",
     "membership": "Membership",
+    "orders": "Orders & Refunds",
     "invite": "Invite Friends"
   },
   "newcomer": {
@@ -185,7 +186,33 @@
     "upgrade": "Upgrade",
     "current": "Current plan",
     "currentBadge": "Current plan",
-    "upgradeSoon": "“{{name}}” upgrades are coming soon."
+    "upgradeSoon": "“{{name}}” upgrades are coming soon.",
+    "loadFailed": "Could not load plans. Please retry.",
+    "retry": "Retry"
+  },
+  "purchase": {
+    "confirm": {
+      "title": "Confirm purchase",
+      "pay": "Continue to payment",
+      "cancel": "Cancel"
+    },
+    "creditsConfirm": "You are purchasing {{credits}} credits{{bonus}} for {{price}}, delivered instantly and never expiring. Payment opens in your browser via Waffo checkout.",
+    "creditsBonus": " (includes {{credits}} bonus credits)",
+    "planConfirm": "You are purchasing the {{name}} Token Plan for {{price}}, including {{credits}} member credits delivered instantly (valid for {{days}} days); the remaining credits are claimed through daily check-in. Payment opens in your browser via Waffo checkout.",
+    "checkoutFailed": "Could not create a payment order. Please try again later.",
+    "openFailed": "Could not open checkout. Check your system browser and try again.",
+    "paidTitle": "Payment successful",
+    "paidDesc": "Your credits or membership benefits have been applied.",
+    "statusFailed": "Could not check order status. Please try again.",
+    "orderClosed": "The order was cancelled or closed.",
+    "status": {
+      "waiting": "Waiting for payment confirmation. Status refreshes automatically after payment.",
+      "paid": "Payment confirmed. Benefits applied.",
+      "closed": "The order was cancelled or closed.",
+      "refresh": "Refresh status",
+      "later": "Check later",
+      "done": "Close"
+    }
   },
   "draw": {
     "title": {
@@ -287,6 +314,81 @@
     "status": {
       "pending": "Not purchased",
       "activated": "Purchased"
+    }
+  },
+  "orders": {
+    "ordersTitle": "Recharge orders",
+    "ordersNote": "Token Plan and credit pack orders for this account. Paid orders can be selected when submitting a refund request below.",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "loadFailed": "Could not load orders or refund requests. Please try again.",
+    "emptyOrders": "No recharge orders yet.",
+    "emptyRefunds": "No refund requests yet.",
+    "none": "—",
+    "creditsUnit": "credits",
+    "col": {
+      "orderNo": "Order no.",
+      "product": "Product",
+      "amount": "Amount",
+      "credits": "Credits",
+      "status": "Status",
+      "time": "Time"
+    },
+    "products": {
+      "standard_token_plan": "Standard Token Plan",
+      "advanced_token_plan": "Advanced Token Plan",
+      "flagship_token_plan": "Flagship Token Plan",
+      "basic_credit_pack": "Basic Credit Pack",
+      "advanced_credit_pack": "Advanced Credit Pack",
+      "flagship_credit_pack": "Flagship Credit Pack",
+      "manual": "Manual credit",
+      "waffo": "Waffo order",
+      "other": "Recharge order"
+    },
+    "status": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded",
+      "failed": "Failed"
+    },
+    "refund": {
+      "title": "Request a refund",
+      "note": "Within 7 days of the first purchase, unused credits are eligible for a full refund; if partially used, the unused portion is refunded after deducting actual usage. Requests are reviewed manually and the result will be sent to your contact email.",
+      "orderLabel": "Related order (optional)",
+      "noOrder": "No specific order (optional)",
+      "contactLabel": "Contact email",
+      "contactPlaceholder": "Leave blank to use your account email",
+      "reasonLabel": "Refund reason",
+      "reasonPlaceholder": "Please briefly explain the reason (4–1000 characters)",
+      "submit": "Submit refund request",
+      "submitting": "Submitting…",
+      "success": "Refund request submitted. We will review it and notify you by email.",
+      "errorReason": "Please enter a reason (4–1000 characters).",
+      "errorOrder": "Order not found for this account.",
+      "errorNotEligible": "This order is not eligible for a refund (only paid orders).",
+      "errorMember": "Account not found. Please sign in again.",
+      "errorPending": "A refund request for this order or account is already pending.",
+      "errorAuth": "Session expired. Please sign in again.",
+      "errorContact": "Contact email must be at most 200 characters.",
+      "errorDefault": "Submission failed. Please try again."
+    },
+    "refundTitle": "My refund requests",
+    "refundNote": "Review progress and results of your refund requests appear here.",
+    "refundCol": {
+      "orderNo": "Related order",
+      "reason": "Reason",
+      "status": "Status",
+      "note": "Admin note",
+      "time": "Submitted"
+    },
+    "refundStatus": {
+      "pending": "Pending",
+      "processing": "In progress",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "completed": "Completed",
+      "refunded": "Refunded"
     }
   }
 }

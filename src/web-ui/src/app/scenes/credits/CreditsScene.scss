@@ -435,3 +435,71 @@
     }
   }
 }
+
+.ai00-x-credits-recharge__card:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+// ── 购买状态条（收银台等待确认 / 已到账 / 已关闭） ─────────────────────────
+
+.ai00-x-credits-purchase-error {
+  margin: 0;
+  padding: var(--size-gap-3) var(--size-gap-4);
+  border: var(--style-stroke-width, 1px) solid var(--color-error);
+  border-radius: var(--size-radius-base);
+  background-color: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+}
+
+.ai00-x-credits-purchase-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-gap-3) var(--size-gap-4);
+  padding: var(--size-gap-4) var(--size-gap-5);
+  border: var(--style-stroke-width, 1px) solid var(--border-subtle);
+  border-radius: var(--size-radius-lg);
+  background-color: var(--color-bg-card);
+
+  &--paid {
+    border-color: var(--color-success);
+  }
+
+  &__info {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-gap-1);
+    min-width: 0;
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--size-gap-2);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-primary);
+  }
+
+  &__order {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+
+  &__desc {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    line-height: 1.6;
+    color: var(--color-text-secondary);
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--size-gap-2);
+    margin-left: auto;
+  }
+}

@@ -5,6 +5,7 @@
     "usage": "积分消耗",
     "recharge": "积分包",
     "membership": "会员",
+    "orders": "订单与退款",
     "invite": "邀请好友"
   },
   "newcomer": {
@@ -185,7 +186,33 @@
     "upgrade": "升级",
     "current": "使用中",
     "currentBadge": "当前套餐",
-    "upgradeSoon": "「{{name}}」升级即将开放，敬请期待"
+    "upgradeSoon": "「{{name}}」升级即将开放，敬请期待",
+    "loadFailed": "套餐加载失败，请重试。",
+    "retry": "重试"
+  },
+  "purchase": {
+    "confirm": {
+      "title": "确认购买",
+      "pay": "前往支付",
+      "cancel": "取消"
+    },
+    "creditsConfirm": "将购买 {{credits}} 积分{{bonus}}，售价 {{price}}，立即到账、永久有效。支付将在浏览器中通过 Waffo 收银台完成。",
+    "creditsBonus": "（含赠送 {{credits}} 积分）",
+    "planConfirm": "将购买「{{name}}」Token Plan，售价 {{price}}，立即到账 {{credits}} 会员积分（{{days}} 天有效），其余积分按每日签到领取。支付将在浏览器中通过 Waffo 收银台完成。",
+    "checkoutFailed": "暂时无法创建支付订单，请稍后重试。",
+    "openFailed": "无法打开收银台，请检查系统浏览器设置后重试。",
+    "paidTitle": "支付成功",
+    "paidDesc": "积分或会员权益已到账。",
+    "statusFailed": "暂时无法查询订单状态，请稍后重试。",
+    "orderClosed": "订单已取消或已关闭。",
+    "status": {
+      "waiting": "等待支付确认；完成支付后会自动刷新状态。",
+      "paid": "支付已确认，权益已到账。",
+      "closed": "订单已取消或已关闭。",
+      "refresh": "刷新状态",
+      "later": "稍后再看",
+      "done": "关闭"
+    }
   },
   "draw": {
     "title": {
@@ -287,6 +314,81 @@
     "status": {
       "pending": "未购买",
       "activated": "已购买"
+    }
+  },
+  "orders": {
+    "ordersTitle": "充值订单",
+    "ordersNote": "本账户的 Token Plan / 积分包订单记录；已支付订单可在下方申请退款。",
+    "refresh": "刷新",
+    "retry": "重试",
+    "loadFailed": "订单或退款记录加载失败，请稍后重试。",
+    "emptyOrders": "还没有充值订单。",
+    "emptyRefunds": "暂无退款申请。",
+    "none": "—",
+    "creditsUnit": "积分",
+    "col": {
+      "orderNo": "订单号",
+      "product": "商品",
+      "amount": "金额",
+      "credits": "积分",
+      "status": "状态",
+      "time": "时间"
+    },
+    "products": {
+      "standard_token_plan": "标准版 Token Plan",
+      "advanced_token_plan": "进阶版 Token Plan",
+      "flagship_token_plan": "旗舰版 Token Plan",
+      "basic_credit_pack": "基础积分包",
+      "advanced_credit_pack": "进阶积分包",
+      "flagship_credit_pack": "旗舰积分包",
+      "manual": "人工入账",
+      "waffo": "Waffo 订单",
+      "other": "充值订单"
+    },
+    "status": {
+      "pending": "待支付",
+      "paid": "已支付",
+      "cancelled": "已取消",
+      "refunded": "已退款",
+      "failed": "支付失败"
+    },
+    "refund": {
+      "title": "申请退款",
+      "note": "自首次购买之日起 7 日内，未使用积分可申请全额退款；已使用部分积分的，按实际已消耗用量折算扣除后退还未使用部分。提交后由人工审核，结果将发送至联系邮箱。",
+      "orderLabel": "关联订单（可选）",
+      "noOrder": "不指定订单（可选）",
+      "contactLabel": "联系邮箱",
+      "contactPlaceholder": "留空则使用账户邮箱",
+      "reasonLabel": "退款原因",
+      "reasonPlaceholder": "请简要说明退款原因（4–1000 个字符）",
+      "submit": "提交退款申请",
+      "submitting": "提交中…",
+      "success": "退款申请已提交，我们会尽快审核并通过邮箱通知结果。",
+      "errorReason": "请填写退款原因（4–1000 个字符）。",
+      "errorOrder": "订单不存在或不属于当前账户。",
+      "errorNotEligible": "该订单当前状态不可申请退款（仅已支付订单）。",
+      "errorMember": "账户不存在，请重新登录。",
+      "errorPending": "该订单或账户已有待处理的退款申请。",
+      "errorAuth": "登录状态已失效，请重新登录。",
+      "errorContact": "联系邮箱不能超过 200 个字符。",
+      "errorDefault": "提交失败，请稍后重试。"
+    },
+    "refundTitle": "我的退款申请",
+    "refundNote": "退款申请的处理进度与结果会显示在此处。",
+    "refundCol": {
+      "orderNo": "关联订单",
+      "reason": "退款原因",
+      "status": "状态",
+      "note": "处理说明",
+      "time": "申请时间"
+    },
+    "refundStatus": {
+      "pending": "待处理",
+      "processing": "处理中",
+      "approved": "已通过",
+      "rejected": "已拒绝",
+      "completed": "已完成",
+      "refunded": "已退款"
     }
   }
 }

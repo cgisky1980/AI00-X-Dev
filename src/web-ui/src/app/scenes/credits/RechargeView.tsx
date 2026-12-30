@@ -3,46 +3,65 @@
  *
  * 积分包 = 永久积分：立即到账、永久有效；会员 = 会员积分（31 天内有效）+ 每日签到有奖。
  * 档位数据全部来自 GET /recharge/specs。
+ * 支付在客户端内发起：只向服务端传 sku + currency，托管收银台由 Waffo 提供。
  * 纪律：积分只以积分数字展示，严禁出现任何"积分↔人民币换算率"。
  */
 
 import React, { useEffect } from 'react';
 import { Gift, Sparkles } from 'lucide-react';
-import { confirmDialog, Skeleton } from '@/component-library';
+import { Skeleton } from '@/component-library';
 import { useI18n } from '@/infrastructure/i18n';
 import { useCreditsStore } from './creditsStore';
 import type { RechargeSpec } from '@/infrastructure/api/service-api/BillingApi';
-
-/** 分 → 元展示（整除不带小数，否则保留两位） */
-function fmtYuan(priceCents: number): string {
-  const yuan = priceCents / 100;
-  return Number.isInteger(yuan) ? String(yuan) : yuan.toFixed(2);
-}
+import {
+  CREDIT_PACK_PURCHASE,
+  billingCurrency,
+  formatMoney,
+  offerPriceCents,
+} from './creditsPurchase';
+import { useWaffoCheckout } from './useWaffoCheckout';
+import { CheckoutStatusNotice } from './CheckoutStatusNotice';
 
 const RechargeView: React.FC = () => {
-  const { t } = useI18n('scenes/credits');
-  const { specs, loadingSpecs, loadSpecs } = useCreditsStore();
+  const { t, currentLanguage } = useI18n('scenes/credits');
+  const { specs, loadingSpecs, loadSpecs, loadSummary } = useCreditsStore();
+  const currency = billingCurrency(currentLanguage);
+  const {
+    busyKey,
+    pending,
+    status,
+    checking,
+    error,
+    startCheckout,
+    refreshCurrent,
+    dismiss,
+  } = useWaffoCheckout(loadSummary);
 
   useEffect(() => {
     loadSpecs();
   }, [loadSpecs]);
 
   const handlePickSpec = async (spec: RechargeSpec) => {
+    const pack = CREDIT_PACK_PURCHASE[spec.credits];
+    if (!pack) return;
     const totalCredits = spec.credits + (spec.bonus_credits || 0);
-    const bonusNote =
+    const priceCents = offerPriceCents(spec.price_cents, pack.usdCents, currency);
+    const bonusPart =
       spec.bonus_credits > 0
-        ? t('recharge.confirm.bonus', { credits: spec.bonus_credits.toLocaleString('en-US') })
+        ? t('purchase.creditsBonus', {
+            credits: spec.bonus_credits.toLocaleString('en-US'),
+          })
         : '';
-    await confirmDialog({
-      title: t('recharge.confirm.title'),
-      message: t('recharge.confirm.message', {
+    await startCheckout({
+      key: pack.sku,
+      sku: pack.sku,
+      currency,
+      itemLabel: `${totalCredits.toLocaleString('en-US')} ${t('recharge.creditsUnit')}`,
+      confirmMessage: t('purchase.creditsConfirm', {
         credits: totalCredits.toLocaleString('en-US'),
-        bonus: bonusNote,
-        price: fmtYuan(spec.price_cents),
+        bonus: bonusPart,
+        price: formatMoney(priceCents, currency),
       }),
-      type: 'info',
-      confirmText: t('recharge.confirm.ok'),
-      showCancel: false,
     });
   };
 
@@ -62,12 +81,18 @@ const RechargeView: React.FC = () => {
             ))
           : specs.map(spec => {
               const hasBonus = spec.bonus_credits > 0;
+              const pack = CREDIT_PACK_PURCHASE[spec.credits];
+              const priceCents = pack
+                ? offerPriceCents(spec.price_cents, pack.usdCents, currency)
+                : spec.price_cents;
               return (
                 <button
                   key={spec.id}
                   type="button"
                   className="ai00-x-credits-recharge__card ds-hover-glow"
-                  onClick={() => handlePickSpec(spec)}
+                  disabled={!pack || busyKey !== null}
+                  aria-busy={busyKey === pack?.sku}
+                  onClick={() => void handlePickSpec(spec)}
                 >
                   <span className="ai00-x-credits-recharge__instant">{t('recharge.instant')}</span>
                   {hasBonus && (
@@ -84,7 +109,7 @@ const RechargeView: React.FC = () => {
                     {t('recharge.creditsUnit')}
                   </span>
                   <span className="ai00-x-credits-recharge__price ds-data">
-                    ¥{fmtYuan(spec.price_cents)}
+                    {formatMoney(priceCents, currency)}
                   </span>
                 </button>
               );
@@ -93,6 +118,22 @@ const RechargeView: React.FC = () => {
 
       {!loadingSpecs && specs.length === 0 && (
         <p className="ai00-x-credits-recharge__empty">{t('recharge.empty')}</p>
+      )}
+
+      {error && (
+        <p className="ai00-x-credits-purchase-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {pending && (
+        <CheckoutStatusNotice
+          pending={pending}
+          status={status}
+          checking={checking}
+          onRefresh={() => void refreshCurrent()}
+          onDismiss={dismiss}
+        />
       )}
     </div>
   );

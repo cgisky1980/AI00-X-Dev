@@ -266,6 +266,126 @@ export async function listMySubscriptions(
 }
 
 // ============================================================================
+// 会员购买（Waffo 生产收银台）与退款申请
+// ============================================================================
+
+export type WaffoCheckoutCurrency = 'CNY' | 'USD';
+
+/** POST /api/v1/me/checkout/waffo 返回 */
+export interface WaffoCheckoutSession {
+  orderNo: string;
+  checkoutUrl: string;
+}
+
+/** GET /api/v1/me/checkout/waffo/{orderNo} 返回 */
+export interface WaffoCheckoutStatus {
+  orderNo: string;
+  status: string;
+  paid: boolean;
+  sku?: string | null;
+  plan_tier?: string | null;
+  credits?: number | null;
+  paid_at?: string | null;
+}
+
+/** 会员退款申请（GET /ai00-s/api/me/refund_requests 返回） */
+export interface MyRefundRequest {
+  id: number;
+  order_no: string | null;
+  reason: string;
+  contact: string | null;
+  status: string;
+  admin_note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SubmitRefundRequestInput {
+  order_no?: string;
+  reason: string;
+  contact?: string;
+}
+
+/** 带业务码的接口错误（退款申请需要按 code 做本地化提示） */
+export interface BillingApiError extends Error {
+  code?: number;
+}
+
+/**
+ * 创建生产 Waffo 收银台：POST /api/v1/me/checkout/waffo
+ * 客户端只传 SKU 与币种，金额与商品以服务端为准。
+ */
+export async function createWaffoCheckout(
+  sku: string,
+  currency: WaffoCheckoutCurrency
+): Promise<WaffoCheckoutSession> {
+  const resp = await fetchWithAuth<ApiResp<WaffoCheckoutSession>>(
+    '/api/v1/me/checkout/waffo',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sku, currency }),
+    }
+  );
+  if (resp.code !== 0) {
+    const err: BillingApiError = new Error(resp.message || 'Failed to create checkout');
+    err.code = resp.code;
+    throw err;
+  }
+  return resp.data;
+}
+
+/** 查询生产收银台订单状态：GET /api/v1/me/checkout/waffo/{orderNo} */
+export async function getWaffoCheckoutStatus(orderNo: string): Promise<WaffoCheckoutStatus> {
+  const resp = await fetchWithAuth<ApiResp<WaffoCheckoutStatus>>(
+    `/api/v1/me/checkout/waffo/${encodeURIComponent(orderNo)}`
+  );
+  if (resp.code !== 0) {
+    const err: BillingApiError = new Error(resp.message || 'Failed to check checkout status');
+    err.code = resp.code;
+    throw err;
+  }
+  return resp.data;
+}
+
+/** 列出我的退款申请：GET /ai00-s/api/me/refund_requests */
+export async function listMyRefundRequests(): Promise<ListResponse<MyRefundRequest>> {
+  const resp = await fetchWithAuth<ApiResp<ListResponse<MyRefundRequest>>>(
+    '/ai00-s/api/me/refund_requests'
+  );
+  if (resp.code !== 0) {
+    const err: BillingApiError = new Error(resp.message || 'Failed to fetch refund requests');
+    err.code = resp.code;
+    throw err;
+  }
+  return resp.data;
+}
+
+/** 提交退款申请：POST /ai00-s/api/me/refund_request */
+export async function submitRefundRequest(
+  input: SubmitRefundRequestInput
+): Promise<MyRefundRequest> {
+  const resp = await fetchWithAuth<ApiResp<MyRefundRequest>>(
+    '/ai00-s/api/me/refund_request',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        order_no: input.order_no ?? '',
+        reason: input.reason,
+        contact: input.contact ?? '',
+      }),
+    }
+  );
+  if (resp.code !== 0) {
+    const err: BillingApiError = new Error(resp.message || 'Failed to submit refund request');
+    err.code = resp.code;
+    throw err;
+  }
+  return resp.data;
+}
+
+// ============================================================================
 // 公开套餐列表（无需登录）
 // ============================================================================
 

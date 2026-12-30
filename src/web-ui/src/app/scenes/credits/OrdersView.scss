@@ -1,0 +1,128 @@
+/**
+ * OrdersView 样式 — 订单与退款页。
+ * 遵守积分中心视觉纪律：实体卡片表面、token 间距/颜色/字号，无硬编码色值。
+ */
+
+.ai00-x-credits-orders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-5);
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-gap-4);
+    padding: var(--size-gap-5) var(--size-gap-6);
+    border: var(--style-stroke-width, 1px) solid var(--border-subtle);
+    border-radius: var(--size-radius-lg);
+    background-color: var(--color-bg-card);
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--size-gap-3);
+  }
+
+  &__head-text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-gap-1);
+    min-width: 0;
+
+    h4 {
+      margin: 0;
+      font-size: var(--font-size-base);
+      font-weight: 600;
+      color: var(--color-text-primary);
+    }
+  }
+
+  &__note {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    line-height: 1.6;
+    color: var(--color-text-muted);
+  }
+
+  &__table-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  &__table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th,
+    td {
+      padding: var(--size-gap-3) var(--size-gap-2);
+      border-bottom: var(--style-stroke-width, 1px) solid var(--border-subtle);
+      text-align: left;
+      white-space: nowrap;
+      vertical-align: top;
+    }
+
+    thead th {
+      padding-top: 0;
+      background-color: transparent;
+      font-size: var(--font-size-xs);
+      font-weight: 400;
+      color: var(--color-text-muted);
+    }
+
+    tbody td {
+      background-color: transparent;
+      font-size: var(--font-size-sm);
+      color: var(--color-text-primary);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+  }
+
+  &__wrap {
+    min-width: 12rem;
+    max-width: 24rem;
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  &__empty {
+    margin: 0;
+    padding: var(--size-gap-4) 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+
+  &__error {
+    margin: 0;
+    padding: var(--size-gap-3) var(--size-gap-4);
+    border: var(--style-stroke-width, 1px) solid var(--color-error);
+    border-radius: var(--size-radius-base);
+    background-color: var(--color-error-bg);
+    color: var(--color-error);
+    font-size: var(--font-size-sm);
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-gap-3);
+  }
+
+  &__form-error {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: var(--color-error);
+  }
+
+  &__form-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+}
