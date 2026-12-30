@@ -6,12 +6,16 @@
  * （sceneStore 内建监听 'scene:open'）。
  */
 
-export type CreditsTabKey = 'usage' | 'recharge' | 'membership' | 'invite';
+export type CreditsTabKey = 'usage' | 'recharge' | 'membership' | 'orders' | 'invite';
 
 const CREDITS_TAB_EVENT = 'credits:open-tab';
 
 const isCreditsTabKey = (value: unknown): value is CreditsTabKey =>
-  value === 'usage' || value === 'recharge' || value === 'membership' || value === 'invite';
+  value === 'usage' ||
+  value === 'recharge' ||
+  value === 'membership' ||
+  value === 'orders' ||
+  value === 'invite';
 
 /**
  * 最近一次页签请求。事件先于场景挂载派发时（首次打开积分中心），

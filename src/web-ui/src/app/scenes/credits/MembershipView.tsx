@@ -1,20 +1,27 @@
 /**
- * MembershipView — 会员页（充值包锚定）。
+ * MembershipView — 会员页（Token Plan）。
  *
  * 会员 = 会员积分（31 天内有效，额度同同价积分包）+ 账期内每日签到有奖（奖励积分）。
  * 即时到账 = 月积分 × 60%（与服务端 PLAN_INSTANT_RATIO 一致）。
+ * 购买通过服务端创建 Waffo 生产收银台，客户端只传 SKU 与币种。
  * 纪律：积分只以积分数字展示，严禁折算人民币汇率。
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, toastWarning, Skeleton } from '@/component-library';
+import { Button, Skeleton } from '@/component-library';
 import { useI18n } from '@/infrastructure/i18n';
-import { systemAPI } from '@/infrastructure/api';
-import { fetchWithAuth } from '@/infrastructure/auth/fetchWithAuth';
 import { useCreditsStore } from './creditsStore';
 import type { PlanDefinition } from '@/infrastructure/api/service-api/BillingApi';
+import {
+  PLAN_PURCHASE,
+  billingCurrency,
+  formatMoney,
+  offerPriceCents,
+} from './creditsPurchase';
+import { useWaffoCheckout } from './useWaffoCheckout';
+import { CheckoutStatusNotice } from './CheckoutStatusNotice';
 
-/** 与 server `backend.rs::PLAN_INSTANT_RATIO` 保持一致。 */
+/** 与服务端 `backend.rs::PLAN_INSTANT_RATIO` 保持一致。 */
 const PLAN_INSTANT_RATIO = 0.6;
 
 /** 免费层每日签到区间（服务端 site_settings 默认值）。 */
@@ -30,12 +37,6 @@ function tierDisplayName(plan: PlanDefinition, t: Translate): string {
   });
 }
 
-/** 月价：分 → 元（整除不带小数，否则两位小数） */
-function fmtPriceYuan(priceCents: number): string {
-  const yuan = priceCents / 100;
-  return Number.isInteger(yuan) ? String(yuan) : yuan.toFixed(2);
-}
-
 function fmtNum(value: number): string {
   return value.toLocaleString('en-US');
 }
@@ -47,53 +48,19 @@ function fmtMultiplier(value: number): string {
 
 const MembershipView: React.FC = () => {
   const { t, currentLanguage } = useI18n('scenes/credits');
-  const { summary, plans, loadingPlans, loadPlans } = useCreditsStore();
+  const { summary, plans, loadingPlans, loadPlans, loadSummary } = useCreditsStore();
   const [plansError, setPlansError] = useState(false);
-  const [checkoutBusy, setCheckoutBusy] = useState(false);
-  const [testOrder, setTestOrder] = useState<string>();
-  const [payment, setPayment] = useState<{
-    paymentVerified: boolean;
-    sandboxCredits?: number | null;
-    sandboxExpiresAt?: string | null;
-  }>();
-  const sandbox = import.meta.env.DEV && import.meta.env.VITE_WAFFO_TEST_CHECKOUT === '1';
-  const zh = currentLanguage === 'zh-CN';
-
-  const openTestCheckout = async () => {
-    setCheckoutBusy(true);
-    try {
-      const result = await fetchWithAuth<{ code: number; data?: { checkoutUrl: string; orderNo: string } }>(
-        '/api/v1/me/checkout/waffo/test',
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currency: 'CNY' }) },
-      );
-      if (result.code !== 0 || !result.data) throw new Error('Checkout unavailable');
-      const link = new URL(result.data.checkoutUrl);
-      if (link.origin !== 'https://pancake.waffo.ai') throw new Error('Invalid checkout origin');
-      setTestOrder(result.data.orderNo);
-      setPayment(undefined);
-      await systemAPI.openExternal(link.href);
-    } catch {
-      toastWarning(zh ? '无法打开测试收银台，请稍后重试。' : 'Could not open test checkout. Try again later.');
-    } finally {
-      setCheckoutBusy(false);
-    }
-  };
-
-  const refreshTestPayment = async () => {
-    if (!testOrder) return;
-    setCheckoutBusy(true);
-    try {
-      const result = await fetchWithAuth<{ code: number; data?: NonNullable<typeof payment> }>(
-        `/api/v1/me/checkout/waffo/test/${encodeURIComponent(testOrder)}`,
-      );
-      if (result.code !== 0 || !result.data) throw new Error('Status unavailable');
-      setPayment(result.data);
-    } catch {
-      toastWarning(zh ? '暂时无法查询测试订单。' : 'Could not check the test order.');
-    } finally {
-      setCheckoutBusy(false);
-    }
-  };
+  const currency = billingCurrency(currentLanguage);
+  const {
+    busyKey,
+    pending,
+    status,
+    checking,
+    error,
+    startCheckout,
+    refreshCurrent,
+    dismiss,
+  } = useWaffoCheckout(loadSummary);
 
   const refreshPlans = useCallback(() => {
     setPlansError(false);
@@ -104,8 +71,28 @@ const MembershipView: React.FC = () => {
     refreshPlans();
   }, [refreshPlans]);
 
-  const handleUpgrade = (plan: PlanDefinition) => {
-    toastWarning(t('membership.upgradeSoon', { name: tierDisplayName(plan, t) }));
+  const handleUpgrade = async (plan: PlanDefinition) => {
+    const purchase = PLAN_PURCHASE[plan.plan_tier];
+    if (!purchase) return;
+    const period = plan.period_days && plan.period_days > 0 ? plan.period_days : 31;
+    const instant = Math.round(plan.monthly_credits * PLAN_INSTANT_RATIO);
+    const price = formatMoney(
+      offerPriceCents(plan.price_cents, purchase.usdCents, currency),
+      currency
+    );
+    const name = tierDisplayName(plan, t);
+    await startCheckout({
+      key: purchase.sku,
+      sku: purchase.sku,
+      currency,
+      itemLabel: `${name} Token Plan`,
+      confirmMessage: t('purchase.planConfirm', {
+        name,
+        credits: fmtNum(instant),
+        price,
+        days: period,
+      }),
+    });
   };
 
   const currentTier = summary?.plan_tier ?? null;
@@ -133,6 +120,7 @@ const MembershipView: React.FC = () => {
           : plans.map(plan => {
               const isFree = plan.price_cents <= 0;
               const isCurrent = plan.plan_tier === currentTier;
+              const purchase = PLAN_PURCHASE[plan.plan_tier];
               const period = plan.period_days && plan.period_days > 0 ? plan.period_days : 31;
               const instant = Math.round(plan.monthly_credits * PLAN_INSTANT_RATIO);
               const positionKey = `membership.position.${plan.plan_tier}`;
@@ -155,6 +143,16 @@ const MembershipView: React.FC = () => {
                         Math.max(freeRatioMin, freeRatioMax)
                       )}`
                   : '';
+              const priceText = isFree
+                ? t('membership.free')
+                : formatMoney(
+                    offerPriceCents(
+                      plan.price_cents,
+                      purchase?.usdCents ?? plan.price_cents,
+                      currency
+                    ),
+                    currency
+                  );
 
               return (
                 <article
@@ -182,7 +180,7 @@ const MembershipView: React.FC = () => {
                     </span>
                   </p>
                   <div className="ai00-x-credits-plan-card__price ds-data">
-                    {isFree ? t('membership.free') : `¥${fmtPriceYuan(plan.price_cents)}`}
+                    {priceText}
                     {!isFree && (
                       <span className="ai00-x-credits-plan-card__price-unit">
                         {t('membership.priceUnit', { days: period })}
@@ -231,9 +229,9 @@ const MembershipView: React.FC = () => {
                   )}
 
                   <div className="ai00-x-credits-plan-card__action">
-                    {sandbox && plan.plan_tier === 'basic' ? (
-                      <Button variant="secondary" size="small" disabled={checkoutBusy} onClick={() => void openTestCheckout()}>
-                        {zh ? '测试付款' : 'Test payment'}
+                    {isFree ? (
+                      <Button variant="secondary" size="small" disabled>
+                        {isCurrent ? t('membership.current') : t('membership.free')}
                       </Button>
                     ) : isCurrent ? (
                       <Button variant="secondary" size="small" disabled>
@@ -243,7 +241,9 @@ const MembershipView: React.FC = () => {
                       <Button
                         variant="primary"
                         size="small"
-                        onClick={() => handleUpgrade(plan)}
+                        isLoading={busyKey === purchase?.sku}
+                        disabled={!purchase || busyKey !== null}
+                        onClick={() => void handleUpgrade(plan)}
                       >
                         {t('membership.upgrade')}
                       </Button>
@@ -256,35 +256,30 @@ const MembershipView: React.FC = () => {
 
       {plansError && plans.length === 0 && (
         <p className="ai00-x-credits-membership__footnote">
-          {zh ? '套餐加载失败，请重试。' : 'Could not load plans. Please retry.'}{' '}
+          {t('membership.loadFailed')}{' '}
           <Button variant="secondary" size="small" onClick={refreshPlans}>
-            {zh ? '重试' : 'Retry'}
+            {t('membership.retry')}
           </Button>
         </p>
       )}
 
-      <p className="ai00-x-credits-membership__footnote">{t('membership.footnote')}</p>
-      {sandbox && testOrder && (
-        <p role="status" className="ai00-x-credits-membership__footnote">
-          {payment?.paymentVerified ? (
-            <>
-              {zh ? '测试付款已验证。' : 'Test payment verified.'}{' '}
-              {payment.sandboxCredits != null && payment.sandboxExpiresAt && (
-                zh
-                  ? `已发放 ${fmtNum(payment.sandboxCredits)} 测试积分，有效期至 ${payment.sandboxExpiresAt.slice(0, 10)}（UTC）。`
-                  : `${fmtNum(payment.sandboxCredits)} test credits issued, valid through ${payment.sandboxExpiresAt.slice(0, 10)} (UTC).`
-              )}
-            </>
-          ) : (
-            <>
-              {zh ? '等待确认测试付款。' : 'Waiting for test payment confirmation.'}{' '}
-              <Button variant="secondary" size="small" disabled={checkoutBusy} onClick={() => void refreshTestPayment()}>
-                {zh ? '查询付款状态' : 'Check payment status'}
-              </Button>
-            </>
-          )}
+      {error && (
+        <p className="ai00-x-credits-purchase-error" role="alert">
+          {error}
         </p>
       )}
+
+      {pending && (
+        <CheckoutStatusNotice
+          pending={pending}
+          status={status}
+          checking={checking}
+          onRefresh={() => void refreshCurrent()}
+          onDismiss={dismiss}
+        />
+      )}
+
+      <p className="ai00-x-credits-membership__footnote">{t('membership.footnote')}</p>
     </div>
   );
 };
