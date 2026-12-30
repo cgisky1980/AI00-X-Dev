@@ -65,9 +65,9 @@ if (process.argv[3] === '--verify') {
       }
     }
     const resource = json(files.get('resources-manifest-'+platform+'.json'));
-    for (const key of ['main','underlay','cua-driver','dsh-plugins']) assert(resource.resources[key],key);
+    for (const key of ['main','office','underlay','cua-driver','dsh-plugins']) assert(resource.resources[key],key);
     for (const [key,entry] of Object.entries(resource.resources)) {
-      if (['main','underlay','sounds','dsh-plugins'].includes(key)) {
+      if (['main','office','underlay','sounds','dsh-plugins'].includes(key)) {
         assert.equal(entry.version,tag.slice(1),matrix+' '+key+' version mismatch');
         assert.equal(entry.file,key+'.zip');
       }
@@ -76,7 +76,7 @@ if (process.argv[3] === '--verify') {
       const path = files.get(entry.file);
       assert.equal(await digest(path),entry.sha256,entry.file);
       assert.equal(statSync(path).size,entry.size);
-      if (['main','underlay','sounds'].includes(key)) {
+      if (['main','office','underlay','sounds'].includes(key)) {
         // The loader uses main.zip and underlay.zip by name on every OS.
         if (matrix==='windows-x64') put(path,entry.file);
         else {

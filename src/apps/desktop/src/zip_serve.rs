@@ -190,7 +190,7 @@ fn dist_root_candidates() -> Vec<PathBuf> {
 
 /// ZIP 文件候选路径：先看 exe 旁的安装布局（bundle.resources 会把 zip 放资源目录），
 /// 再查 dist 根目录布局。
-fn zip_candidates(name: &str) -> Vec<PathBuf> {
+pub(crate) fn zip_candidates(name: &str) -> Vec<PathBuf> {
     let mut list: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -235,6 +235,9 @@ fn load_zip_assets(name: &str, default_file: &str) -> Option<Arc<ZipAssets>> {
     None
 }
 
+pub(crate) static OFFICE_ASSETS: once_cell::sync::OnceCell<Arc<ZipAssets>> =
+    once_cell::sync::OnceCell::new();
+
 pub static MAIN_APP_ASSETS: Lazy<Option<Arc<ZipAssets>>> =
     Lazy::new(|| load_zip_assets("main.zip", "index.html"));
 
@@ -270,6 +273,14 @@ pub async fn serve_main_app(req: &mut Request, res: &mut Response) {
 pub async fn serve_main_assets(req: &mut Request, res: &mut Response) {
     let path = req.param::<String>("path").unwrap_or_default();
     let asset_path = format!("assets/{}", path);
+    if MAIN_APP_ASSETS
+        .as_ref()
+        .is_some_and(|main| main.get("office.sha256").is_some() && main.get(&asset_path).is_none())
+    {
+        let assets = OFFICE_ASSETS.get().cloned();
+        serve_from_zip_or_fallback(&assets, &main_dir_candidates(), &asset_path, req, res).await;
+        return;
+    }
     serve_from_zip_or_fallback(
         &MAIN_APP_ASSETS,
         &main_dir_candidates(),

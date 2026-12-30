@@ -627,6 +627,7 @@ pub async fn run() {
             model_init::download_model,
             model_init::get_download_progress,
             resource_manager::resources_check,
+            resource_manager::ensure_office_assets,
             resource_manager::resources_download,
             resource_manager::resources_download_all,
             resource_manager::resources_overall_progress,

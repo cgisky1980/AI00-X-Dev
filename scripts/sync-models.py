@@ -71,7 +71,7 @@ MANIFEST_EXCLUDE_COMPONENTS = {"acestep", "resources"}
 MANIFEST_EXCLUDE_FILES = {"asr/qwen3-forced-aligner-0.6b-q8_0.gguf"}
 
 # Installer resource zips uploaded under resources/ (see --resources-dir).
-RESOURCE_FILES = {"main.zip", "underlay.zip", "sounds.zip"}
+RESOURCE_FILES = {"main.zip", "office.zip", "underlay.zip", "sounds.zip"}
 
 # JEV is a mixed directory.  It contains generated training material,
 # evaluation traces and candidate packages beside the four files used by the
