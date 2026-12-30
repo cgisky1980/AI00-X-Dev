@@ -1,0 +1,1032 @@
+//! 插件市场受限运行与安全安装（双渠道：正式 / Beta）。
+//!
+//! 安全边界：
+//! - 宿主按构建渠道选择受信公钥（`AI00_PLUGIN_MARKET_TRUST_KEYS_*` 编译期或
+//!   `AI00_PLUGIN_MARKET_TRUST_KEYS` 运行期覆盖；未配置则 fail closed）。
+//! - 页面只传插件 ID + 精确版本；下载地址由宿主用受信服务器重新解析得到，
+//!   不接受页面透传 URL，也不回源作者 GitHub 仓库。
+//! - 校验签名清单、渠道授权、有效期、摘要、长度与本地/远端撤销记录后，
+//!   在暂存目录解包并校验声明式工作台白名单，再原子切换旧版本（失败回滚）。
+//! - 社区工作台只走声明式 `workbench-schema-v1`，禁止任何 hooks/ESM 模块路径。
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
+use std::time::Duration;
+
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use futures::StreamExt;
+use log::{info, warn};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use tauri::AppHandle;
+
+use crate::api::plugin_api::{
+    emit_plugins_changed, ensure_workbench_id_unique, extract_zip_to, plugins_dir, read_registry,
+    validate_plugin_id, write_registry, MarketRevocationEntry, PluginManifest, PluginRegistry,
+    PluginSourceRecord,
+};
+use crate::channels;
+
+const MAX_PACKAGE_COMPRESSED: u64 = 10 * 1024 * 1024;
+const MAX_PACKAGE_UNCOMPRESSED: u64 = 40 * 1024 * 1024;
+const MAX_PACKAGE_FILES: usize = 500;
+
+const ALLOWED_PERMISSIONS: &[&str] = &[
+    "project:storage",
+    "files:pick",
+    "files:export",
+    "ai:model",
+    "ui:notify",
+];
+
+const ALLOWED_COMPONENTS: &[&str] = &[
+    "list", "editor", "form", "preview", "markdown", "detail", "toolbar", "sidebar",
+];
+
+const ALLOWED_ACTIONS: &[&str] = &[
+    "ai.summarize",
+    "ai.extract",
+    "ai.classify",
+    "file.pick",
+    "file.export",
+    "export.markdown",
+    "export.json",
+    "project.save",
+];
+
+const BLOCKED_EXTENSIONS: &[&str] = &[
+    "js", "mjs", "cjs", "ts", "tsx", "jsx", "wasm", "node", "so", "dll", "dylib", "exe", "msi",
+    "bat", "cmd", "ps1", "sh", "py", "rb", "pl", "jar", "class",
+];
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginMarketInstallRequest {
+    pub plugin_id: String,
+    pub version: String,
+    #[serde(default)]
+    pub channel: Option<String>,
+    /// 用户已明确确认的新增权限（升级时用于二次确认）。
+    #[serde(default)]
+    pub accepted_permissions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginMarketInstallResult {
+    pub plugin_id: String,
+    pub version: String,
+    pub digest: String,
+    pub channel: String,
+    pub key_id: String,
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct TrustedKeyEntry {
+    #[serde(rename = "keyId")]
+    key_id: String,
+    #[serde(rename = "publicKey")]
+    public_key: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketWorkbenchRequest {
+    pub plugin_id: String,
+    #[serde(default)]
+    pub action_id: Option<String>,
+    #[serde(default)]
+    pub input: Option<Value>,
+}
+
+// ---------------------------------------------------------------------------
+// Canonical JSON + Ed25519 verification
+// ---------------------------------------------------------------------------
+
+fn canonical_value(value: &Value, out: &mut String) {
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => out.push_str(&n.to_string()),
+        Value::String(s) => out.push_str(&Value::String(s.clone()).to_string()),
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                canonical_value(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            let sorted: BTreeMap<&String, &Value> = map.iter().collect();
+            out.push('{');
+            for (i, (k, v)) in sorted.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::String((*k).clone()).to_string());
+                out.push(':');
+                canonical_value(v, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn canonical_unsigned(value: &Value) -> String {
+    let mut cloned = value.clone();
+    if let Some(obj) = cloned.as_object_mut() {
+        obj.remove("signature");
+    }
+    let mut out = String::new();
+    canonical_value(&cloned, &mut out);
+    out
+}
+
+fn trusted_keys() -> Result<Vec<(String, VerifyingKey)>, String> {
+    let embedded = if channels::BETA {
+        option_env!("AI00_PLUGIN_MARKET_TRUST_KEYS_BETA")
+    } else {
+        option_env!("AI00_PLUGIN_MARKET_TRUST_KEYS_STABLE")
+    };
+    let raw = std::env::var("AI00_PLUGIN_MARKET_TRUST_KEYS")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| embedded.map(ToString::to_string))
+        .ok_or_else(|| {
+            "未配置受信市场公钥（AI00_PLUGIN_MARKET_TRUST_KEYS），已拒绝市场安装".to_string()
+        })?;
+    let entries: Vec<TrustedKeyEntry> =
+        serde_json::from_str(&raw).map_err(|e| format!("受信市场公钥配置非法: {e}"))?;
+    let mut keys = Vec::new();
+    for entry in entries {
+        let bytes = hex::decode(entry.public_key.trim())
+            .map_err(|_| "受信市场公钥必须是 32 字节 hex".to_string())?;
+        let arr: [u8; 32] = bytes
+            .try_into()
+            .map_err(|_| "受信市场公钥必须是 32 字节 hex".to_string())?;
+        let verifier = VerifyingKey::from_bytes(&arr)
+            .map_err(|_| "受信市场公钥不是合法 Ed25519 公钥".to_string())?;
+        keys.push((entry.key_id, verifier));
+    }
+    if keys.is_empty() {
+        return Err("受信市场公钥列表为空，已拒绝市场安装".to_string());
+    }
+    Ok(keys)
+}
+
+fn verify_signed_json(
+    value: &Value,
+    signature_hex: &str,
+    key_id: Option<&str>,
+    keys: &[(String, VerifyingKey)],
+) -> Result<(), String> {
+    let sig_bytes =
+        hex::decode(signature_hex.trim()).map_err(|_| "签名不是合法 hex".to_string())?;
+    let arr: [u8; 64] = sig_bytes
+        .try_into()
+        .map_err(|_| "签名长度不是 64 字节".to_string())?;
+    let signature = Signature::from_bytes(&arr);
+    let payload = canonical_unsigned(value);
+    let candidates: Vec<&VerifyingKey> = match key_id {
+        Some(id) => keys
+            .iter()
+            .filter(|(k, _)| k == id)
+            .map(|(_, v)| v)
+            .collect(),
+        None => keys.iter().map(|(_, v)| v).collect(),
+    };
+    if candidates.is_empty() {
+        return Err(format!("找不到受信公钥: {}", key_id.unwrap_or("(any)")));
+    }
+    for key in candidates {
+        if key.verify(payload.as_bytes(), &signature).is_ok() {
+            return Ok(());
+        }
+    }
+    Err("签名校验失败".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// HTTP helpers
+// ---------------------------------------------------------------------------
+
+fn percent_encode_segment(value: &str) -> String {
+    let mut out = String::new();
+    for b in value.as_bytes() {
+        let c = *b as char;
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~') {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+fn http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent("Ai00-X-Desktop-PluginMarket")
+        .https_only(false)
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| format!("build http client: {e}"))
+}
+
+async fn server_base_url() -> String {
+    if let Ok(url) = std::env::var("AI00_PLUGIN_MARKET_SERVER_URL") {
+        if !url.trim().is_empty() {
+            return url.trim().trim_end_matches('/').to_string();
+        }
+    }
+    crate::share::config::salvo_base_url()
+        .await
+        .trim_end_matches('/')
+        .to_string()
+}
+
+async fn member_token() -> Option<String> {
+    let vault = crate::auth_vault::get_user_auth_vault()?;
+    vault.load_auth().await.ok().flatten().map(|a| a.token)
+}
+
+async fn get_json(
+    client: &reqwest::Client,
+    url: &str,
+    token: Option<&str>,
+) -> Result<Value, String> {
+    let mut req = client.get(url);
+    if let Some(t) = token {
+        req = req.bearer_auth(t);
+    }
+    let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if status == reqwest::StatusCode::GONE {
+        let message = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|v| {
+                v.get("message")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string)
+            })
+            .unwrap_or_else(|| "已撤销或下架".to_string());
+        return Err(format!("GONE:{message}"));
+    }
+    if !status.is_success() {
+        return Err(format!(
+            "HTTP {}: {}",
+            status.as_u16(),
+            text.chars().take(200).collect::<String>()
+        ));
+    }
+    let envelope: Value = serde_json::from_str(&text).map_err(|e| format!("响应解析失败: {e}"))?;
+    if envelope.get("code").and_then(Value::as_i64).unwrap_or(-1) != 0 {
+        return Err(envelope
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("市场请求失败")
+            .to_string());
+    }
+    Ok(envelope.get("data").cloned().unwrap_or(Value::Null))
+}
+
+// ---------------------------------------------------------------------------
+// Revocation sync (local cache + remote incremental)
+// ---------------------------------------------------------------------------
+
+async fn sync_revocations_inner(
+    client: &reqwest::Client,
+    base: &str,
+    token: Option<&str>,
+    keys: &[(String, VerifyingKey)],
+) -> Result<i64, String> {
+    let registry = read_registry().await;
+    let since = registry.revocation_seq;
+    let url = format!("{base}/api/v1/plugin-market/revocations?sinceSeq={since}");
+    let data = get_json(client, &url, token).await?;
+    let seq = data.get("seq").and_then(Value::as_i64).unwrap_or(since);
+    let records = data
+        .get("records")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut parsed: Vec<MarketRevocationEntry> = Vec::new();
+    for record in &records {
+        let signature = record
+            .get("signature")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "撤销记录缺少签名".to_string())?;
+        let key_id = record.get("keyId").and_then(Value::as_str);
+        verify_signed_json(record, signature, key_id, keys)?;
+        let rev_seq = record.get("revSeq").and_then(Value::as_i64).unwrap_or(0);
+        if rev_seq <= 0 {
+            return Err("撤销记录序号非法".to_string());
+        }
+        parsed.push(MarketRevocationEntry {
+            rev_seq,
+            plugin_id: record
+                .get("pluginId")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            version: record
+                .get("version")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            digest: record
+                .get("digest")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            scope: record
+                .get("scope")
+                .and_then(Value::as_str)
+                .unwrap_or("all")
+                .to_string(),
+            reason: record
+                .get("reason")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            key_id: key_id.map(ToString::to_string),
+            signature: signature.to_string(),
+        });
+    }
+    if !parsed.is_empty() || seq > since {
+        let mut registry = read_registry().await;
+        for entry in parsed {
+            if !registry
+                .revocations
+                .iter()
+                .any(|r| r.rev_seq == entry.rev_seq)
+            {
+                registry.revocations.push(entry);
+            }
+        }
+        registry.revocation_seq = registry.revocation_seq.max(seq);
+        // 保留最近 2000 条，防无限增长
+        if registry.revocations.len() > 2000 {
+            registry.revocations.sort_by_key(|r| r.rev_seq);
+            let excess = registry.revocations.len() - 2000;
+            registry.revocations.drain(0..excess);
+        }
+        write_registry(&registry)
+            .await
+            .map_err(|e| format!("write registry: {e}"))?;
+    }
+    Ok(seq.max(since))
+}
+
+fn revoked_reason(registry: &PluginRegistry, digest: &str, channel: &str) -> Option<String> {
+    let channel_rank = |scope: &str| -> bool {
+        scope == "all" || scope == channel || (scope == "stable" && channel == "stable")
+    };
+    registry
+        .revocations
+        .iter()
+        .filter(|r| r.digest == digest && channel_rank(&r.scope))
+        .max_by_key(|r| r.rev_seq)
+        .map(|r| r.reason.clone())
+}
+
+// ---------------------------------------------------------------------------
+// Declarative runtime validation
+// ---------------------------------------------------------------------------
+
+fn check_safe_relative(value: &str) -> bool {
+    !value.trim().is_empty()
+        && !value.starts_with('/')
+        && !value.contains('\\')
+        && !value.contains("..")
+        && !value.contains(':')
+}
+
+fn validate_declarative_manifest(manifest: &PluginManifest) -> Result<(), String> {
+    if manifest.runtime.as_deref() != Some("workbench-schema-v1") {
+        return Err(format!(
+            "首版社区市场只允许 runtime=workbench-schema-v1（当前: {:?}）",
+            manifest.runtime
+        ));
+    }
+    if !manifest.hooks.is_empty() {
+        return Err("社区市场插件禁止 hooks/ESM 模块加载路径（必须走声明式运行时）".to_string());
+    }
+    for perm in &manifest.permissions {
+        if !ALLOWED_PERMISSIONS.contains(&perm.as_str()) {
+            return Err(format!("未允许的权限声明: {perm}"));
+        }
+    }
+    let Some(wb) = manifest.workbench.as_ref() else {
+        return Err("runtime=workbench-schema-v1 必须声明 workbench".to_string());
+    };
+    if wb.schema_version != Some(1) {
+        return Err("workbench.schemaVersion 必须为 1".to_string());
+    }
+    if wb.id.is_empty()
+        || wb.id.len() > 64
+        || !wb
+            .id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        return Err("workbench.id 必须是 [a-z0-9-]{1,64}".to_string());
+    }
+    if wb.title.trim().is_empty() {
+        return Err("workbench.title 必填".to_string());
+    }
+    if let Some(dir) = wb.data_dir.as_deref() {
+        if !check_safe_relative(dir) || dir.contains('/') {
+            return Err("workbench.dataDir 必须是单一相对目录名".to_string());
+        }
+    }
+    if wb.pages.is_empty() {
+        return Err("workbench.pages 必须是非空数组".to_string());
+    }
+    let mut component_count = 0usize;
+    for page in &wb.pages {
+        let layout = page
+            .get("layout")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "workbench.pages[].layout 必须是数组".to_string())?;
+        for comp in layout {
+            component_count += 1;
+            let name = comp
+                .get("component")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "layout 组件缺少 component 字段".to_string())?;
+            if !ALLOWED_COMPONENTS.contains(&name) {
+                return Err(format!("使用了未注册组件: {name}"));
+            }
+        }
+    }
+    if component_count == 0 || component_count > 256 {
+        return Err("组件数量超出限制".to_string());
+    }
+    let mut action_ids = HashSet::new();
+    for action in &wb.actions {
+        let id = action
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "动作缺少 id".to_string())?;
+        if !action_ids.insert(id.to_string()) {
+            return Err(format!("动作 id 重复: {id}"));
+        }
+        let kind = action
+            .get("kind")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "动作缺少 kind".to_string())?;
+        if !ALLOWED_ACTIONS.contains(&kind) {
+            return Err(format!("未注册动作: {kind}"));
+        }
+        if let Some(perms) = action.get("permissions").and_then(Value::as_array) {
+            for perm in perms.iter().filter_map(Value::as_str) {
+                if !ALLOWED_PERMISSIONS.contains(&perm) {
+                    return Err(format!("动作 {id} 声明了未允许权限: {perm}"));
+                }
+                if !manifest.permissions.iter().any(|p| p == perm) {
+                    return Err(format!("动作 {id} 使用了清单未声明权限: {perm}"));
+                }
+            }
+        }
+    }
+    // Workbench 子树不得引用未锁定远端资源。
+    let wb_value = serde_json::to_value(wb).map_err(|e| e.to_string())?;
+    let mut wb_text = String::new();
+    canonical_value(&wb_value, &mut wb_text);
+    if wb_text.contains("http://") || wb_text.contains("https://") {
+        return Err("workbench 声明不得包含未锁定远端资源地址".to_string());
+    }
+    Ok(())
+}
+
+/// Validate a market package zip before extraction; returns parsed manifest.
+fn validate_market_zip(zip_path: &Path) -> Result<PluginManifest, String> {
+    let file = std::fs::File::open(zip_path).map_err(|e| format!("open package: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("invalid zip: {e}"))?;
+    if archive.len() > MAX_PACKAGE_FILES + 64 {
+        return Err("包内条目数量超出上限".to_string());
+    }
+    let mut names: HashSet<String> = HashSet::new();
+    let mut total_uncompressed: u64 = 0;
+    let mut file_count = 0usize;
+    let mut manifest_content: Option<String> = None;
+    for i in 0..archive.len() {
+        let entry = archive
+            .by_index(i)
+            .map_err(|e| format!("读取条目失败: {e}"))?;
+        let name = entry.name().to_string();
+        if name.is_empty() {
+            continue;
+        }
+        if name.contains('\0')
+            || name.contains('\\')
+            || name.starts_with('/')
+            || name.contains(':')
+            || name.split('/').any(|seg| seg == ".." || seg == ".")
+        {
+            return Err(format!("包内包含越界路径: {name}"));
+        }
+        if entry.is_dir() {
+            continue;
+        }
+        if let Some(mode) = entry.unix_mode() {
+            if mode & 0o170000 == 0o120000 {
+                return Err(format!("禁止符号链接条目: {name}"));
+            }
+        }
+        if !names.insert(name.to_ascii_lowercase()) {
+            return Err(format!("重复文件路径: {name}"));
+        }
+        file_count += 1;
+        if file_count > MAX_PACKAGE_FILES {
+            return Err("文件数量超出上限".to_string());
+        }
+        total_uncompressed = total_uncompressed.saturating_add(entry.size());
+        if total_uncompressed > MAX_PACKAGE_UNCOMPRESSED {
+            return Err("展开大小超出上限".to_string());
+        }
+        if let Some(ext) = name.rsplit('.').next() {
+            if BLOCKED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()) {
+                return Err(format!("市场包禁止包含脚本或原生模块: {name}"));
+            }
+        }
+        if name == "manifest.json" {
+            let mut content = String::new();
+            let mut reader = std::io::Read::take(entry, 256 * 1024);
+            std::io::Read::read_to_string(&mut reader, &mut content)
+                .map_err(|e| format!("读取 manifest 失败: {e}"))?;
+            manifest_content = Some(content);
+        } else if name.ends_with("/manifest.json") {
+            return Err("manifest.json 必须位于包根目录".to_string());
+        }
+    }
+    let content = manifest_content.ok_or_else(|| "包内缺少根目录 manifest.json".to_string())?;
+    let manifest: PluginManifest =
+        serde_json::from_str(&content).map_err(|e| format!("manifest.json 解析失败: {e}"))?;
+    validate_plugin_id(&manifest.id).map_err(|e| e.to_string())?;
+    if manifest.id.starts_with("com.ai00x.") {
+        return Err("com.ai00x.* 命名空间保留给官方内置插件".to_string());
+    }
+    validate_declarative_manifest(&manifest)?;
+    Ok(manifest)
+}
+
+// ---------------------------------------------------------------------------
+// Install / update / switch
+// ---------------------------------------------------------------------------
+
+async fn download_blob(
+    client: &reqwest::Client,
+    url: &str,
+    token: Option<&str>,
+    dest: &Path,
+    expected_digest: &str,
+    expected_size: i64,
+) -> Result<(), String> {
+    if !(url.starts_with("https://")
+        || url.starts_with("http://127.0.0.1")
+        || url.starts_with("http://localhost"))
+    {
+        return Err("下载地址必须使用平台 HTTPS 域名".to_string());
+    }
+    let mut req = client.get(url);
+    if let Some(t) = token {
+        req = req.bearer_auth(t);
+    }
+    let resp = req.send().await.map_err(|e| format!("下载失败: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("下载失败: HTTP {}", resp.status().as_u16()));
+    }
+    if let Some(parent) = dest.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create staging dir: {e}"))?;
+    }
+    let mut file = tokio::fs::File::create(dest)
+        .await
+        .map_err(|e| format!("create staging file: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut total: u64 = 0;
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("download stream: {e}"))?;
+        total += chunk.len() as u64;
+        if total > MAX_PACKAGE_COMPRESSED {
+            let _ = tokio::fs::remove_file(dest).await;
+            return Err("下载超过大小上限".to_string());
+        }
+        hasher.update(&chunk);
+        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
+            .await
+            .map_err(|e| format!("write staging file: {e}"))?;
+    }
+    tokio::io::AsyncWriteExt::flush(&mut file)
+        .await
+        .map_err(|e| format!("flush staging file: {e}"))?;
+    let digest = format!("sha256:{:x}", hasher.finalize());
+    if digest != expected_digest {
+        let _ = tokio::fs::remove_file(dest).await;
+        return Err("下载文件摘要与签名清单不一致".to_string());
+    }
+    if total as i64 != expected_size {
+        let _ = tokio::fs::remove_file(dest).await;
+        return Err("下载文件长度与签名清单不一致".to_string());
+    }
+    Ok(())
+}
+
+/// Install or atomically upgrade a market plugin (same digest/bytes as approved copy).
+#[tauri::command]
+pub async fn plugin_market_install(
+    app: AppHandle,
+    request: PluginMarketInstallRequest,
+) -> Result<PluginMarketInstallResult, String> {
+    validate_plugin_id(&request.plugin_id).map_err(|e| e.to_string())?;
+    if request.version.is_empty() || request.version.len() > 64 {
+        return Err("版本号非法".to_string());
+    }
+    if let Some(ch) = request.channel.as_deref() {
+        if !matches!(ch, "stable" | "beta") {
+            return Err("channel 必须是 stable 或 beta".to_string());
+        }
+        if !channels::BETA && ch == "beta" {
+            return Err("正式版客户端不得读取 Beta 渠道".to_string());
+        }
+    }
+    let keys = trusted_keys()?;
+    let client = http_client()?;
+    let base = server_base_url().await;
+    let token = member_token().await;
+
+    // 1) Resolve exact version through the trusted server (never a page-provided URL).
+    let resolve_url = format!(
+        "{base}/api/v1/plugin-market/items/{}/versions/{}/resolve",
+        percent_encode_segment(&request.plugin_id),
+        percent_encode_segment(&request.version),
+    );
+    let resolved = get_json(&client, &resolve_url, token.as_deref()).await?;
+    let plugin_id = resolved
+        .get("pluginId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let version = resolved
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let digest = resolved
+        .get("digest")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let size = resolved.get("size").and_then(Value::as_i64).unwrap_or(0);
+    let channel = resolved
+        .get("channel")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let key_id = resolved
+        .get("keyId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    if plugin_id != request.plugin_id || version != request.version {
+        return Err("解析结果与请求的插件/版本不一致".to_string());
+    }
+    if !digest.starts_with("sha256:") || size <= 0 || size as u64 > MAX_PACKAGE_COMPRESSED {
+        return Err("解析结果摘要或大小非法".to_string());
+    }
+    if !channels::BETA && channel != "stable" {
+        return Err("正式版客户端只接受正式渠道授权".to_string());
+    }
+    if channel != "stable" && channel != "beta" {
+        return Err("渠道授权非法".to_string());
+    }
+
+    // 2) Verify signed manifest + channel authorization.
+    let manifest = resolved
+        .get("manifest")
+        .cloned()
+        .ok_or_else(|| "解析结果缺少签名清单".to_string())?;
+    let manifest_sig = manifest
+        .get("signature")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "清单缺少签名".to_string())?;
+    if manifest.get("format").and_then(Value::as_str) != Some("ai00-plugin-manifest-v1")
+        || manifest.get("pluginId").and_then(Value::as_str) != Some(plugin_id.as_str())
+        || manifest.get("version").and_then(Value::as_str) != Some(version.as_str())
+        || manifest.get("digest").and_then(Value::as_str) != Some(digest.as_str())
+        || manifest.get("size").and_then(Value::as_i64) != Some(size)
+    {
+        return Err("签名清单与解析结果不一致".to_string());
+    }
+    let manifest_key_id = manifest
+        .get("keyId")
+        .and_then(Value::as_str)
+        .unwrap_or(key_id.as_str());
+    verify_signed_json(&manifest, manifest_sig, Some(manifest_key_id), &keys)?;
+
+    let authorization = resolved
+        .get("authorization")
+        .cloned()
+        .ok_or_else(|| "解析结果缺少渠道授权".to_string())?;
+    let auth_sig = authorization
+        .get("signature")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "渠道授权缺少签名".to_string())?;
+    if authorization.get("format").and_then(Value::as_str) != Some("ai00-plugin-authorization-v1")
+        || authorization.get("pluginId").and_then(Value::as_str) != Some(plugin_id.as_str())
+        || authorization.get("version").and_then(Value::as_str) != Some(version.as_str())
+        || authorization.get("digest").and_then(Value::as_str) != Some(digest.as_str())
+        || authorization.get("channel").and_then(Value::as_str) != Some(channel.as_str())
+    {
+        return Err("渠道授权与清单不一致".to_string());
+    }
+    if let Some(expires) = authorization.get("expiresAt").and_then(Value::as_str) {
+        let expires_at = chrono::DateTime::parse_from_rfc3339(expires)
+            .map_err(|_| "渠道授权有效期格式非法".to_string())?;
+        if expires_at.with_timezone(&chrono::Utc) < chrono::Utc::now() {
+            return Err("渠道授权已过期".to_string());
+        }
+    }
+    let auth_key_id = authorization
+        .get("keyId")
+        .and_then(Value::as_str)
+        .unwrap_or(key_id.as_str());
+    verify_signed_json(&authorization, auth_sig, Some(auth_key_id), &keys)?;
+
+    // 3) Sync revocations (remote incremental) then block revoked digests.
+    sync_revocations_inner(&client, &base, token.as_deref(), &keys).await?;
+    {
+        let registry = read_registry().await;
+        if let Some(reason) = revoked_reason(&registry, &digest, &channel) {
+            return Err(format!("该版本摘要已被撤销，禁止安装: {reason}"));
+        }
+    }
+
+    // 4) Download the frozen platform blob and verify digest/length.
+    let blobs = resolved
+        .get("blobs")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let blob = blobs
+        .iter()
+        .find(|b| b.get("digest").and_then(Value::as_str) == Some(digest.as_str()))
+        .or_else(|| blobs.first())
+        .ok_or_else(|| "缺少平台下载凭证".to_string())?;
+    let download_path = blob
+        .get("downloadUrl")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "缺少下载地址".to_string())?;
+    if !download_path.starts_with("/api/v1/plugin-market/blobs/") {
+        return Err("下载地址必须来自平台受信端点".to_string());
+    }
+    let staging_root = plugins_dir().join(".market-staging");
+    let work_id = format!(
+        "{}-{}-{}",
+        std::process::id(),
+        uuid::Uuid::new_v4(),
+        chrono::Utc::now().timestamp_millis()
+    );
+    let zip_path = staging_root.join(format!("{work_id}.a00pkg"));
+    let download_url = format!("{base}{download_path}");
+    download_blob(
+        &client,
+        &download_url,
+        token.as_deref(),
+        &zip_path,
+        &digest,
+        size,
+    )
+    .await?;
+
+    // 5) Validate package structure + declarative runtime before touching the install dir.
+    let manifest_parsed = match validate_market_zip(&zip_path) {
+        Ok(m) => m,
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&zip_path).await;
+            return Err(e);
+        }
+    };
+    if manifest_parsed.id != plugin_id || manifest_parsed.version != version {
+        let _ = tokio::fs::remove_file(&zip_path).await;
+        return Err("包根 manifest 的 id/version 与解析结果不一致".to_string());
+    }
+
+    // 6) New permissions require explicit confirmation (upgrade keeps old version on refusal).
+    let plugin_dir = plugins_dir().join(&plugin_id);
+    if plugin_dir.exists() {
+        let old_manifest = tokio::fs::read_to_string(plugin_dir.join("manifest.json"))
+            .await
+            .ok()
+            .and_then(|c| serde_json::from_str::<PluginManifest>(&c).ok());
+        if let Some(old) = old_manifest {
+            let added: Vec<String> = manifest_parsed
+                .permissions
+                .iter()
+                .filter(|p| !old.permissions.contains(p))
+                .cloned()
+                .collect();
+            let unconfirmed: Vec<&String> = added
+                .iter()
+                .filter(|p| !request.accepted_permissions.contains(p))
+                .collect();
+            if !unconfirmed.is_empty() {
+                let _ = tokio::fs::remove_file(&zip_path).await;
+                let payload = json!(unconfirmed.iter().map(|s| (*s).clone()).collect::<Vec<_>>());
+                return Err(format!("PERMISSION_CONFIRMATION_REQUIRED:{payload}"));
+            }
+        }
+    }
+    if let Some(wb) = manifest_parsed.workbench.as_ref() {
+        if let Err(e) = ensure_workbench_id_unique(&wb.id, &plugin_id).await {
+            let _ = tokio::fs::remove_file(&zip_path).await;
+            return Err(e.to_string());
+        }
+    }
+
+    // 7) Stage extract, then atomic switch with rollback.
+    let extract_dir = staging_root.join(format!("{work_id}-extract"));
+    tokio::fs::create_dir_all(&extract_dir)
+        .await
+        .map_err(|e| format!("create extract dir: {e}"))?;
+    let extract_result = {
+        let zip_path_clone = zip_path.clone();
+        let extract_clone = extract_dir.clone();
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            let file = std::fs::File::open(&zip_path_clone).map_err(|e| e.to_string())?;
+            let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+            extract_zip_to(&mut archive, &extract_clone, None).map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| format!("extract task: {e}"))?
+    };
+    let _ = tokio::fs::remove_file(&zip_path).await;
+    if let Err(e) = extract_result {
+        let _ = tokio::fs::remove_dir_all(&extract_dir).await;
+        return Err(format!("解包失败: {e}"));
+    }
+
+    let backup_root = plugins_dir().join(".market-backup");
+    let backup_dir = backup_root.join(format!("{plugin_id}-{work_id}"));
+    let had_existing = plugin_dir.exists();
+    if had_existing {
+        tokio::fs::create_dir_all(&backup_root)
+            .await
+            .map_err(|e| format!("create backup root: {e}"))?;
+        if let Err(e) = tokio::fs::rename(&plugin_dir, &backup_dir).await {
+            let _ = tokio::fs::remove_dir_all(&extract_dir).await;
+            return Err(format!("备份旧版本失败: {e}"));
+        }
+    }
+    if let Err(e) = tokio::fs::rename(&extract_dir, &plugin_dir).await {
+        if had_existing {
+            let _ = tokio::fs::rename(&backup_dir, &plugin_dir).await;
+        }
+        let _ = tokio::fs::remove_dir_all(&extract_dir).await;
+        return Err(format!("切换新版本失败（已回滚旧版）: {e}"));
+    }
+
+    let installed_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0);
+    let mut registry = read_registry().await;
+    registry.disabled.remove(&plugin_id);
+    registry
+        .installed_at
+        .insert(plugin_id.clone(), installed_at);
+    registry.sources.insert(
+        plugin_id.clone(),
+        PluginSourceRecord {
+            source: "market".to_string(),
+            version: version.clone(),
+            digest: Some(digest.clone()),
+            channel: Some(channel.clone()),
+            key_id: Some(manifest_key_id.to_string()),
+            installed_at,
+        },
+    );
+    if let Err(e) = write_registry(&registry).await {
+        // Roll back directory switch when registry persistence fails.
+        let _ = tokio::fs::remove_dir_all(&plugin_dir).await;
+        if had_existing {
+            let _ = tokio::fs::rename(&backup_dir, &plugin_dir).await;
+        }
+        return Err(format!("写入插件注册表失败（已回滚）: {e}"));
+    }
+    if had_existing {
+        let _ = tokio::fs::remove_dir_all(&backup_dir).await;
+    }
+    let _ = tokio::fs::remove_dir_all(&extract_dir).await;
+
+    info!(
+        "Market plugin installed: {} v{} channel={} digest={}",
+        plugin_id, version, channel, digest
+    );
+    emit_plugins_changed(&app, "installed", &plugin_id);
+    Ok(PluginMarketInstallResult {
+        plugin_id,
+        version,
+        digest,
+        channel,
+        key_id: manifest_key_id.to_string(),
+        installed: true,
+    })
+}
+
+/// Sync signed revocations and disable any installed market plugin whose digest
+/// was revoked. Keeps cached revocations across restarts.
+#[tauri::command]
+pub async fn plugin_market_sync_revocations(app: AppHandle) -> Result<Value, String> {
+    let keys = trusted_keys()?;
+    let client = http_client()?;
+    let base = server_base_url().await;
+    let token = member_token().await;
+    let seq = sync_revocations_inner(&client, &base, token.as_deref(), &keys).await?;
+    let mut registry = read_registry().await;
+    let mut blocked: Vec<String> = Vec::new();
+    let sources: Vec<(String, PluginSourceRecord)> = registry
+        .sources
+        .iter()
+        .filter(|(_, r)| r.source == "market")
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    for (plugin_id, record) in sources {
+        if let Some(digest) = record.digest.as_deref() {
+            let channel = record.channel.as_deref().unwrap_or("stable");
+            if revoked_reason(&registry, digest, channel).is_some() {
+                registry.disabled.insert(plugin_id.clone());
+                blocked.push(plugin_id);
+            }
+        }
+    }
+    if !blocked.is_empty() {
+        write_registry(&registry)
+            .await
+            .map_err(|e| format!("write registry: {e}"))?;
+        for id in &blocked {
+            warn!("Market plugin disabled due to revocation: {}", id);
+            emit_plugins_changed(&app, "disabled", id);
+        }
+    }
+    Ok(json!({ "seq": seq, "blockedPluginIds": blocked }))
+}
+
+/// Validate a market-installed declarative workbench through the host allowlist.
+/// Never executes package code (no hooks / ESM / native paths).
+#[tauri::command]
+pub async fn plugin_market_run_workbench(request: MarketWorkbenchRequest) -> Result<Value, String> {
+    validate_plugin_id(&request.plugin_id).map_err(|e| e.to_string())?;
+    let registry = read_registry().await;
+    let source = registry
+        .sources
+        .get(&request.plugin_id)
+        .cloned()
+        .ok_or_else(|| "插件未安装或缺少来源记录".to_string())?;
+    if source.source != "market" {
+        return Err("仅市场审核副本可通过声明式运行时启动".to_string());
+    }
+    let manifest_path = plugins_dir().join(&request.plugin_id).join("manifest.json");
+    let content = tokio::fs::read_to_string(&manifest_path)
+        .await
+        .map_err(|e| format!("读取已安装清单失败: {e}"))?;
+    let manifest: PluginManifest =
+        serde_json::from_str(&content).map_err(|e| format!("清单解析失败: {e}"))?;
+    validate_declarative_manifest(&manifest)?;
+    if let Some(action_id) = request.action_id.as_deref() {
+        let declared = manifest
+            .workbench
+            .as_ref()
+            .map(|wb| {
+                wb.actions
+                    .iter()
+                    .any(|a| a.get("id").and_then(Value::as_str) == Some(action_id))
+            })
+            .unwrap_or(false);
+        if !declared {
+            return Err(format!("动作未在清单中声明: {action_id}"));
+        }
+    }
+    let wb = manifest.workbench.as_ref();
+    Ok(json!({
+        "ok": true,
+        "result": {
+            "pluginId": request.plugin_id,
+            "runtime": "workbench-schema-v1",
+            "executedAction": request.action_id,
+            "input": request.input,
+            "workbench": wb,
+            "sandboxed": true,
+        }
+    }))
+}

@@ -34,5 +34,58 @@
   },
   "footer": {
     "devGuide": "Want to build your own plugin? See the plugins/ directory in the repository (README.md and AGENT_GUIDE.md)."
+  },
+  "tabs": {
+    "installed": "Installed",
+    "discover": "Discover",
+    "published": "My Submissions"
+  },
+  "market": {
+    "searchPlaceholder": "Search plugins by name, summary or tag",
+    "allCategories": "All",
+    "loading": "Loading market…",
+    "errorPrefix": "Failed to load: ",
+    "empty": "No plugins available on this channel yet",
+    "betaBadge": "Beta",
+    "officialBadge": "Official",
+    "unknownAuthor": "Unknown author",
+    "sizeLabel": "First install {{size}}",
+    "installedVersion": "Installed v{{version}}",
+    "detailButton": "Details",
+    "installButton": "Install",
+    "detailTitle": "Plugin details",
+    "detailFailed": "Failed to load details: {{error}}",
+    "installFailed": "Install failed: {{error}}",
+    "permissionPromptTitle": "New permissions requested",
+    "permissionPromptDesc": "{{name}} requests the following new permissions to upgrade. Declining keeps the current version:",
+    "permissionConfirm": "Allow and Install"
+  },
+  "published": {
+    "title": "Submit via GitHub Release",
+    "hint": "Only public Release tag URLs are accepted (https://github.com/owner/repo/releases/tag/vX.Y.Z). First submission requires a repository ownership challenge. The platform fetches and freezes the copy; approved releases go to Beta first.",
+    "pluginIdPlaceholder": "Plugin id (e.g. com.example.notes)",
+    "repoUrlPlaceholder": "Repository URL (https://github.com/owner/repo)",
+    "releaseUrlPlaceholder": "Release URL (https://github.com/owner/repo/releases/tag/v1.2.0)",
+    "challengeButton": "Create ownership challenge",
+    "challengeReady": "Put the challenge text below into the target Release body on {{repo}}, then submit:",
+    "submitButton": "Verify & Submit",
+    "submitting": "Submitting…",
+    "mySubmissions": "My submissions",
+    "empty": "No submissions yet",
+    "withdrawButton": "Withdraw",
+    "retryButton": "Retry fetch",
+    "error": {
+      "required": "Plugin id, repository URL and release URL are required",
+      "challengeFirst": "Create and complete the repository ownership challenge first",
+      "challengeFailed": "Failed to create challenge: {{error}}",
+      "submitFailed": "Submission failed: {{error}}",
+      "actionFailed": "Operation failed: {{error}}"
+    },
+    "messages": {
+      "alreadyVerified": "Repository ownership verified; you can submit the Release URL",
+      "submitted": "Submitted #{{id}} (status: {{status}})",
+      "withdrawn": "Submission withdrawn",
+      "retried": "Fetch re-queued"
+    }
   }
 }
