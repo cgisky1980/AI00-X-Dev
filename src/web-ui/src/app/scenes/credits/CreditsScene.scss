@@ -443,6 +443,17 @@
 
 // ── 购买状态条（收银台等待确认 / 已到账 / 已关闭） ─────────────────────────
 
+.ai00-x-credits-purchase-beta {
+  margin: 0;
+  padding: var(--size-gap-3) var(--size-gap-4);
+  border: var(--style-stroke-width, 1px) solid var(--border-subtle);
+  border-radius: var(--size-radius-base);
+  background-color: var(--element-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+}
+
 .ai00-x-credits-purchase-error {
   margin: 0;
   padding: var(--size-gap-3) var(--size-gap-4);
@@ -487,6 +498,14 @@
   &__order {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
+  }
+
+  &__badge {
+    padding: var(--size-gap-0-5) var(--size-gap-2);
+    border-radius: var(--size-radius-full);
+    background-color: var(--element-bg-subtle);
+    font-size: var(--font-size-xxs);
+    color: var(--color-text-secondary);
   }
 
   &__desc {

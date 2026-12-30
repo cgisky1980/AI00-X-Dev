@@ -194,8 +194,14 @@
     "confirm": {
       "title": "确认购买",
       "pay": "前往支付",
+      "testPay": "打开测试收银台",
       "cancel": "取消"
     },
+    "betaNotice": "当前为 Beta 测试版：购买将使用 Waffo 测试收银台，不会产生真实扣款。",
+    "betaConfirmTitle": "Beta 测试付款",
+    "betaConfirm": "当前为 Beta 测试版，将打开 Waffo 测试收银台验证「{{item}}」的购买流程，不会产生真实扣款。",
+    "testPaidTitle": "测试支付已验证",
+    "testPaidDesc": "测试收银台流程已完成，未产生真实扣款。",
     "creditsConfirm": "将购买 {{credits}} 积分{{bonus}}，售价 {{price}}，立即到账、永久有效。支付将在浏览器中通过 Waffo 收银台完成。",
     "creditsBonus": "（含赠送 {{credits}} 积分）",
     "planConfirm": "将购买「{{name}}」Token Plan，售价 {{price}}，立即到账 {{credits}} 会员积分（{{days}} 天有效），其余积分按每日签到领取。支付将在浏览器中通过 Waffo 收银台完成。",
@@ -209,6 +215,11 @@
       "waiting": "等待支付确认；完成支付后会自动刷新状态。",
       "paid": "支付已确认，权益已到账。",
       "closed": "订单已取消或已关闭。",
+      "testWaiting": "Beta 测试收银台：等待测试支付确认；不会产生真实扣款。",
+      "testPaid": "测试支付已验证，未产生真实扣款。",
+      "testPaidCredits": "测试支付已验证：已发放 {{credits}} 测试积分，有效期至 {{date}}（UTC）。",
+      "testClosed": "测试订单已退款或关闭。",
+      "betaBadge": "Beta 测试",
       "refresh": "刷新状态",
       "later": "稍后再看",
       "done": "关闭"

@@ -194,8 +194,14 @@
     "confirm": {
       "title": "Confirm purchase",
       "pay": "Continue to payment",
+      "testPay": "Open test checkout",
       "cancel": "Cancel"
     },
+    "betaNotice": "Beta build: purchases use Waffo test checkout and never charge real money.",
+    "betaConfirmTitle": "Beta test payment",
+    "betaConfirm": "This is a Beta build. Waffo test checkout will open to verify the purchase flow for “{{item}}”. No real charge will be made.",
+    "testPaidTitle": "Test payment verified",
+    "testPaidDesc": "The test checkout flow completed without any real charge.",
     "creditsConfirm": "You are purchasing {{credits}} credits{{bonus}} for {{price}}, delivered instantly and never expiring. Payment opens in your browser via Waffo checkout.",
     "creditsBonus": " (includes {{credits}} bonus credits)",
     "planConfirm": "You are purchasing the {{name}} Token Plan for {{price}}, including {{credits}} member credits delivered instantly (valid for {{days}} days); the remaining credits are claimed through daily check-in. Payment opens in your browser via Waffo checkout.",
@@ -209,6 +215,11 @@
       "waiting": "Waiting for payment confirmation. Status refreshes automatically after payment.",
       "paid": "Payment confirmed. Benefits applied.",
       "closed": "The order was cancelled or closed.",
+      "testWaiting": "Beta test checkout: waiting for test payment confirmation. No real charge will be made.",
+      "testPaid": "Test payment verified. No real charge was made.",
+      "testPaidCredits": "Test payment verified: {{credits}} test credits issued, valid through {{date}} (UTC).",
+      "testClosed": "The test order was refunded or closed.",
+      "betaBadge": "Beta test",
       "refresh": "Refresh status",
       "later": "Check later",
       "done": "Close"

@@ -5,6 +5,12 @@
  */
 
 import type { WaffoCheckoutCurrency } from '@/infrastructure/api/service-api/BillingApi';
+import { getVersionInfo } from '@/shared/utils/version';
+
+/** Beta 构建（版本号带 -beta.N）走 Waffo 测试收银台，不产生真实扣款 */
+export function isBetaBuild(): boolean {
+  return /-beta\.\d+$/.test(getVersionInfo().version);
+}
 
 export interface PurchaseSku {
   sku: string;

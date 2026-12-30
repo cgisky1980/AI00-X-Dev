@@ -27,6 +27,7 @@ const RechargeView: React.FC = () => {
   const { specs, loadingSpecs, loadSpecs, loadSummary } = useCreditsStore();
   const currency = billingCurrency(currentLanguage);
   const {
+    betaBuild,
     busyKey,
     pending,
     status,
@@ -72,6 +73,12 @@ const RechargeView: React.FC = () => {
         <strong>{t('recharge.leadStrong')}</strong>
         {t('recharge.leadSuffix')}
       </p>
+
+      {betaBuild && (
+        <p className="ai00-x-credits-purchase-beta" role="note">
+          {t('purchase.betaNotice')}
+        </p>
+      )}
 
       {/* 档位九宫格 */}
       <section className="ai00-x-credits-recharge__grid" aria-label={t('recharge.gridAria')}>

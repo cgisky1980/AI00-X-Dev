@@ -286,6 +286,19 @@ export interface WaffoCheckoutStatus {
   plan_tier?: string | null;
   credits?: number | null;
   paid_at?: string | null;
+  /** 测试收银台状态扩展 */
+  testMode?: boolean;
+  sandboxCredits?: number | null;
+  sandboxExpiresAt?: string | null;
+}
+
+/** Beta 测试收银台状态：GET /api/v1/me/checkout/waffo/test/{orderNo} */
+export interface WaffoTestCheckoutStatus {
+  orderNo: string;
+  paymentVerified: boolean;
+  sandboxCredits?: number | null;
+  sandboxExpiresAt?: string | null;
+  refunded: boolean;
 }
 
 /** 会员退款申请（GET /ai00-s/api/me/refund_requests 返回） */
@@ -329,6 +342,42 @@ export async function createWaffoCheckout(
   );
   if (resp.code !== 0) {
     const err: BillingApiError = new Error(resp.message || 'Failed to create checkout');
+    err.code = resp.code;
+    throw err;
+  }
+  return resp.data;
+}
+
+/**
+ * Beta 测试收银台：POST /api/v1/me/checkout/waffo/test
+ * 使用 Waffo 沙箱环境验证支付流程，不产生真实扣款。
+ */
+export async function createTestWaffoCheckout(
+  currency: WaffoCheckoutCurrency
+): Promise<WaffoCheckoutSession> {
+  const resp = await fetchWithAuth<ApiResp<WaffoCheckoutSession>>(
+    '/api/v1/me/checkout/waffo/test',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currency }),
+    }
+  );
+  if (resp.code !== 0) {
+    const err: BillingApiError = new Error(resp.message || 'Failed to create test checkout');
+    err.code = resp.code;
+    throw err;
+  }
+  return resp.data;
+}
+
+/** 查询 Beta 测试收银台订单状态：GET /api/v1/me/checkout/waffo/test/{orderNo} */
+export async function getTestWaffoCheckoutStatus(orderNo: string): Promise<WaffoTestCheckoutStatus> {
+  const resp = await fetchWithAuth<ApiResp<WaffoTestCheckoutStatus>>(
+    `/api/v1/me/checkout/waffo/test/${encodeURIComponent(orderNo)}`
+  );
+  if (resp.code !== 0) {
+    const err: BillingApiError = new Error(resp.message || 'Failed to check test checkout status');
     err.code = resp.code;
     throw err;
   }

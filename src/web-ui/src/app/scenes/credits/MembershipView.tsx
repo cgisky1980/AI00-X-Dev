@@ -52,6 +52,7 @@ const MembershipView: React.FC = () => {
   const [plansError, setPlansError] = useState(false);
   const currency = billingCurrency(currentLanguage);
   const {
+    betaBuild,
     busyKey,
     pending,
     status,
@@ -111,6 +112,12 @@ const MembershipView: React.FC = () => {
         <strong>{t('plan.membership')}</strong>
         {t('membership.accessMemberSuffix')}
       </p>
+
+      {betaBuild && (
+        <p className="ai00-x-credits-purchase-beta" role="note">
+          {t('purchase.betaNotice')}
+        </p>
+      )}
 
       <section className="ai00-x-credits-plans" aria-label={t('membership.plansAria')}>
         {loadingPlans && plans.length === 0
