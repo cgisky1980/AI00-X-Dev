@@ -43,5 +43,42 @@
         ]
       }
     ]
+  },
+  {
+    "id": "spark-x26-4b-q8",
+    "name": "Spark-X2.6 4B · Q8_0",
+    "backend": "gguf",
+    "version": 1,
+    "min_llama_build": 0,
+    "files": [
+      {
+        "name": "Spark-X2.6-4B-Q8_0.gguf",
+        "size": 4375021824,
+        "sha256": "145c2aa606820663f26ad530b8fc141ed885e2e9ca29f9be7c3bfe8931d58b81",
+        "urls": [
+          "https://modelscope.cn/models/XHToken/Spark-X2.6-4B-GGUF/resolve/master/Spark-X2.6-4B-Q8_0.gguf",
+          "https://hf-mirror.com/XHToken/Spark-X2.6-4B-GGUF/resolve/main/Spark-X2.6-4B-Q8_0.gguf",
+          "https://huggingface.co/XHToken/Spark-X2.6-4B-GGUF/resolve/main/Spark-X2.6-4B-Q8_0.gguf"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "spark-x26-17b-q5",
+    "name": "Spark-X2.6 1.7B · Q5_K_M",
+    "backend": "gguf",
+    "version": 1,
+    "min_llama_build": 0,
+    "files": [
+      {
+        "name": "Spark-X2.6-1.7B-Q5_K_M.gguf",
+        "size": 1331620768,
+        "sha256": "55961cdaee488d81c3d0b9a54486530af3a89ab1dbef145a2326e8d55c49de15",
+        "urls": [
+          "https://hf-mirror.com/bartowski/Spark-X2.6-1.7B-GGUF/resolve/main/Spark-X2.6-1.7B-Q5_K_M.gguf",
+          "https://huggingface.co/bartowski/Spark-X2.6-1.7B-GGUF/resolve/main/Spark-X2.6-1.7B-Q5_K_M.gguf"
+        ]
+      }
+    ]
   }
 ]

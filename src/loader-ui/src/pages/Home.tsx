@@ -8,16 +8,10 @@ import { isAuthenticated } from "@/lib/auth";
 import { getMyProfile, type MemberProfileV1Response } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { storage } from "@/lib/storage";
+import { AgentModelSetup } from "@/pages/AgentModelSetup";
 import { OnboardingPanel } from "@/pages/OnboardingPanel";
 
-// Dev builds skip the (slow) model check; release builds always check so
-// first-run users get ASR/TTS/RWKV models downloaded from the manifest
-// (hf-mirror / modelscope first, huggingface as fallback).
-// dev 构建直接跳过模型检查/下载；release 可用 localStorage 开关手动跳过
-// （HF 在国内常不可达，模型更新下载动辄数 GB——控制台执行
-//   localStorage.setItem('ai00x.skipModelCheck', '1') 后重启即跳过，
-//   置 '0' 恢复）。跳过后本地缺失的模型走初始化失败兜底（非致命），
-// 远程模型（ai00s）不受影响。
+// 仅跳过语音和 GUI 资源检查。本地对话模型在所有构建中单独检查。
 const SKIP_MODEL_CHECK =
   import.meta.env.DEV || localStorage.getItem('ai00x.skipModelCheck') === '1';
 
@@ -77,7 +71,9 @@ export function HomePage() {
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [startupState, setStartupState] = useState<StartupState>("booting");
   const cancelledRef = useRef(false);
-  const initialized = startupState === "ready";
+  const [modelReady, setModelReady] = useState(false);
+  const markModelReady = useCallback(() => setModelReady(true), []);
+  const initialized = startupState === "ready" && modelReady;
   const initFailed = startupState === "failed";
 
   // 服务端资料是头像门禁的唯一真相；本地旧头像缓存不参与判定。
@@ -128,12 +124,12 @@ export function HomePage() {
   // 进度信息（传给 OnboardingPanel 显示在形象预览下方）
   const progressInfo = useMemo(
     () => ({
-      status: downloadStatus,
-      progress: downloadProgress,
+      status: initialized ? t("homeInitComplete") : downloadStatus,
+      progress: initialized ? 100 : downloadProgress,
       initialized,
       failed: initFailed,
     }),
-    [downloadStatus, downloadProgress, initialized, initFailed],
+    [downloadStatus, downloadProgress, initialized, initFailed, t],
   );
 
   // 用户点击"进入"按钮
@@ -428,25 +424,6 @@ export function HomePage() {
           }
         }
 
-        if (!import.meta.env.DEV && !cancelled()) {
-          setStatus(t("agentDetect"));
-          let stop: (() => void) | undefined;
-          try {
-            stop = await listen<[string, number]>("loader-transfer", ({ payload: [kind, percent] }) => {
-              if (cancelled() || kind !== "DeskForge") return;
-              setStatus(`${t("agentUpdating")} · ${percent}%`);
-              setDownloadProgress(percent);
-            });
-            if (!cancelled()) await invoke("agent_model_setup");
-          } catch (e) {
-            warnInit(t("agentDeferred"), e);
-            setStatus(t("agentDeferred"));
-            await new Promise(resolve => setTimeout(resolve, 1500));
-          } finally {
-            stop?.();
-            if (!cancelled()) setDownloadProgress(0);
-          }
-        }
         if (cancelled()) return;
 
         // Step 2: Initialize runtimes (self-developed ai00-engine sidecars)
@@ -498,8 +475,8 @@ export function HomePage() {
         // （不在此处打开主窗口，由独立 useEffect 在初始化完成 + 个人信息
         // 已保存 两个条件都满足时才 open_overlay_force）
         if (!cancelled()) {
-          setStatus(t("homeInitComplete"));
-          setDownloadProgress(100);
+          setStatus(t("agentDetect"));
+          setDownloadProgress(0);
           setStartupState("ready");
         }
       } catch {
@@ -517,18 +494,22 @@ export function HomePage() {
 
   return (
     <div className="h-full min-h-0 w-full p-6">
-      <OnboardingPanel
-        profile={profile}
-        profileLoaded={profileLoaded}
-        profileError={profileError}
-        onRetryProfile={() => void loadProfile()}
-        onUpdated={() => loadProfile()}
-        editMode={editMode}
-        progressInfo={progressInfo}
-        canEnter={editMode && initialized && !initFailed}
-        entering={entering}
-        onEnter={handleEnter}
-      />
+      {editMode && startupState === "ready" && !modelReady ? (
+        <AgentModelSetup onReady={markModelReady} />
+      ) : (
+        <OnboardingPanel
+          profile={profile}
+          profileLoaded={profileLoaded}
+          profileError={profileError}
+          onRetryProfile={() => void loadProfile()}
+          onUpdated={() => loadProfile()}
+          editMode={editMode}
+          progressInfo={progressInfo}
+          canEnter={editMode && initialized && !initFailed}
+          entering={entering}
+          onEnter={handleEnter}
+        />
+      )}
     </div>
   );
 }
