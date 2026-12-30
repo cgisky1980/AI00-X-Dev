@@ -1,8 +1,10 @@
 /**
- * Waffo 生产收银台购买流程 Hook。
+ * Waffo 收银台购买流程 Hook。
  *
- * 流程：确认 → 服务端创建订单（仅传 sku + currency）→ 打开托管收银台 →
- * 轮询服务端订单状态直至 webhook 确认到账。到账后触发 onPaid 刷新余额/套餐。
+ * - 正式版：创建生产订单（只传 sku + currency）→ 打开托管收银台 → 轮询生产订单状态
+ * - Beta 版：走 Waffo 测试收银台（不产生真实扣款），轮询测试状态并展示沙箱权益
+ *
+ * 到账后触发 onPaid 刷新余额/套餐（仅正式版；Beta 测试不改变真实积分）。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,11 +12,15 @@ import { confirmDialog, toastSuccess, toastWarning } from '@/component-library';
 import { systemAPI } from '@/infrastructure/api';
 import { useI18n } from '@/infrastructure/i18n';
 import {
+  createTestWaffoCheckout,
   createWaffoCheckout,
+  getTestWaffoCheckoutStatus,
   getWaffoCheckoutStatus,
   type WaffoCheckoutCurrency,
   type WaffoCheckoutStatus,
+  type WaffoTestCheckoutStatus,
 } from '@/infrastructure/api/service-api/BillingApi';
+import { isBetaBuild } from './creditsPurchase';
 
 export interface WaffoPurchaseOffer {
   key: string;
@@ -27,13 +33,28 @@ export interface WaffoPurchaseOffer {
 export interface PendingWaffoCheckout extends WaffoPurchaseOffer {
   orderNo: string;
   checkoutUrl: string;
+  testMode: boolean;
 }
 
 const POLL_INTERVAL_MS = 3000;
 const WAFFO_CHECKOUT_HOST = 'pancake.waffo.ai';
 
+function normalizeTestStatus(raw: WaffoTestCheckoutStatus): WaffoCheckoutStatus {
+  const verified = raw.paymentVerified && !raw.refunded;
+  return {
+    orderNo: raw.orderNo,
+    status: raw.refunded ? 'refunded' : raw.paymentVerified ? 'paid' : 'pending',
+    paid: verified,
+    credits: raw.sandboxCredits ?? null,
+    testMode: true,
+    sandboxCredits: raw.sandboxCredits ?? null,
+    sandboxExpiresAt: raw.sandboxExpiresAt ?? null,
+  };
+}
+
 export function useWaffoCheckout(onPaid: () => void | Promise<void>) {
   const { t } = useI18n('scenes/credits');
+  const betaBuild = isBetaBuild();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingWaffoCheckout | null>(null);
   const [status, setStatus] = useState<WaffoCheckoutStatus | null>(null);
@@ -44,16 +65,24 @@ export function useWaffoCheckout(onPaid: () => void | Promise<void>) {
   onPaidRef.current = onPaid;
 
   const refreshStatus = useCallback(
-    async (orderNo: string, silent = false) => {
+    async (orderNo: string, testMode: boolean, silent = false) => {
       if (!silent) setChecking(true);
       try {
-        const next = await getWaffoCheckoutStatus(orderNo);
+        const next = testMode
+          ? normalizeTestStatus(await getTestWaffoCheckoutStatus(orderNo))
+          : await getWaffoCheckoutStatus(orderNo);
         setStatus(next);
         if (next.paid) {
           if (paidOrderRef.current !== orderNo) {
             paidOrderRef.current = orderNo;
-            toastSuccess(t('purchase.paidTitle'), { description: t('purchase.paidDesc') });
-            await onPaidRef.current();
+            if (testMode) {
+              toastSuccess(t('purchase.testPaidTitle'), {
+                description: t('purchase.testPaidDesc'),
+              });
+            } else {
+              toastSuccess(t('purchase.paidTitle'), { description: t('purchase.paidDesc') });
+              await onPaidRef.current();
+            }
           }
         }
         setError(null);
@@ -77,7 +106,7 @@ export function useWaffoCheckout(onPaid: () => void | Promise<void>) {
     if (!pending) return;
     if (status?.paid || status?.status === 'cancelled' || status?.status === 'refunded') return;
     const timer = window.setInterval(() => {
-      void refreshStatus(pending.orderNo, true);
+      void refreshStatus(pending.orderNo, pending.testMode, true);
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [pending, status?.paid, status?.status, refreshStatus]);
@@ -86,24 +115,33 @@ export function useWaffoCheckout(onPaid: () => void | Promise<void>) {
     async (offer: WaffoPurchaseOffer) => {
       if (busyKey) return;
       const confirmed = await confirmDialog({
-        title: t('purchase.confirm.title'),
-        message: offer.confirmMessage,
+        title: betaBuild ? t('purchase.betaConfirmTitle') : t('purchase.confirm.title'),
+        message: betaBuild
+          ? t('purchase.betaConfirm', { item: offer.itemLabel })
+          : offer.confirmMessage,
         type: 'info',
-        confirmText: t('purchase.confirm.pay'),
+        confirmText: betaBuild ? t('purchase.confirm.testPay') : t('purchase.confirm.pay'),
         cancelText: t('purchase.confirm.cancel'),
       });
       if (!confirmed) return;
       setBusyKey(offer.key);
       setError(null);
       try {
-        const session = await createWaffoCheckout(offer.sku, offer.currency);
+        const session = betaBuild
+          ? await createTestWaffoCheckout(offer.currency)
+          : await createWaffoCheckout(offer.sku, offer.currency);
         const link = new URL(session.checkoutUrl);
         if (link.protocol !== 'https:' || link.hostname !== WAFFO_CHECKOUT_HOST) {
           throw new Error('invalid checkout origin');
         }
         paidOrderRef.current = null;
         setStatus(null);
-        setPending({ ...offer, orderNo: session.orderNo, checkoutUrl: session.checkoutUrl });
+        setPending({
+          ...offer,
+          orderNo: session.orderNo,
+          checkoutUrl: session.checkoutUrl,
+          testMode: betaBuild,
+        });
         try {
           await systemAPI.openExternal(link.href);
         } catch {
@@ -119,12 +157,12 @@ export function useWaffoCheckout(onPaid: () => void | Promise<void>) {
         setBusyKey(null);
       }
     },
-    [busyKey, t]
+    [betaBuild, busyKey, t]
   );
 
   const refreshCurrent = useCallback(async () => {
     if (!pending) return;
-    await refreshStatus(pending.orderNo, false);
+    await refreshStatus(pending.orderNo, pending.testMode, false);
   }, [pending, refreshStatus]);
 
   const dismiss = useCallback(() => {
@@ -134,6 +172,7 @@ export function useWaffoCheckout(onPaid: () => void | Promise<void>) {
   }, []);
 
   return {
+    betaBuild,
     busyKey,
     pending,
     status,
