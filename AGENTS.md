@@ -163,7 +163,7 @@ copy dist\main.zip target\release\main.zip           # 替换 exe 旁资产
 
 | 环境 | 地址 | 机器 |
 |------|------|------|
-| 正式 | https://app.ai00-x.com | 新机 103.143.231.160 |
+| 正式 | https://app.ai00-x.com | 新机 43.254.165.20 |
 | 测试 | https://ai00-x.com | 老机 101.132.79.234 |
 
 客户端设置 → AI 模型 → 「服务器切换」一键切换（写 `app.ai00_s_base_url`，web-ui 即时生效）。默认兜底地址 = 正式，来源 `packages/shared/server-endpoints.json`（改后跑 `node scripts/generate-endpoints.cjs` 重新生成 TS + Rust）。发布流水线：先部署测试服（老机）验证，人工确认后发生产——见 `server/deploy/publish.ps1`。

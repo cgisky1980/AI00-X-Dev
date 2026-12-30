@@ -1,5 +1,5 @@
 @echo off
-rem 启动客户端 —— 连接【正式服务器】(https://app.ai00-x.com / 新机 103.143.231.160)
+rem 启动客户端 —— 连接【正式服务器】(https://app.ai00-x.com / 新机 43.254.165.20)
 rem 无参数默认即正式服；此脚本显式传 --server=prod 语义相同
 setlocal
 set "EXE_DIR=%~dp0..\target\release"
