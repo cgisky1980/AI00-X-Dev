@@ -22,8 +22,7 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, "../../dist/underlay"),
     emptyOutDir: true,
-    sourcemap: true,
-    minify: false,
+    sourcemap: false,
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),

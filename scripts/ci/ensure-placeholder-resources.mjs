@@ -57,15 +57,5 @@ function makePlaceholderZip(name) {
 
 makePlaceholderZip('loader');
 
-// tauri.conf.json sets frontendDist to ../../../dist/loader; the
-// tauri::generate_context! proc-macro (desktop lib.rs) validates the path at
-// compile time and panics when the directory is missing. CI never builds the
-// frontend, so stage a minimal placeholder page.
-const loaderDir = join(ROOT, 'dist', 'loader');
-if (!existsSync(loaderDir)) {
-  mkdirSync(loaderDir, { recursive: true });
-  writeFileSync(join(loaderDir, 'index.html'), '<!doctype html><title>ci-placeholder</title>\n');
-  console.log('[ci] placeholder frontendDist created: dist/loader');
-}
-
+// All windows use the local HTTP server. Tauri has no embedded frontend.
 console.log('[ci] placeholder resources ensured.');

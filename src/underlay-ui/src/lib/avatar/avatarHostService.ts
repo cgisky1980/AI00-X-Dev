@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import { hasSvgAvatar } from 'aa-avatar-editor/svg';
 import { createProfileAvatarHost } from 'aa-avatar-host';
 import type { Neighbor } from '../api/types';
@@ -9,7 +10,10 @@ export interface UnderlayAvatarProfile {
   nickname?: string | null;
 }
 
-const openAvatar = createProfileAvatarHost({ baseUrl: import.meta.env.BASE_URL });
+// 桌面包共用 loader.zip 根路由，Vite 开发与独立浏览器预览仍使用自己的 public。
+const openAvatar = createProfileAvatarHost({
+  baseUrl: import.meta.env.PROD && typeof window !== 'undefined' && isTauri() ? '/' : import.meta.env.BASE_URL,
+});
 
 /** 调试钩子：只计算 NPC 形象选择，不创建渲染会话（实机核对随机结果用）。
  *  宿主的目录解析较重，这里缓存一次，批量核对时不必重复验证安装图。 */

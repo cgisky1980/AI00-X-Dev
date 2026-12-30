@@ -11,7 +11,7 @@
       "script": "npx pnpm run build:all",
       "cwd": "../../../"
     },
-    "frontendDist": "../../../dist/loader"
+    "frontendDist": []
   },
   "bundle": {
     "active": true,
