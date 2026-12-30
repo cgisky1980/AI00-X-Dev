@@ -306,6 +306,7 @@ dependencies = [
  "device_query",
  "dirs 5.0.1",
  "dispatch",
+ "ed25519-dalek",
  "enigo",
  "fastrand",
  "flate2",

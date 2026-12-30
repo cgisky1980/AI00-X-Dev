@@ -29,6 +29,7 @@ pub mod musicfree_api;
 pub mod p2p_api;
 pub mod path_target;
 pub mod plugin_api;
+pub mod plugin_market_api;
 pub mod runtime_api;
 pub mod share_api;
 pub mod skill_api;

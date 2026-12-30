@@ -34,5 +34,58 @@
   },
   "footer": {
     "devGuide": "想开发自己的插件？源码与开发指南见仓库 plugins/ 目录（README.md 与 AGENT_GUIDE.md）。"
+  },
+  "tabs": {
+    "installed": "已安装",
+    "discover": "发现",
+    "published": "我的发布"
+  },
+  "market": {
+    "searchPlaceholder": "搜索插件名称、简介或标签",
+    "allCategories": "全部",
+    "loading": "正在加载市场…",
+    "errorPrefix": "加载失败：",
+    "empty": "当前渠道尚无可用插件",
+    "betaBadge": "Beta",
+    "officialBadge": "官方",
+    "unknownAuthor": "未知作者",
+    "sizeLabel": "首装 {{size}}",
+    "installedVersion": "已装 v{{version}}",
+    "detailButton": "详情",
+    "installButton": "安装",
+    "detailTitle": "插件详情",
+    "detailFailed": "读取详情失败：{{error}}",
+    "installFailed": "安装失败：{{error}}",
+    "permissionPromptTitle": "新版本申请新增权限",
+    "permissionPromptDesc": "{{name}} 需要以下新增权限才能完成升级。拒绝将保留当前旧版本：",
+    "permissionConfirm": "授权并安装"
+  },
+  "published": {
+    "title": "通过 GitHub Release 投稿",
+    "hint": "只接受公开 Release 标签地址（https://github.com/owner/repo/releases/tag/vX.Y.Z）。首次投稿需完成仓库归属挑战，平台抓取并冻结副本，审核通过先发布到 Beta。",
+    "pluginIdPlaceholder": "插件标识（如 com.example.notes）",
+    "repoUrlPlaceholder": "仓库地址（https://github.com/owner/repo）",
+    "releaseUrlPlaceholder": "Release 地址（https://github.com/owner/repo/releases/tag/v1.2.0）",
+    "challengeButton": "生成归属挑战",
+    "challengeReady": "请将下面的 challenge 原文写入 {{repo}} 的目标 Release 说明（body）后再提交：",
+    "submitButton": "核验并提交",
+    "submitting": "提交中…",
+    "mySubmissions": "我的投稿",
+    "empty": "还没有投稿记录",
+    "withdrawButton": "撤回",
+    "retryButton": "重试抓取",
+    "error": {
+      "required": "请填写插件标识、仓库地址与 Release 地址",
+      "challengeFirst": "请先生成并完成仓库归属挑战",
+      "challengeFailed": "发起归属挑战失败：{{error}}",
+      "submitFailed": "投稿失败：{{error}}",
+      "actionFailed": "操作失败：{{error}}"
+    },
+    "messages": {
+      "alreadyVerified": "仓库归属已核验，可直接提交 Release 地址",
+      "submitted": "已提交投稿 #{{id}}（状态：{{status}}）",
+      "withdrawn": "已撤回投稿",
+      "retried": "已重新排队抓取"
+    }
   }
 }

@@ -125,6 +125,20 @@ pub struct PluginManifest {
     pub homepage: Option<String>,
     #[serde(default)]
     pub repository: Option<String>,
+    /// 市场受限运行时标识（`workbench-schema-v1` 为社区声明式工作台）。
+    #[serde(default)]
+    pub runtime: Option<String>,
+    /// 声明的权限（受限运行时只允许白名单权限）。
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    #[serde(default)]
+    pub license: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     #[serde(default)]
     pub hooks: HashMap<String, HookConfig>,
     /// Workbench declaration. Only meaningful together with a `scene:page`
@@ -171,6 +185,14 @@ pub struct WorkbenchDecl {
     /// 空会话时展示的示例任务（最多 3 条，点击只填入输入框）。
     #[serde(default)]
     pub starter_prompts: Vec<String>,
+    /// 声明式工作台 schema 版本（社区受限运行时固定为 1）。
+    #[serde(default)]
+    pub schema_version: Option<u32>,
+    /// 声明式页面与组件树（components/actions 白名单由宿主校验）。
+    #[serde(default)]
+    pub pages: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub actions: Vec<serde_json::Value>,
 }
 
 /// Plugin info returned to the frontend.
@@ -180,16 +202,51 @@ pub struct PluginInfo {
     pub manifest: PluginManifest,
     pub enabled: bool,
     pub installed_at: u64,
+    /// 来源：market | bundled | manual（前端据此区分展示与更新能力）。
+    pub source: String,
+}
+
+/// 市场来源记录（仅签名市场安装写入；手动导入不会获得此记录）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PluginSourceRecord {
+    /// market | bundled | manual
+    pub source: String,
+    pub version: String,
+    #[serde(default)]
+    pub digest: Option<String>,
+    #[serde(default)]
+    pub channel: Option<String>,
+    #[serde(default)]
+    pub key_id: Option<String>,
+    #[serde(default)]
+    pub installed_at: u64,
+}
+
+/// 本地缓存的撤销记录（重启后仍能阻断已撤销版本激活）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MarketRevocationEntry {
+    pub rev_seq: i64,
+    pub plugin_id: String,
+    pub version: String,
+    pub digest: String,
+    pub scope: String,
+    pub reason: String,
+    #[serde(default)]
+    pub key_id: Option<String>,
+    #[serde(default)]
+    pub signature: String,
 }
 
 /// Persisted registry (`plugins/registry.json`).
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct PluginRegistry {
+pub(crate) struct PluginRegistry {
     #[serde(default)]
-    disabled: HashSet<String>,
+    pub(crate) disabled: HashSet<String>,
     #[serde(default)]
-    installed_at: HashMap<String, u64>,
+    pub(crate) installed_at: HashMap<String, u64>,
     /// Whether one-time default-plugin seeding has already run.
     #[serde(default)]
     defaults_initialized: bool,
@@ -198,7 +255,16 @@ struct PluginRegistry {
     /// "newly bundled plugin never seen before" (the latter installs even
     /// after first seeding).
     #[serde(default)]
-    removed_defaults: HashSet<String>,
+    pub(crate) removed_defaults: HashSet<String>,
+    /// 每个插件最近一次安装来源（market 记录摘录/渠道/签名密钥）。
+    #[serde(default)]
+    pub(crate) sources: HashMap<String, PluginSourceRecord>,
+    /// 已同步的最高撤销序号。
+    #[serde(default)]
+    pub(crate) revocation_seq: i64,
+    /// 已缓存的签名撤销记录（离线也阻断已撤销摘要）。
+    #[serde(default)]
+    pub(crate) revocations: Vec<MarketRevocationEntry>,
 }
 
 /// Payload for the `plugins-changed` event.
@@ -225,7 +291,7 @@ fn registry_path() -> PathBuf {
     plugins_dir().join("registry.json")
 }
 
-async fn read_registry() -> PluginRegistry {
+pub(crate) async fn read_registry() -> PluginRegistry {
     match fs::read_to_string(registry_path()).await {
         Ok(content) => serde_json::from_str(&content).unwrap_or_else(|e| {
             warn!("Failed to parse plugin registry, resetting: {}", e);
@@ -235,7 +301,7 @@ async fn read_registry() -> PluginRegistry {
     }
 }
 
-async fn write_registry(registry: &PluginRegistry) -> Result<()> {
+pub(crate) async fn write_registry(registry: &PluginRegistry) -> Result<()> {
     let dir = plugins_dir();
     fs::create_dir_all(&dir).await?;
     let content = serde_json::to_string_pretty(registry)?;
@@ -251,7 +317,7 @@ fn now_millis() -> u64 {
 }
 
 /// Validate plugin id charset (also acts as path-traversal guard).
-fn validate_plugin_id(id: &str) -> Result<()> {
+pub(crate) fn validate_plugin_id(id: &str) -> Result<()> {
     if id.is_empty() || id.len() > 128 {
         return Err(anyhow!("Plugin id must be 1-128 characters"));
     }
@@ -267,7 +333,7 @@ fn validate_plugin_id(id: &str) -> Result<()> {
     Ok(())
 }
 
-fn emit_plugins_changed(app: &AppHandle, action: &str, plugin_id: &str) {
+pub(crate) fn emit_plugins_changed(app: &AppHandle, action: &str, plugin_id: &str) {
     let payload = PluginsChangedPayload {
         action: action.to_string(),
         plugin_id: plugin_id.to_string(),
@@ -285,7 +351,7 @@ fn emit_plugins_changed(app: &AppHandle, action: &str, plugin_id: &str) {
 ///
 /// Returns `(manifest_content, prefix)` where `prefix` is `Some("dir/")` for
 /// GitHub archive zips that wrap everything in a single top-level directory.
-fn read_manifest_from_zip(
+pub(crate) fn read_manifest_from_zip(
     archive: &mut zip::ZipArchive<std::fs::File>,
 ) -> Result<(String, Option<String>)> {
     // Root-level manifest first.
@@ -316,7 +382,7 @@ fn read_manifest_from_zip(
 /// Extract zip entries into `dest`, optionally stripping `prefix`.
 ///
 /// Includes a zip-slip guard: entries containing `..` components are skipped.
-fn extract_zip_to(
+pub(crate) fn extract_zip_to(
     archive: &mut zip::ZipArchive<std::fs::File>,
     dest: &Path,
     prefix: Option<&str>,
@@ -377,7 +443,7 @@ fn is_valid_workbench_slug(value: &str) -> bool {
 /// Rules: id is a slug, title is non-empty, the plugin declares a module
 /// `scene:page` hook, and `dataDir` (when set) stays a single relative path
 /// segment set (no absolute paths, no `..`, no drive letters).
-fn validate_workbench(manifest: &PluginManifest) -> Result<()> {
+pub(crate) fn validate_workbench(manifest: &PluginManifest) -> Result<()> {
     let Some(wb) = manifest.workbench.as_ref() else {
         return Ok(());
     };
@@ -422,7 +488,10 @@ fn validate_workbench(manifest: &PluginManifest) -> Result<()> {
 }
 
 /// Reject a workbench id already claimed by another installed plugin.
-async fn ensure_workbench_id_unique(workbench_id: &str, own_plugin_id: &str) -> Result<()> {
+pub(crate) async fn ensure_workbench_id_unique(
+    workbench_id: &str,
+    own_plugin_id: &str,
+) -> Result<()> {
     let dir = plugins_dir();
     let Ok(mut entries) = fs::read_dir(&dir).await else {
         return Ok(());
@@ -517,6 +586,18 @@ async fn install_from_zip(app: &AppHandle, zip_path: &Path) -> Result<PluginInfo
     registry
         .installed_at
         .insert(manifest.id.clone(), installed_at);
+    // 手动开发者导入 / 旧 GitHub 简写安装：显式标记来源，不获得市场审核标记。
+    registry.sources.insert(
+        manifest.id.clone(),
+        PluginSourceRecord {
+            source: "manual".to_string(),
+            version: manifest.version.clone(),
+            digest: None,
+            channel: None,
+            key_id: None,
+            installed_at,
+        },
+    );
     if let Err(e) = write_registry(&registry).await {
         let _ = fs::remove_dir_all(&plugin_dir).await;
         return Err(anyhow!("write plugin registry: {}", e));
@@ -526,6 +607,7 @@ async fn install_from_zip(app: &AppHandle, zip_path: &Path) -> Result<PluginInfo
         manifest,
         enabled: true,
         installed_at,
+        source: "manual".to_string(),
     };
     info!(
         "Plugin installed: {} v{} ({})",
@@ -856,9 +938,19 @@ pub async fn ensure_default_plugins(app: &AppHandle) {
             continue;
         }
         registry.removed_defaults.remove(&manifest.id);
+        let seeded_at = now_millis();
+        registry.installed_at.insert(manifest.id.clone(), seeded_at);
         registry
-            .installed_at
-            .insert(manifest.id.clone(), now_millis());
+            .sources
+            .entry(manifest.id.clone())
+            .or_insert_with(|| PluginSourceRecord {
+                source: "bundled".to_string(),
+                version: manifest.version.clone(),
+                digest: None,
+                channel: None,
+                key_id: None,
+                installed_at: seeded_at,
+            });
         if fresh_install {
             // Fresh installs start enabled; upgrades keep the user's choice.
             registry.disabled.remove(&manifest.id);
@@ -887,6 +979,22 @@ pub async fn ensure_default_plugins(app: &AppHandle) {
 // ---------------------------------------------------------------------------
 // Tauri commands
 // ---------------------------------------------------------------------------
+
+/// 解析插件来源：优先取 registry 记录；无记录时内置清单判定为 bundled，其余为 manual。
+pub(crate) fn source_for_plugin(id: &str, registry: &PluginRegistry) -> String {
+    if let Some(record) = registry.sources.get(id) {
+        return record.source.clone();
+    }
+    if BUNDLED_PLUGINS.iter().any(|b| {
+        serde_json::from_str::<PluginManifest>(b.manifest)
+            .map(|m| m.id == id)
+            .unwrap_or(false)
+    }) {
+        "bundled".to_string()
+    } else {
+        "manual".to_string()
+    }
+}
 
 /// List installed plugins (manifest + enabled + installedAt).
 #[tauri::command]
@@ -938,6 +1046,7 @@ pub async fn get_plugins() -> Result<Vec<PluginInfo>, String> {
         result.push(PluginInfo {
             enabled: !registry.disabled.contains(id),
             installed_at: registry.installed_at.get(id).copied().unwrap_or(0),
+            source: source_for_plugin(id, &registry),
             manifest,
         });
     }
@@ -1015,6 +1124,7 @@ pub async fn uninstall_plugin(app: AppHandle, plugin_id: String) -> Result<(), S
     let mut registry = read_registry().await;
     registry.disabled.remove(&plugin_id);
     registry.installed_at.remove(&plugin_id);
+    registry.sources.remove(&plugin_id);
     // Uninstalling a bundled default opts out of future re-seeding (and of
     // bundled upgrades) — record it explicitly.
     if BUNDLED_PLUGINS.iter().any(|b| {
