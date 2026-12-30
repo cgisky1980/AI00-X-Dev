@@ -1199,6 +1199,7 @@ pub fn gguf_builtin_catalog() -> Vec<BuiltinGgufEntry> {
             }
         })
         .collect();
+    out.extend(crate::local_models::installed_slots());
     // 本地模型槽位只列出自研 ai00-engine 能原生加载的 GGUF（models/llm + 自定义目录）。
     for info in list_gguf_models() {
         let path = Path::new(&info.gguf_path);

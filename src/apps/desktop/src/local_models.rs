@@ -57,8 +57,7 @@ pub async fn selected_local_ref() -> String {
     String::new()
 }
 
-/// 旧配置（如已下线的 `local-model:spark-*` / `rwkv-local`）或已移走的模型文件不算可用，
-/// 让 `selected_local_ref` 自动回落到当前默认（DeskForge Qwen3.5-4B）。
+/// 已下架的旧引用和已移走的模型文件不算可用。
 fn local_ref_available(reference: &str) -> bool {
     if reference == "rwkv-local" || reference.starts_with("rwkv-local:") {
         return false;
@@ -162,11 +161,27 @@ fn disk_free() -> Option<u64> {
         .map(|d| d.available_space())
 }
 
+fn hardware() -> serde_json::Value {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    let gpu = crate::vram_monitor::enumerate_gpus()
+        .into_iter()
+        .max_by_key(|g| g.memory.map(|m| m.free_bytes));
+    let memory = gpu.as_ref().and_then(|g| g.memory);
+    serde_json::json!({
+        "ram":system.total_memory(),"freeRam":system.available_memory(),
+        "gpu":gpu.map(|g|g.name),"vram":memory.map(|m|m.total_bytes),
+        "freeVram":memory.map(|m|m.free_bytes),"disk":disk_free(),
+        "engine":crate::llama_server_manager::find_engine_exe().is_some()
+    })
+}
+
 #[tauri::command]
 pub async fn agent_model_setup(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
-) -> Result<(), String> {
+    choice: Option<String>,
+) -> Result<Option<serde_json::Value>, String> {
     if window.label() != "loader" {
         return Err("Loader only".into());
     }
@@ -177,46 +192,95 @@ pub async fn agent_model_setup(
         .get_config::<ai00_x_core::service::config::GlobalConfig>(None)
         .await
         .map_err(|e| e.to_string())?;
-    let selected = config.ai.local_model.as_deref().unwrap_or_default();
-    let current = selected
-        .strip_prefix("local-model:")
-        .filter(|id| bundled_ids().contains(*id));
-    let retired = matches!(
-        selected,
-        "local-model:qwen35-0-8b"
-            | "local-model:qwen35-2b"
-            | "local-model:qwen35-4b"
-            | "local-model:qwen35-9b"
-    );
-    if current.is_none()
-        && (root().join("skip-agent").exists()
-            || (!retired && !selected_local_ref().await.is_empty()))
-    {
-        return Ok(());
+    let selected = config.ai.local_model.as_deref().unwrap_or_default().trim();
+    let engine = crate::llama_server_manager::find_engine_exe().is_some();
+    if let Some(reference) = choice {
+        if !engine {
+            return Err("Engine unavailable".into());
+        }
+        if reference.starts_with("gguf-local:") && local_ref_available(&reference) {
+            service
+                .set_config("ai.local_model", reference)
+                .await
+                .map_err(|e| e.to_string())?;
+        } else {
+            let release = cached_catalog()
+                .into_iter()
+                .find(|r| r.id == reference)
+                .ok_or("Unknown model")?;
+            if installed(&reference).is_none() {
+                if !reference.starts_with("spark-") {
+                    return Err("Unknown model".into());
+                }
+                install(&release, |p| {
+                    crate::components::progress(&app, "local-model", p)
+                })
+                .await?;
+            }
+            select_agent_model(reference).await?;
+        }
+        return Ok(None);
     }
-    if let Some(id) = current {
-        if let Some((release, dir)) = installed(id) {
-            publish_vision_path(&dir.join(&release.files[0].name))?;
+
+    // Only a saved, usable choice can bypass selection. Never install on inspection.
+    if engine {
+        if let Some(id) = selected.strip_prefix("local-model:") {
+            if bundled_ids().contains(id) {
+                if let Some((release, dir)) = installed(id) {
+                    let path = dir.join(&release.files[0].name);
+                    if id.starts_with("deskforge-") {
+                        publish_vision_path(&path)?;
+                    }
+                    return Ok(None);
+                }
+            }
+        } else if selected.starts_with("gguf-local:") && local_ref_available(selected) {
+            return Ok(None);
         }
     }
-    if crate::llama_server_manager::find_engine_exe().is_none() {
-        return Err("Engine unavailable".into());
-    }
-    let release = refresh_catalog()
+
+    let hardware = tokio::task::spawn_blocking(hardware)
         .await
-        .into_iter()
-        .find(|r| r.id == "deskforge-4b-q4")
-        .ok_or("Missing DeskForge")?;
-    if current.is_some()
-        && installed(&release.id).is_some_and(|(r, _)| r.version >= release.version)
-    {
-        return Ok(());
+        .map_err(|e| e.to_string())?;
+    let mut models = Vec::new();
+    let mut local = crate::llama_server_manager::gguf_builtin_catalog();
+    let bundled = bundled_ids();
+    local.retain(|entry| !bundled.contains(&entry.key));
+    for model in refresh_catalog().await {
+        let installed = installed(&model.id).is_some();
+        if !installed && !model.id.starts_with("spark-") {
+            continue;
+        }
+        let bytes: u64 = model.files.iter().map(|file| file.size).sum();
+        let mut choice = model.id.clone();
+        if !installed {
+            if let Some(index) = local.iter().position(|entry| {
+                entry.size_bytes == bytes
+                    && entry.resolved_path.as_deref().is_some_and(|path| {
+                        Path::new(path).file_name() == Some(model.files[0].name.as_ref())
+                    })
+            }) {
+                if let Some(path) = local.remove(index).resolved_path {
+                    choice = format!("gguf-local:{path}");
+                }
+            }
+        }
+        models.push(serde_json::json!({
+            "id":choice, "name":model.name, "bytes":bytes, "spark":model.id.starts_with("spark-"),
+            "installed":installed || choice != model.id
+        }));
     }
-    install(&release, |p| {
-        crate::components::progress(&app, "DeskForge", p)
-    })
-    .await?;
-    select_agent_model(release.id).await
+    for entry in local {
+        if let Some(path) = entry.resolved_path {
+            models.push(serde_json::json!({
+                "id":format!("gguf-local:{path}"), "name":entry.display,
+                "bytes":entry.size_bytes, "installed":true
+            }));
+        }
+    }
+    Ok(Some(
+        serde_json::json!({"hardware":hardware, "models":models}),
+    ))
 }
 
 fn publish_vision_path(model: &Path) -> Result<(), String> {
@@ -239,16 +303,17 @@ async fn select_agent_model(id: String) -> Result<(), String> {
         return Err("Unknown model".into());
     }
     let (release, path) = installed(&id).ok_or("Model not installed")?;
-    if !crate::llama_server_manager::engine_arch_supported(&path.join(&release.files[0].name)) {
-        return Err("Unsupported GGUF".into());
-    }
+    // installed() 已校验文件与引擎架构。
     let service =
         ai00_x_core::service::config::get_global_config_service().map_err(|e| e.to_string())?;
     service
         .set_config("ai.local_model", format!("local-model:{id}"))
         .await
         .map_err(|e| e.to_string())?;
-    publish_vision_path(&path.join(&release.files[0].name))
+    if id.starts_with("deskforge-") {
+        publish_vision_path(&path.join(&release.files[0].name))?;
+    }
+    Ok(())
 }
 
 fn valid_id(id: &str) -> bool {
@@ -317,8 +382,7 @@ fn bundled_catalog() -> Vec<ModelRelease> {
     parse_catalog(BUNDLED.as_bytes()).expect("valid bundled model manifest")
 }
 
-/// 内置清单是唯一白名单：远端/旧缓存里已下架的模型（Qwen/Spark/Inkling、
-/// RWKV 7B 等）不再返回，避免模型选择器与网关重新暴露。
+/// 仅允许内置清单中的模型，避免远端或旧缓存重新引入已下架的条目。
 fn bundled_ids() -> HashSet<String> {
     bundled_catalog()
         .into_iter()
@@ -418,6 +482,9 @@ fn installed(id: &str) -> Option<(ModelRelease, PathBuf)> {
             (release.id == id
                 && release.version == version
                 && compatible(&release)
+                && crate::llama_server_manager::engine_arch_supported(
+                    &path.join(&release.files[0].name),
+                )
                 && release.files.iter().all(|file| {
                     std::fs::metadata(path.join(&file.name))
                         .is_ok_and(|meta| meta.is_file() && meta.len() == file.size)
@@ -427,21 +494,32 @@ fn installed(id: &str) -> Option<(ModelRelease, PathBuf)> {
         .max_by_key(|(release, _)| release.version)
 }
 
+/// 让启动器下载的模型在工作台的本地模型选择器中也能按名称重新选用。
+pub fn installed_slots() -> Vec<crate::llama_server_manager::BuiltinGgufEntry> {
+    bundled_catalog()
+        .into_iter()
+        .filter_map(|model| {
+            let (release, dir) = installed(&model.id)?;
+            let main = release.files.first()?;
+            let path = dir.join(&main.name);
+            Some(crate::llama_server_manager::BuiltinGgufEntry {
+                key: model.id,
+                display: release.name,
+                file_rel: main.name.clone(),
+                size_bytes: main.size,
+                downloaded: true,
+                resolved_path: Some(path.to_string_lossy().into_owned()),
+                downloadable: false,
+            })
+        })
+        .collect()
+}
+
 /// 已安装的 curated GGUF 模型：(绝对路径, 展示名)。供上下文设置页合并展示。
 pub fn installed_gguf_entries() -> Vec<(String, String)> {
-    cached_catalog()
+    installed_slots()
         .into_iter()
-        .filter_map(|release| {
-            if release.backend != Backend::Gguf {
-                return None;
-            }
-            let (installed_release, path) = installed(&release.id)?;
-            let first = installed_release.files.first()?;
-            Some((
-                path.join(&first.name).to_string_lossy().into_owned(),
-                release.name,
-            ))
-        })
+        .filter_map(|entry| Some((entry.resolved_path?, entry.display)))
         .collect()
 }
 
