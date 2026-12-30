@@ -1115,6 +1115,30 @@ pub async fn plugin_market_install(
         tokio::fs::create_dir_all(&backup_root)
             .await
             .map_err(|e| format!("create backup root: {e}"))?;
+        // 升级前备份该项目工作台的用户项目目录（保留最近一次升级前快照）。
+        if let Some(wb) = manifest_parsed.workbench.as_ref() {
+            if let Ok(wb_root) =
+                crate::api::workbench_api::resolve_workbench_root(&wb.id, wb.data_dir.as_deref())
+            {
+                if wb_root.exists() {
+                    let project_backup = backup_root.join(format!("{plugin_id}-projects"));
+                    let _ = tokio::fs::remove_dir_all(&project_backup).await;
+                    let src = wb_root.clone();
+                    let dst = project_backup.clone();
+                    tokio::task::spawn_blocking(move || {
+                        crate::api::workbench_api::copy_dir_all(&src, &dst)
+                    })
+                    .await
+                    .map_err(|e| format!("project backup task: {e}"))?
+                    .map_err(|e| format!("升级前备份项目失败: {e}"))?;
+                    info!(
+                        "Pre-upgrade project backup for {} stored at {}",
+                        plugin_id,
+                        project_backup.display()
+                    );
+                }
+            }
+        }
         if let Err(e) = tokio::fs::rename(&plugin_dir, &backup_dir).await {
             let _ = tokio::fs::remove_dir_all(&extract_dir).await;
             return Err(format!("备份旧版本失败: {e}"));

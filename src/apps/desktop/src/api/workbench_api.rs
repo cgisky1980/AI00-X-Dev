@@ -37,7 +37,7 @@ pub(crate) fn is_safe_slug(value: &str) -> bool {
 }
 
 /// 递归复制目录（迁移兜底：Windows 下 rename 常因已打开的文件/目录句柄失败）。
-fn copy_dir_all(source: &Path, target: &Path) -> std::io::Result<()> {
+pub(crate) fn copy_dir_all(source: &Path, target: &Path) -> std::io::Result<()> {
     fs::create_dir_all(target)?;
     for entry in fs::read_dir(source)? {
         let entry = entry?;
