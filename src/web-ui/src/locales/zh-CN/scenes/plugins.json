@@ -58,7 +58,15 @@
     "installFailed": "安装失败：{{error}}",
     "permissionPromptTitle": "新版本申请新增权限",
     "permissionPromptDesc": "{{name}} 需要以下新增权限才能完成升级。拒绝将保留当前旧版本：",
-    "permissionConfirm": "授权并安装"
+    "permissionConfirm": "授权并安装",
+    "communityBadge": "社区",
+    "optionalResources": "可选资源 {{count}} 项",
+    "optionalResourcesTitle": "可选资源（首次使用时按需下载）"
+  },
+  "sources": {
+    "market": "市场审核副本",
+    "bundled": "内置",
+    "manual": "手动安装"
   },
   "published": {
     "title": "通过 GitHub Release 投稿",
@@ -74,6 +82,13 @@
     "empty": "还没有投稿记录",
     "withdrawButton": "撤回",
     "retryButton": "重试抓取",
+    "inspect": {
+      "button": "本地包自检",
+      "selectPackage": "选择要自检的 .a00pkg",
+      "title": "本地自检结果",
+      "passed": "通过（符合冻结的清单与受限工作台规范）",
+      "failed": "未通过"
+    },
     "error": {
       "required": "请填写插件标识、仓库地址与 Release 地址",
       "challengeFirst": "请先生成并完成仓库归属挑战",

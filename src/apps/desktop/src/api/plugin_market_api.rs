@@ -568,14 +568,206 @@ fn validate_market_zip(zip_path: &Path) -> Result<PluginManifest, String> {
         }
     }
     let content = manifest_content.ok_or_else(|| "包内缺少根目录 manifest.json".to_string())?;
-    let manifest: PluginManifest =
+    let raw_value: Value =
         serde_json::from_str(&content).map_err(|e| format!("manifest.json 解析失败: {e}"))?;
+    let Some(obj) = raw_value.as_object() else {
+        return Err("manifest.json 必须是 JSON 对象".to_string());
+    };
+    // Parity with the platform checker: reject any field outside the frozen schema
+    // (hooks/main/scripts/native etc.) instead of silently ignoring it.
+    const ALLOWED_MANIFEST_KEYS: &[&str] = &[
+        "id",
+        "name",
+        "version",
+        "author",
+        "description",
+        "icon",
+        "license",
+        "homepage",
+        "repository",
+        "minAi00xVersion",
+        "runtime",
+        "permissions",
+        "screenshots",
+        "workbench",
+        "dependencies",
+        "files",
+        "summary",
+        "tags",
+        "category",
+    ];
+    for key in obj.keys() {
+        if !ALLOWED_MANIFEST_KEYS.contains(&key.as_str()) {
+            return Err(format!("清单包含未允许字段: {key}"));
+        }
+    }
+    if let Some(icon) = obj.get("icon").and_then(Value::as_str) {
+        if !names.contains(&icon.to_ascii_lowercase()) {
+            return Err(format!("声明的 icon 不在包内: {icon}"));
+        }
+    }
+    if let Some(screenshots) = obj.get("screenshots").and_then(Value::as_array) {
+        for shot in screenshots.iter().filter_map(Value::as_str) {
+            if !names.contains(&shot.to_ascii_lowercase()) {
+                return Err(format!("声明的 screenshot 不在包内: {shot}"));
+            }
+        }
+    }
+    let manifest: PluginManifest =
+        serde_json::from_value(raw_value).map_err(|e| format!("manifest.json 解析失败: {e}"))?;
     validate_plugin_id(&manifest.id).map_err(|e| e.to_string())?;
     if manifest.id.starts_with("com.ai00x.") {
         return Err("com.ai00x.* 命名空间保留给官方内置插件".to_string());
     }
     validate_declarative_manifest(&manifest)?;
     Ok(manifest)
+}
+
+fn market_cache_dir() -> std::path::PathBuf {
+    plugins_dir().join(".market-cache")
+}
+
+fn cache_path_for_digest(digest: &str) -> Result<std::path::PathBuf, String> {
+    let hex_part = digest
+        .strip_prefix("sha256:")
+        .ok_or_else(|| "摘要是非法格式".to_string())?;
+    if hex_part.len() != 64
+        || !hex_part
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    {
+        return Err("摘要是非法格式".to_string());
+    }
+    Ok(market_cache_dir().join(format!("{hex_part}.a00pkg")))
+}
+
+fn file_matches_digest(path: &Path, digest: &str) -> bool {
+    match std::fs::read(path) {
+        Ok(bytes) => format!("sha256:{}", hex::encode(Sha256::digest(&bytes))) == digest,
+        Err(_) => false,
+    }
+}
+
+/// Write the verified package into the content-addressed cache (best effort).
+async fn persist_market_cache(cache_path: &Path, source: &Path) -> Result<(), String> {
+    if let Some(parent) = cache_path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create market cache: {e}"))?;
+    }
+    if cache_path.exists() {
+        return Ok(());
+    }
+    let tmp = cache_path.with_extension(format!("tmp-{}", std::process::id()));
+    tokio::fs::copy(source, &tmp)
+        .await
+        .map_err(|e| format!("copy market cache: {e}"))?;
+    if let Err(e) = tokio::fs::rename(&tmp, cache_path).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        if !cache_path.exists() {
+            return Err(format!("rename market cache: {e}"));
+        }
+    }
+    Ok(())
+}
+
+/// Reclaim cache entries no longer referenced by any installed market plugin.
+pub(crate) async fn gc_market_cache(registry: &PluginRegistry) {
+    let referenced: HashSet<String> = registry
+        .sources
+        .values()
+        .filter(|s| s.source == "market")
+        .filter_map(|s| s.digest.as_deref())
+        .filter_map(|d| d.strip_prefix("sha256:").map(ToString::to_string))
+        .collect();
+    let dir = market_cache_dir();
+    let Ok(mut entries) = tokio::fs::read_dir(&dir).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(stem) = name.strip_suffix(".a00pkg") else {
+            continue;
+        };
+        if !referenced.contains(stem) {
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
+    }
+}
+
+/// Local package self-check (工坊 / 作者本地预检): same frozen spec as the platform.
+/// Returns a structured report instead of a single error string.
+#[tauri::command]
+pub async fn plugin_market_inspect_package(package_path: String) -> Result<Value, String> {
+    let path = std::path::PathBuf::from(&package_path);
+    if !path.is_file() {
+        return Err(format!("找不到插件包: {package_path}"));
+    }
+    let metadata = tokio::fs::metadata(&path)
+        .await
+        .map_err(|e| format!("读取插件包失败: {e}"))?;
+    if metadata.len() > MAX_PACKAGE_COMPRESSED {
+        return Ok(json!({
+            "passed": false,
+            "errors": [format!("压缩包超过上限 {MAX_PACKAGE_COMPRESSED} 字节")],
+        }));
+    }
+    let path_for_task = path.clone();
+    let checked = tokio::task::spawn_blocking(move || validate_market_zip(&path_for_task))
+        .await
+        .map_err(|e| format!("inspect task: {e}"))?;
+    match checked {
+        Ok(manifest) => {
+            let wb = manifest.workbench.as_ref();
+            let mut components: Vec<String> = Vec::new();
+            if let Some(wb) = wb {
+                for page in &wb.pages {
+                    if let Some(layout) = page.get("layout").and_then(Value::as_array) {
+                        for comp in layout {
+                            if let Some(name) = comp.get("component").and_then(Value::as_str) {
+                                components.push(name.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            let actions: Vec<Value> = wb
+                .map(|wb| {
+                    wb.actions
+                        .iter()
+                        .filter_map(|a| {
+                            a.get("id").and_then(Value::as_str).map(|id| {
+                                json!({
+                                    "id": id,
+                                    "kind": a.get("kind").and_then(Value::as_str).unwrap_or_default(),
+                                })
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let expected_asset_name = format!("{}-{}.a00pkg", manifest.id, manifest.version);
+            Ok(json!({
+                "passed": true,
+                "errors": [],
+                "pluginId": manifest.id,
+                "version": manifest.version,
+                "name": manifest.name,
+                "runtime": manifest.runtime,
+                "permissions": manifest.permissions,
+                "workbenchId": wb.map(|w| w.id.clone()),
+                "components": components,
+                "actions": actions,
+                "expectedAssetName": expected_asset_name,
+                "expectedReleaseTag": format!("v{}", manifest.version),
+                "githubReleaseGuide": "在公开 GitHub 仓库创建 Release，标签使用 v主.次.修，唯一附件命名为 expectedAssetName，并在 Release 说明写入归属 challenge（首次绑定）。",
+            }))
+        }
+        Err(error) => Ok(json!({
+            "passed": false,
+            "errors": [error],
+        })),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -658,6 +850,25 @@ pub async fn plugin_market_install(
         }
         if !channels::BETA && ch == "beta" {
             return Err("正式版客户端不得读取 Beta 渠道".to_string());
+        }
+    }
+    // Explicit conflict handling: never silently replace a manual/bundled install
+    // that happens to use the same plugin id (施工计划 5.3).
+    {
+        let registry = read_registry().await;
+        let existing_dir = plugins_dir().join(&request.plugin_id);
+        if existing_dir.exists() {
+            let existing_source = registry
+                .sources
+                .get(&request.plugin_id)
+                .map(|s| s.source.as_str())
+                .unwrap_or("manual");
+            if existing_source != "market" {
+                return Err(format!(
+                    "CONFLICT_EXISTING_INSTALL:插件 {} 已以 {} 来源安装，禁止静默替换；请先卸载后再从市场安装",
+                    request.plugin_id, existing_source
+                ));
+            }
         }
     }
     let keys = trusted_keys()?;
@@ -797,28 +1008,43 @@ pub async fn plugin_market_install(
         uuid::Uuid::new_v4(),
         chrono::Utc::now().timestamp_millis()
     );
-    let zip_path = staging_root.join(format!("{work_id}.a00pkg"));
-    let download_url = format!("{base}{download_path}");
-    download_blob(
-        &client,
-        &download_url,
-        token.as_deref(),
-        &zip_path,
-        &digest,
-        size,
-    )
-    .await?;
+    // Content-addressed cache: a previously verified digest (e.g. installed during
+    // Beta) is reused after promotion without re-downloading (施工计划 5.5).
+    let cache_path = cache_path_for_digest(&digest)?;
+    let from_cache = cache_path.exists() && file_matches_digest(&cache_path, &digest);
+    let zip_path = if from_cache {
+        cache_path.clone()
+    } else {
+        let tmp = staging_root.join(format!("{work_id}.a00pkg"));
+        let download_url = format!("{base}{download_path}");
+        download_blob(
+            &client,
+            &download_url,
+            token.as_deref(),
+            &tmp,
+            &digest,
+            size,
+        )
+        .await?;
+        if let Err(e) = persist_market_cache(&cache_path, &tmp).await {
+            warn!("Failed to persist market package cache: {}", e);
+        }
+        tmp
+    };
 
     // 5) Validate package structure + declarative runtime before touching the install dir.
     let manifest_parsed = match validate_market_zip(&zip_path) {
         Ok(m) => m,
         Err(e) => {
+            // Drop an unusable cached copy as well so the next attempt re-downloads it.
             let _ = tokio::fs::remove_file(&zip_path).await;
             return Err(e);
         }
     };
     if manifest_parsed.id != plugin_id || manifest_parsed.version != version {
-        let _ = tokio::fs::remove_file(&zip_path).await;
+        if !from_cache {
+            let _ = tokio::fs::remove_file(&zip_path).await;
+        }
         return Err("包根 manifest 的 id/version 与解析结果不一致".to_string());
     }
 
@@ -841,7 +1067,9 @@ pub async fn plugin_market_install(
                 .filter(|p| !request.accepted_permissions.contains(p))
                 .collect();
             if !unconfirmed.is_empty() {
-                let _ = tokio::fs::remove_file(&zip_path).await;
+                if !from_cache {
+                    let _ = tokio::fs::remove_file(&zip_path).await;
+                }
                 let payload = json!(unconfirmed.iter().map(|s| (*s).clone()).collect::<Vec<_>>());
                 return Err(format!("PERMISSION_CONFIRMATION_REQUIRED:{payload}"));
             }
@@ -849,7 +1077,9 @@ pub async fn plugin_market_install(
     }
     if let Some(wb) = manifest_parsed.workbench.as_ref() {
         if let Err(e) = ensure_workbench_id_unique(&wb.id, &plugin_id).await {
-            let _ = tokio::fs::remove_file(&zip_path).await;
+            if !from_cache {
+                let _ = tokio::fs::remove_file(&zip_path).await;
+            }
             return Err(e.to_string());
         }
     }
@@ -870,7 +1100,9 @@ pub async fn plugin_market_install(
         .await
         .map_err(|e| format!("extract task: {e}"))?
     };
-    let _ = tokio::fs::remove_file(&zip_path).await;
+    if !from_cache {
+        let _ = tokio::fs::remove_file(&zip_path).await;
+    }
     if let Err(e) = extract_result {
         let _ = tokio::fs::remove_dir_all(&extract_dir).await;
         return Err(format!("解包失败: {e}"));

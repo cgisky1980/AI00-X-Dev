@@ -27,6 +27,7 @@ import { isModuleHook, type PluginInfo } from '@ai00-x/shared';
 import { useNotification } from '@/shared/notification-system';
 import {
   getMarketItemDetail,
+  inspectLocalMarketPackage,
   installMarketPlugin,
   listMarketCategories,
   listMarketItems,
@@ -37,6 +38,7 @@ import {
   verifySource,
   withdrawMySubmission,
   type MarketCategory,
+  type LocalInspectReport,
   type MarketChallenge,
   type MarketItem,
   type MarketItemDetail,
@@ -103,6 +105,7 @@ const PluginsScene: React.FC = () => {
   const [authorReleaseUrl, setAuthorReleaseUrl] = useState('');
   const [challenge, setChallenge] = useState<MarketChallenge | null>(null);
   const [authorBusy, setAuthorBusy] = useState<string | null>(null);
+  const [inspectReport, setInspectReport] = useState<LocalInspectReport | null>(null);
 
   const loadMarket = useCallback(async (category: string, query: string) => {
     setMarketLoading(true);
@@ -318,6 +321,29 @@ const PluginsScene: React.FC = () => {
     }
   };
 
+  const handleInspectLocal = async () => {
+    try {
+      const selected = await open({
+        multiple: false,
+        title: t('published.inspect.selectPackage'),
+        filters: [{ name: 'Ai00-X Plugin Package', extensions: ['a00pkg'] }],
+      });
+      if (!selected) return;
+      setAuthorBusy('inspect');
+      const report = await inspectLocalMarketPackage(selected as string);
+      setInspectReport(report);
+      if (report.passed) {
+        notification.success(t('published.inspect.passed'));
+      } else {
+        notification.error(t('published.inspect.failed'));
+      }
+    } catch (err) {
+      notification.error(t('published.error.actionFailed', { error: errorText(err) }));
+    } finally {
+      setAuthorBusy(null);
+    }
+  };
+
   const handleRetry = async (id: number) => {
     setAuthorBusy(`retry-${id}`);
     try {
@@ -411,6 +437,10 @@ const PluginsScene: React.FC = () => {
                   </div>
                   <div className="ai00-x-plugins-scene__card-meta">
                     {manifest.author && <span>{manifest.author}</span>}
+                    <span>
+                      {' '}
+                      · {t(`sources.${plugin.source || 'manual'}`)}
+                    </span>
                   </div>
                   <div className="ai00-x-plugins-scene__card-actions">
                     <Switch
@@ -508,6 +538,19 @@ const PluginsScene: React.FC = () => {
                 <div className="ai00-x-plugins-scene__card-meta">
                   <span>{item.author || t('market.unknownAuthor')}</span>
                   <span> · {t('market.sizeLabel', { size: formatBytes(item.initialDownloadBytes) })}</span>
+                  <span>
+                    {' '}
+                    ·{' '}
+                    {item.source === 'official'
+                      ? t('market.officialBadge')
+                      : t('market.communityBadge')}
+                  </span>
+                  {item.optionalResources.length > 0 && (
+                    <span>
+                      {' '}
+                      · {t('market.optionalResources', { count: item.optionalResources.length })}
+                    </span>
+                  )}
                   {installedVersion && (
                     <span> · {t('market.installedVersion', { version: installedVersion })}</span>
                   )}
@@ -554,7 +597,33 @@ const PluginsScene: React.FC = () => {
           <Button variant="secondary" size="small" onClick={handleChallenge} disabled={authorBusy !== null}>
             {t('published.challengeButton')}
           </Button>
+          <Button variant="secondary" size="small" onClick={handleInspectLocal} disabled={authorBusy !== null}>
+            {t('published.inspect.button')}
+          </Button>
         </div>
+        {inspectReport && (
+          <div className="ai00-x-plugins-scene__challenge">
+            <p>
+              <strong>{t('published.inspect.title')}</strong>：
+              {inspectReport.passed ? t('published.inspect.passed') : t('published.inspect.failed')}
+            </p>
+            {inspectReport.errors.length > 0 && (
+              <ul>
+                {inspectReport.errors.map((err, i) => (
+                  <li key={i}>{err}</li>
+                ))}
+              </ul>
+            )}
+            {inspectReport.passed && (
+              <>
+                <code className="ai00-x-plugins-scene__challenge-code">
+                  {inspectReport.pluginId}@{inspectReport.version} · {inspectReport.expectedAssetName}
+                </code>
+                <p className="ai00-x-plugins-scene__modal-hint">{inspectReport.githubReleaseGuide}</p>
+              </>
+            )}
+          </div>
+        )}
         {challenge && !challenge.alreadyVerified && (
           <div className="ai00-x-plugins-scene__challenge">
             <p>{t('published.challengeReady', { repo: challenge.repoFullName })}</p>
@@ -692,6 +761,26 @@ const PluginsScene: React.FC = () => {
               <p className="ai00-x-plugins-scene__modal-hint">
                 <Store size={12} /> {detail.item.repoUrl}
               </p>
+            )}
+            {detail.item.optionalResources.length > 0 && (
+              <div className="ai00-x-plugins-scene__detail-versions">
+                <strong>{t('market.optionalResourcesTitle')}</strong>
+                {detail.item.optionalResources.map((res, idx) => {
+                  const label =
+                    res && typeof res === 'object'
+                      ? String(
+                          (res as Record<string, unknown>).name ??
+                            (res as Record<string, unknown>).id ??
+                            'resource',
+                        )
+                      : String(res);
+                  return (
+                    <div key={idx} className="ai00-x-plugins-scene__submission-row">
+                      <span>{label}</span>
+                    </div>
+                  );
+                })}
+              </div>
             )}
             <div className="ai00-x-plugins-scene__detail-versions">
               {detail.versions.map(v => (
