@@ -11,6 +11,31 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+// The engine can silently fall back even with --gpu. Health alone only
+// indicates the HTTP server is ready, so require both placement reports.
+fn gpu_ready(reader: impl BufRead) -> bool {
+    let mut models = false;
+    let mut decoder = false;
+    for line in reader.lines().map_while(Result::ok) {
+        if line.contains("TTS talker/predictor loaded") {
+            if !line.contains("gpu=true/true") {
+                return false;
+            }
+            models = true;
+        }
+        if line.contains("TTS on-GPU code2wav:") {
+            if !line.contains("code2wav: true") {
+                return false;
+            }
+            decoder = true;
+        }
+        if models && decoder {
+            return true;
+        }
+    }
+    false
+}
+
 struct NativeTts {
     child: Child,
     port: u16,
@@ -52,7 +77,7 @@ fn parse_pcm(bytes: &[u8]) -> Vec<f32> {
 }
 
 impl NativeTts {
-    fn start(model_dir: &Path, quant: &str, gpu: bool) -> Result<Self, String> {
+    fn start(model_dir: &Path, quant: &str) -> Result<Self, String> {
         let exe = crate::llama_server_manager::find_engine_exe()
             .ok_or_else(|| "ai00-engine executable not found".to_string())?;
         let port = pick_port()?;
@@ -62,11 +87,10 @@ impl NativeTts {
             other => other,
         };
         log::info!(
-            "[TTS] starting native ai00-engine: {} tts --model-dir {} --quant {} (gpu={})",
+            "[TTS] starting native ai00-engine: {} tts --model-dir {} --quant {} (GPU only)",
             exe.display(),
             model_dir.display(),
-            quant_dir,
-            gpu
+            quant_dir
         );
         let mut cmd = Command::new(&exe);
         cmd.arg("tts")
@@ -76,12 +100,10 @@ impl NativeTts {
             .arg(quant_dir)
             .arg("--addr")
             .arg(format!("127.0.0.1:{port}"));
-        if gpu {
-            cmd.arg("--gpu");
-        }
+        cmd.arg("--gpu");
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -91,6 +113,14 @@ impl NativeTts {
             .spawn()
             .map_err(|e| format!("spawn ai00-engine tts: {e}"))?;
         crate::llama_server_manager::bind_std_child_to_kill_on_close_job(&child);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stderr = child.stderr.take().expect("piped TTS stderr");
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stderr);
+            let _ = tx.send(gpu_ready(&mut reader));
+            // Drain remaining diagnostics so the engine never blocks on a full pipe.
+            let _ = std::io::copy(&mut reader, &mut std::io::sink());
+        });
         let deadline = Instant::now() + Duration::from_secs(240);
         loop {
             if let Ok(Some(status)) = child.try_wait() {
@@ -102,6 +132,11 @@ impl NativeTts {
                 return Err("ai00-engine tts not ready after 240s".to_string());
             }
             if health(port) {
+                if rx.recv_timeout(Duration::from_secs(2)) != Ok(true) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("TTS requires GPU for talker, predictor and code2wav. GPU placement not confirmed.".into());
+                }
                 log::info!("[TTS] native engine ready on 127.0.0.1:{port}");
                 return Ok(Self { child, port });
             }
@@ -305,13 +340,12 @@ impl TtsEngine {
     pub async fn new(model_dir: impl AsRef<Path>, quant: &str) -> Result<Self, String> {
         let model_dir = model_dir.as_ref();
         let _guard = crate::vram_planner::VOICE_LOAD.lock().await;
-        let (native, meter) = crate::vram_planner::voice("tts", model_dir, quant, true, |gpu| {
-            NativeTts::start(model_dir, quant, gpu)
-        })
-        .map_err(|e| {
-            log::error!("[TTS] native ai00-engine TTS unavailable: {e}");
-            format!("native ai00-engine TTS unavailable: {e}")
-        })?;
+        let (native, meter) =
+            crate::vram_planner::tts(model_dir, quant, || NativeTts::start(model_dir, quant))
+                .map_err(|e| {
+                    log::error!("[TTS] native ai00-engine TTS unavailable: {e}");
+                    format!("native ai00-engine TTS unavailable: {e}")
+                })?;
         drop(_guard);
         let mut engine = Self {
             speakers: HashMap::new(),
@@ -552,5 +586,20 @@ impl TtsEngine {
             sample_rate: 24000,
             channels: 1,
         })
+    }
+}
+
+#[cfg(test)]
+mod gpu_tests {
+    #[test]
+    fn rejects_cpu_fallback_or_unconfirmed_placement() {
+        let ready = |models: &str, decoder: &str| {
+            super::gpu_ready(format!("[00:01] TTS talker/predictor loaded (gpu={models}, sampling=gpu/gpu)\nTTS on-GPU code2wav: {decoder}\n").as_bytes())
+        };
+        assert!(ready("true/true", "true"));
+        assert!(!ready("true/false", "true"));
+        assert!(!ready("false/true", "true"));
+        assert!(!ready("true/true", "false"));
+        assert!(!super::gpu_ready(&b"ok\n"[..]));
     }
 }

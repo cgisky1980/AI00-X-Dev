@@ -146,16 +146,6 @@ fn voice_key(hw: &str, id: &str) -> String {
 fn voice_cost(hw: &str, id: &str) -> Sample {
     history(&format!("{hw}/{}/gpu", voice_key(hw, id)))
 }
-fn benefit(hw: &str, id: &str, bytes: u64) -> Option<u64> {
-    let key = voice_key(hw, id);
-    let cpu = history(&format!("{hw}/{key}/cpu"));
-    let gpu = voice_cost(hw, id);
-    if cpu.calls < 2 || gpu.calls < 2 {
-        return None;
-    }
-    let rate = if id == "asr" { 16000 } else { 24000 };
-    Some(cpu.unit_us.saturating_sub(gpu.unit_us).saturating_mul(rate) / (bytes / MIB).max(1))
-}
 fn gpu_flag(id: &str) -> &'static AtomicBool {
     if id == "asr" {
         &ASR_GPU
@@ -222,31 +212,10 @@ impl Snapshot {
                     .saturating_sub(self.asr + self.tts + ROUTER),
             )
     }
-    fn voice_fits(&self, id: &str) -> bool {
-        let (own, other, peer) = if id == "tts" {
-            (self.tts, self.asr, "asr")
-        } else {
-            (self.asr, self.tts, "tts")
-        };
-        if voice_cost(&self.hardware, id).retry_after > now() {
-            return false;
-        }
-        let lower = match (
-            benefit(&self.hardware, id, own),
-            benefit(&self.hardware, peer, other),
-        ) {
-            (Some(a), Some(b)) if a != b => a < b,
-            _ => id == "asr",
-        };
-        let reserve =
-            if lower && !on_gpu(peer) && voice_cost(&self.hardware, peer).retry_after <= now() {
-                other
-            } else {
-                0
-            };
+    fn asr_fits(&self, tts_resident: bool) -> bool {
+        let reserve = if tts_resident { 0 } else { self.tts };
         self.mem.is_some_and(|m| {
-            let free = m.free_bytes.saturating_sub(self.headroom);
-            free >= own && (free >= own + reserve || free < reserve)
+            m.free_bytes.saturating_sub(self.headroom) >= self.asr.saturating_add(reserve)
         })
     }
     pub fn begin(&self, id: &str, gpu: bool) -> Meter {
@@ -367,21 +336,54 @@ impl Meter {
     }
 }
 
-pub fn voice<T>(
-    id: &'static str,
-    dir: &std::path::Path,
-    quant: &str,
-    allow_gpu: bool,
-    mut start: impl FnMut(bool) -> Result<T, String>,
-) -> Result<(T, Meter), String> {
-    let change = Change::start();
+fn voice_profile(id: &str, dir: &std::path::Path, quant: &str) -> String {
     let snapshot = Snapshot::read();
     let profile = format!("{id}-{}-{quant}", stamp(dir));
     update(&format!("{}/{id}", snapshot.hardware), |s| {
         s.profile = profile.clone()
     });
+    profile
+}
+
+// The TTS launcher deliberately has no CPU device argument or CPU retry.
+pub fn tts<T>(
+    dir: &std::path::Path,
+    quant: &str,
+    start: impl FnOnce() -> Result<T, String>,
+) -> Result<(T, Meter), String> {
+    let profile = voice_profile("tts", dir, quant);
     let snapshot = Snapshot::read();
-    let gpu = allow_gpu && snapshot.voice_fits(id);
+    let need = snapshot.tts.saturating_add(
+        snapshot
+            .headroom
+            .saturating_sub(crate::vram_manager::system_reserve()),
+    );
+    crate::vram_manager::ensure_capacity(need, None)
+        .map_err(|e| format!("TTS requires GPU: {e}"))?;
+    let change = Change::start();
+    let mut meter = Snapshot::read().begin(&profile, true);
+    if !change.isolated() {
+        meter.free = None;
+    }
+    let engine = start()?;
+    meter.ready(&change);
+    meter.register("tts", 0);
+    TTS_GPU.store(true, Ordering::SeqCst);
+    Ok((engine, meter))
+}
+
+pub fn asr<T>(
+    dir: &std::path::Path,
+    allow_gpu: bool,
+    mut start: impl FnMut(bool) -> Result<T, String>,
+) -> Result<(T, Meter), String> {
+    let id = "asr";
+    let profile = voice_profile(id, dir, "");
+    let change = Change::start();
+    let snapshot = Snapshot::read();
+    let gpu = allow_gpu
+        && snapshot.asr_fits(on_gpu("tts"))
+        && voice_cost(&snapshot.hardware, id).retry_after <= now();
     let mut meter = snapshot.begin(&profile, gpu);
     if !change.isolated() {
         meter.free = None;
@@ -545,6 +547,26 @@ mod tests {
         assert_eq!(s.footprint(ASR), 1800 * MIB);
         assert_eq!(smooth(800, 0), 800);
         assert_eq!(smooth(800, 1200), 900);
+    }
+    #[test]
+    fn asr_always_preserves_pending_tts_budget() {
+        let mut snapshot = Snapshot {
+            hardware: String::new(),
+            mem: Some(GpuMemoryInfo {
+                total_bytes: 100,
+                free_bytes: 55,
+                used_bytes: 45,
+            }),
+            asr: 20,
+            tts: 40,
+            headroom: 5,
+        };
+        assert!(!snapshot.asr_fits(false));
+        assert!(snapshot.asr_fits(true));
+        snapshot.mem.as_mut().unwrap().free_bytes = 65;
+        assert!(snapshot.asr_fits(false));
+        snapshot.mem.as_mut().unwrap().free_bytes = 25;
+        assert!(!snapshot.asr_fits(false));
     }
     #[test]
     fn avoid_charging_resident_voices_twice() {
