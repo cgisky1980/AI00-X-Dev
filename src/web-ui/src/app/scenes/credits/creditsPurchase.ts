@@ -52,6 +52,7 @@ export function formatMoney(cents: number, currency: WaffoCheckoutCurrency): str
 }
 
 export interface ProdOrderMeta {
+  source?: string;
   sku: string;
   product_id?: string;
   currency?: string;
@@ -59,13 +60,16 @@ export interface ProdOrderMeta {
   credits?: number;
 }
 
-/** 解析 Waffo 生产订单 remark 中的 ProdOrderMeta；非 Waffo 订单返回 null */
+/** 解析 Waffo 订单 remark 中的 ProdOrderMeta（含生产单 waffo_prod 与测试单 waffo_test） */
 export function parseProdOrderMeta(remark: string | null | undefined): ProdOrderMeta | null {
   if (!remark) return null;
   try {
     const parsed = JSON.parse(remark) as Partial<ProdOrderMeta> & { source?: string };
-    if (parsed.source !== 'waffo_prod' || typeof parsed.sku !== 'string') return null;
+    if ((parsed.source !== 'waffo_prod' && parsed.source !== 'waffo_test') || typeof parsed.sku !== 'string') {
+      return null;
+    }
     return {
+      source: parsed.source,
       sku: parsed.sku,
       product_id: typeof parsed.product_id === 'string' ? parsed.product_id : undefined,
       currency: typeof parsed.currency === 'string' ? parsed.currency : undefined,
