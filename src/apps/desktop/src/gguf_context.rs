@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use ai00_x_core::service::config::{GgufLoadOptions, GgufOverride};
 use serde::Serialize;
 
 use crate::gguf_meta::LlmMeta;
@@ -195,13 +196,8 @@ pub fn path_key(path: &Path) -> String {
     }
 }
 
-/// 当前显卡总显存（字节）。
-pub fn total_vram_bytes() -> Option<u64> {
-    crate::vram_monitor::query_vram(None).map(|m| m.total_bytes)
-}
-
 /// 读取 `ai.local_gguf_context` 覆盖表（未初始化配置时为空表 = 全部自动）。
-pub async fn overrides_map() -> HashMap<String, String> {
+pub async fn overrides_map() -> HashMap<String, GgufOverride> {
     if let Ok(service) = ai00_x_core::service::config::get_global_config_service() {
         if let Ok(cfg) = service
             .get_config::<ai00_x_core::service::config::GlobalConfig>(None)
@@ -213,23 +209,78 @@ pub async fn overrides_map() -> HashMap<String, String> {
     HashMap::new()
 }
 
-/// 同步解析路径上下文（调用方自行提供覆盖表与总显存）。
-pub fn resolve_path(
-    path: &Path,
-    overrides: &HashMap<String, String>,
-    total_vram: Option<u64>,
-) -> Result<ContextResolution, String> {
-    let meta = crate::gguf_meta::read_llm_meta(path)?;
-    let key = path_key(path);
-    let raw = overrides.get(&key).map(String::as_str);
-    Ok(resolve(&meta, weights_bytes(path), total_vram, raw))
+pub fn options(value: Option<&GgufOverride>, meta: &LlmMeta) -> Option<GgufLoadOptions> {
+    let mut opts = match value? {
+        GgufOverride::Legacy(raw) => GgufLoadOptions {
+            context: Some(parse_manual_context(Some(raw))?),
+            ..Default::default()
+        },
+        GgufOverride::Custom(opts) => opts.clone(),
+    };
+    opts.context = opts
+        .context
+        .filter(|n| *n >= 512)
+        .map(|n| n.min(trained_context(meta)));
+    opts.kvmem &= meta.architecture != "rwkv7";
+    opts.ngram &= meta.architecture != "rwkv7";
+    opts.mtp &= meta.has_mtp
+        && !opts.kvmem
+        && !opts.ngram
+        && meta.architecture != "rwkv7"
+        && meta.architecture != "spark2_5";
+    if !is_moe(meta) {
+        opts.expert_mb = None;
+    }
+    Some(opts)
 }
 
-/// 异步解析路径上下文（读取当前配置与显卡总显存）。
+pub fn is_moe(meta: &LlmMeta) -> bool {
+    meta.architecture == "qwen4exp" || meta.architecture.ends_with("moe")
+}
+
+use crate::vram_planner::{self, Plan, Snapshot, MIB};
+fn planned(
+    path: &Path,
+    meta: &LlmMeta,
+    weight: u64,
+    snapshot: &Snapshot,
+    custom: Option<&GgufLoadOptions>,
+) -> Plan {
+    let projector = crate::llama_server_manager::find_mmproj(path)
+        .and_then(|p| p.metadata().ok())
+        .map_or(0, |m| m.len());
+    vram_planner::plan(snapshot, path, meta, weight, projector, custom)
+}
+fn apply_plan(res: &mut ContextResolution, p: &Plan, meta: &LlmMeta) {
+    res.effective_context = p.context;
+    res.kv_bytes = kv_bytes_for_context(meta, p.context);
+    res.estimated_vram_bytes = p.estimate_mb.saturating_mul(MIB);
+}
 pub async fn resolve_path_async(path: &Path) -> Option<ContextResolution> {
     let overrides = overrides_map().await;
-    let total = total_vram_bytes();
-    resolve_path(path, &overrides, total).ok()
+    let meta = crate::gguf_meta::read_llm_meta(path).ok()?;
+    let custom = options(overrides.get(&path_key(path)), &meta);
+    let weight = weights_bytes(path);
+    let snapshot = Snapshot::read();
+    let p = crate::llama_server_manager::running_plan(path)
+        .unwrap_or_else(|| planned(path, &meta, weight, &snapshot, custom.as_ref()));
+    let mut res = resolve(
+        &meta,
+        weight,
+        snapshot.mem.map(|m| m.total_bytes),
+        custom
+            .as_ref()
+            .and_then(|o| o.context)
+            .map(|v| v.to_string())
+            .as_deref(),
+    );
+    apply_plan(&mut res, &p, &meta);
+    res.auto_context = if custom.is_none() {
+        p.context
+    } else {
+        planned(path, &meta, weight, &snapshot, None).context
+    };
+    Some(res)
 }
 
 /// 指定模型当前生效的上下文长度。
@@ -241,6 +292,8 @@ pub async fn effective_context_window(path: &Path) -> Option<u32> {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GgufContextRow {
+    pub plan: Plan,
+    pub running: bool,
     pub gguf_path: String,
     pub display: String,
     pub trained_context: u32,
@@ -252,7 +305,10 @@ pub struct GgufContextRow {
     pub weight_bytes: u64,
     pub estimated_vram_bytes: u64,
     pub total_vram_bytes: Option<u64>,
-    pub override_raw: Option<String>,
+    pub custom: Option<GgufLoadOptions>,
+    pub moe: bool,
+    pub has_mtp: bool,
+    pub recurrent: bool,
     pub auto_budget_percent: u64,
     /// 必要辅助引擎（ASR/TTS/意图路由）预留字节数。
     pub aux_engine_reserve_bytes: u64,
@@ -269,7 +325,8 @@ fn display_name_for(gguf_path: &str, fallback: &str) -> String {
 #[tauri::command]
 pub async fn gguf_context_infos() -> Result<Vec<GgufContextRow>, String> {
     let overrides = overrides_map().await;
-    let total = total_vram_bytes();
+    let snapshot = Snapshot::read();
+    let total = snapshot.mem.map(|m| m.total_bytes);
 
     let mut entries: Vec<(String, String)> = crate::llama_server_manager::list_gguf_models()
         .into_iter()
@@ -294,14 +351,27 @@ pub async fn gguf_context_infos() -> Result<Vec<GgufContextRow>, String> {
             continue;
         };
         let weight_bytes = weights_bytes(path);
-        let override_raw = overrides.get(&key).cloned();
-        let res = resolve(&meta, weight_bytes, total, override_raw.as_deref());
-        let over_budget = total.is_some_and(|t| {
-            res.estimated_vram_bytes
-                .saturating_add(AUX_ENGINE_RESERVE_BYTES)
-                > t.saturating_mul(AUTO_BUDGET_PERCENT) / 100
-        });
+        let custom = options(overrides.get(&key), &meta);
+        let override_raw = custom
+            .as_ref()
+            .and_then(|o| o.context)
+            .map(|v| v.to_string());
+        let mut res = resolve(&meta, weight_bytes, total, override_raw.as_deref());
+        let active = crate::llama_server_manager::running_plan(path);
+        let running = active.is_some();
+        let plan = active
+            .unwrap_or_else(|| planned(path, &meta, weight_bytes, &snapshot, custom.as_ref()));
+        apply_plan(&mut res, &plan, &meta);
+        res.auto_context = if custom.is_none() {
+            plan.context
+        } else {
+            planned(path, &meta, weight_bytes, &snapshot, None).context
+        };
+        let over_budget = plan.estimate_mb > plan.budget_mb;
         rows.push(GgufContextRow {
+            aux_engine_reserve_bytes: (plan.asr_mb + plan.tts_mb) * MIB + vram_planner::ROUTER,
+            plan,
+            running,
             gguf_path: key,
             display,
             trained_context: res.trained_context,
@@ -313,9 +383,11 @@ pub async fn gguf_context_infos() -> Result<Vec<GgufContextRow>, String> {
             weight_bytes,
             estimated_vram_bytes: res.estimated_vram_bytes,
             total_vram_bytes: total,
-            override_raw,
+            custom,
+            moe: is_moe(&meta),
+            has_mtp: meta.has_mtp && meta.architecture != "spark2_5",
+            recurrent: meta.architecture == "rwkv7",
             auto_budget_percent: AUTO_BUDGET_PERCENT,
-            aux_engine_reserve_bytes: AUX_ENGINE_RESERVE_BYTES,
             over_budget,
         });
     }
@@ -330,6 +402,7 @@ mod tests {
 
     fn spark_meta(layers: u32, full_layers: u32, kv_heads: u32) -> LlmMeta {
         LlmMeta {
+            has_mtp: false,
             architecture: "spark2_5".to_string(),
             n_layers: layers,
             n_kv_heads: kv_heads,
@@ -338,6 +411,28 @@ mod tests {
             sliding_window: Some(512),
             full_attn_layers: full_layers,
         }
+    }
+
+    #[test]
+    fn load_options_preserve_legacy_and_filter_unsupported_flags() {
+        let mut meta = spark_meta(36, 9, 4);
+        let old: GgufOverride = serde_json::from_str(r#""8192""#).unwrap();
+        assert_eq!(options(Some(&old), &meta).unwrap().context, Some(8192));
+        assert!(options(None, &meta).is_none());
+        let raw: GgufOverride =
+            serde_json::from_str(r#"{"mtp":true,"kvmem":true,"ngram":true,"expertMb":2048}"#)
+                .unwrap();
+        let spark = options(Some(&raw), &meta).unwrap();
+        assert!(spark.kvmem && spark.ngram && !spark.mtp && spark.expert_mb.is_none());
+        meta.architecture = "qwen4exp".into();
+        meta.has_mtp = true;
+        let moe = options(Some(&raw), &meta).unwrap();
+        assert_eq!(moe.expert_mb, Some(2048));
+        assert!(!moe.mtp);
+        meta.architecture = "rwkv7".into();
+        meta.has_mtp = false;
+        let rwkv = options(Some(&raw), &meta).unwrap();
+        assert!(!rwkv.kvmem && !rwkv.ngram && !rwkv.mtp);
     }
 
     #[test]

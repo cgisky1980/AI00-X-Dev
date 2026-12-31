@@ -20,6 +20,7 @@ pub const WORKER_POLL_MS: u64 = 500;
 pub(crate) struct WorkerControl {
     pub evict_tx: Mutex<Option<mpsc::Sender<()>>>,
     pub initialized: &'static AtomicBool,
+    busy: AtomicBool,
     pub last_used: AtomicU64,
     pub engine_id: &'static str,
     pub display_name: &'static str,
@@ -27,7 +28,19 @@ pub(crate) struct WorkerControl {
     pub estimate_bytes: Option<u64>,
 }
 
+pub struct ActiveRequest<'a>(&'a WorkerControl);
+impl Drop for ActiveRequest<'_> {
+    fn drop(&mut self) {
+        self.0.touch();
+        self.0.busy.store(false, Ordering::SeqCst);
+    }
+}
 impl WorkerControl {
+    pub fn begin_request(&self) -> ActiveRequest<'_> {
+        self.busy.store(true, Ordering::SeqCst);
+        self.touch();
+        ActiveRequest(self)
+    }
     pub fn touch(&self) {
         self.last_used
             .store(now_ms(), std::sync::atomic::Ordering::Relaxed);
@@ -36,11 +49,6 @@ impl WorkerControl {
     /// Last-use timestamp in ms (delegating read for worker loops).
     pub fn last_used_ms(&self) -> u64 {
         self.last_used.load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// Estimated VRAM bytes (delegating read for budget checks).
-    pub fn estimate_vram_bytes(&self) -> Option<u64> {
-        self.estimate_bytes
     }
 
     fn send_evict(&self) -> Result<(), String> {
@@ -87,8 +95,22 @@ macro_rules! worker_engine_impl {
         fn is_resident(&self) -> bool {
             $control.initialized.load(Ordering::SeqCst)
         }
+        fn is_busy(&self) -> bool {
+            $control.busy.load(Ordering::SeqCst)
+                || now_ms().saturating_sub($control.last_used_ms()) < 30_000
+        }
         fn estimate_vram_bytes(&self) -> Option<u64> {
-            $control.estimate_bytes
+            if crate::vram_planner::on_gpu($control.engine_id) {
+                Some(
+                    crate::vram_planner::cost(
+                        $control.engine_id,
+                        $control.estimate_bytes.unwrap_or_default(),
+                    )
+                    .0,
+                )
+            } else {
+                Some(0)
+            }
         }
         fn last_used_ms(&self) -> u64 {
             $control.last_used_ms()
@@ -106,10 +128,11 @@ macro_rules! worker_engine_impl {
 static ASR_CONTROL: WorkerControl = WorkerControl {
     evict_tx: Mutex::new(None),
     initialized: &crate::model_init::ASR_ENGINE_INITIALIZED,
+    busy: AtomicBool::new(false),
     last_used: AtomicU64::new(0),
     engine_id: "asr",
     display_name: "语音识别",
-    estimate_bytes: Some(1_500 * 1024 * 1024),
+    estimate_bytes: Some(crate::vram_planner::ASR),
 };
 
 pub(crate) fn asr_control() -> &'static WorkerControl {
@@ -123,10 +146,11 @@ pub(crate) fn asr_control() -> &'static WorkerControl {
 static TTS_CONTROL: WorkerControl = WorkerControl {
     evict_tx: Mutex::new(None),
     initialized: &crate::model_init::TTS_ENGINE_INITIALIZED,
+    busy: AtomicBool::new(false),
     last_used: AtomicU64::new(0),
     engine_id: "tts",
     display_name: "语音合成",
-    estimate_bytes: Some(3_000 * 1024 * 1024),
+    estimate_bytes: Some(crate::vram_planner::TTS),
 };
 
 pub(crate) fn tts_control() -> &'static WorkerControl {
@@ -182,4 +206,18 @@ pub fn idle_expired(engine_id: &str, built_in_priority: i32, last_used_ms: u64) 
 /// Notify the manager that an engine was unloaded (idle timeout or eviction).
 pub fn notify_unloaded(engine_id: &str, display: &str, reason: &str) {
     notify_state(engine_id, display, false, reason);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn long_request_stays_protected_and_refreshes_idle_time() {
+        let active = ASR_CONTROL.begin_request();
+        ASR_CONTROL.last_used.store(0, Ordering::SeqCst);
+        assert!(AsrEngine.is_busy());
+        drop(active);
+        assert!(!ASR_CONTROL.busy.load(Ordering::SeqCst));
+        assert!(ASR_CONTROL.last_used_ms() > 0);
+    }
 }

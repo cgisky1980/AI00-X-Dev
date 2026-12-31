@@ -150,8 +150,11 @@ impl NativeAsr {
 
 impl Drop for NativeAsr {
     fn drop(&mut self) {
+        let change = crate::vram_planner::Change::start();
+        let before = crate::vram_planner::Snapshot::read();
         let _ = self.child.kill();
         let _ = self.child.wait();
+        crate::vram_planner::unloaded("asr", before, change);
     }
 }
 

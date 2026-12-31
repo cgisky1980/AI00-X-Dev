@@ -478,17 +478,10 @@ fn start_asr_worker(model_path: std::path::PathBuf) -> Result<(), String> {
                         crate::vram_engines::WORKER_POLL_MS,
                     )) {
                         Ok((task, result_tx)) => {
-                            crate::vram_engines::asr_control().touch();
+                            let _active = crate::vram_engines::asr_control().begin_request();
                             // Recreate engine if it was dropped due to idle timeout
                             if engine_opt.is_none() {
                                 log::info!("[ASR Worker] Recreating engine after idle unload");
-                                crate::vram_manager::ensure_capacity(
-                                    crate::vram_engines::asr_control()
-                                        .estimate_vram_bytes()
-                                        .unwrap_or(0),
-                                    None,
-                                )
-                                .ok();
                                 match create_engine(&model_path_clone) {
                                     Ok(new_engine) => {
                                         ASR_ENGINE_INITIALIZED.store(true, Ordering::SeqCst);
@@ -652,7 +645,7 @@ fn start_tts_worker(
                                 seed,
                                 result_tx,
                             }) => {
-                                crate::vram_engines::tts_control().touch();
+                                let _active = crate::vram_engines::tts_control().begin_request();
                                 // Recreate engine if it was dropped due to idle timeout
                                 let engine_empty =
                                     TTS_ENGINE.lock().map(|g| g.is_none()).unwrap_or(true);
@@ -663,13 +656,6 @@ fn start_tts_worker(
                                     let init_params: Option<(std::path::PathBuf, String)> =
                                         TTS_INIT_PARAMS.lock().unwrap().clone();
                                     if let Some((md, q)) = init_params.as_ref() {
-                                        crate::vram_manager::ensure_capacity(
-                                            crate::vram_engines::tts_control()
-                                                .estimate_vram_bytes()
-                                                .unwrap_or(0),
-                                            None,
-                                        )
-                                        .ok();
                                         match crate::tts::TtsEngine::new(md, q).await {
                                             Ok(new_engine) => {
                                                 let speakers_count = {

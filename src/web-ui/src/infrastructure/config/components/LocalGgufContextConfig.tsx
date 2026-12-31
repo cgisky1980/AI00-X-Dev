@@ -1,11 +1,3 @@
-/**
- * LocalGgufContextConfig — 本地 GGUF 模型的上下文长度设置（按模型记忆）。
- *
- * 自动档位：按显卡总显存固定预算（75%）扣除权重、固定开销与 ASR/TTS/意图路由
- * 预留后，从 4K~1M 档位里选不超过训练上下文的最大可行值。
- * 手动档位：覆盖并存到 `ai.local_gguf_context`（key = GGUF 绝对路径）；
- * 保存后下次加载模型时生效。
- */
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
@@ -17,7 +9,21 @@ import { ConfigPageRow } from './common';
 
 const log = createLogger('LocalGgufContextConfig');
 
+interface Options {
+  context?: number | null;
+  expertMb?: number | null;
+  mtp?: boolean;
+  kvmem?: boolean;
+  ngram?: boolean;
+}
+
 interface GgufContextRow {
+  custom?: Options | null;
+  moe: boolean;
+  recurrent: boolean;
+  hasMtp: boolean;
+  running: boolean;
+  plan: {gpu: boolean; budgetMb: number; asrMb: number; ttsMb: number; learned: boolean; expertMb: number};
   ggufPath: string;
   display: string;
   trainedContext: number;
@@ -48,7 +54,7 @@ const formatTokens = (tokens: number): string => {
 
 const formatBytes = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
-export const LocalGgufContextConfig: React.FC = () => {
+export const LocalGgufContextConfig: React.FC<{path?: string}> = ({path}) => {
   const { t } = useTranslation('settings/ai-model');
   const [rows, setRows] = useState<GgufContextRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,27 +63,25 @@ export const LocalGgufContextConfig: React.FC = () => {
   const refresh = useCallback(async () => {
     try {
       const list = await invoke<GgufContextRow[]>('gguf_context_infos');
-      setRows(list);
+      setRows(path ? list.filter(row => row.ggufPath.replaceAll('\\', '/') === path.replaceAll('\\', '/')) : list);
     } catch (error) {
       log.warn('Failed to load local GGUF context infos', error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [path]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   const handleSelect = useCallback(
-    async (row: GgufContextRow, value: string | number | Array<string | number>) => {
-      const raw = Array.isArray(value) ? value[0] : value;
-      const selected = String(raw);
+    async (row: GgufContextRow, selected: Options | null) => {
       setSavingKey(row.ggufPath);
       try {
-        const stored = await configManager.getConfig<Record<string, string>>('ai.local_gguf_context');
-        const next: Record<string, string> = { ...(stored ?? {}) };
-        if (selected === 'auto') {
+        const stored = await configManager.getConfig<Record<string, string | Options>>('ai.local_gguf_context');
+        const next: Record<string, string | Options> = { ...(stored ?? {}) };
+        if (!selected) {
           delete next[row.ggufPath];
         } else {
           next[row.ggufPath] = selected;
@@ -139,7 +143,11 @@ export const LocalGgufContextConfig: React.FC = () => {
             options.push({ value: manualValue, label: formatTokens(row.manualContext) });
           }
         }
-        const selected = row.manualContext != null ? String(row.manualContext) : 'auto';
+        const custom = row.custom;
+        const save = (patch: Options | null) => void handleSelect(row, patch && {...custom, ...patch});
+        const label = (key: string) => t(`localGgufContext.${key}`);
+        const flags = (['mtp','kvmem','ngram'] as const).filter(key => !row.recurrent && (key !== 'mtp' || row.hasMtp));
+        const expertValues = Array.from(new Set([0,512,1024,2048,4096,8192,12288,16384,24576,32768,49152,65536,custom?.expertMb ?? 0])).filter(n => n <= row.weightBytes / 1048576);
         const meta = t('localGgufContext.modelMeta', {
           trained: formatTokens(row.trainedContext),
           auto: formatTokens(row.autoContext),
@@ -147,17 +155,38 @@ export const LocalGgufContextConfig: React.FC = () => {
           vram: formatBytes(row.estimatedVramBytes),
           kv: formatBytes(row.kvBytes),
         });
-        const description = row.overBudget ? `${meta} · ${t('localGgufContext.overBudget')}` : meta;
+        const plan = row.plan;
+        const description = [
+          label(row.running ? 'running' : 'preview'), plan.gpu ? 'GPU' : 'CPU', meta,
+          label(plan.learned ? 'learned' : 'estimate'),
+          t('localGgufContext.reserve', {asr: plan.asrMb, tts: plan.ttsMb, budget: plan.budgetMb}),
+          row.moe && `${label('expert')} ${plan.expertMb} MiB`,
+          row.overBudget && label('overBudget'),
+        ].filter(Boolean).join(' · ');
         return (
-          <ConfigPageRow key={row.ggufPath} label={row.display} description={description} align="center">
-            <Select
-              value={selected}
-              onChange={(value) => void handleSelect(row, value)}
-              options={options}
-              size="small"
-              disabled={savingKey === row.ggufPath}
-            />
-          </ConfigPageRow>
+          <React.Fragment key={row.ggufPath}>
+            <ConfigPageRow label={row.display} description={description} align="center">
+              <Select value={custom ? 'custom' : 'auto'} size="small" disabled={!!savingKey}
+                options={['auto','custom'].map(value => ({value,label:label(value)}))}
+                onChange={v => save(v === 'auto' ? null : {})} />
+            </ConfigPageRow>
+            {custom && <>
+              <ConfigPageRow label={label('context')}>
+                <Select value={String(custom.context ?? 'auto')} options={options} size="small" disabled={!!savingKey}
+                  onChange={v => save({context:v === 'auto' ? null : Number(v)})} />
+              </ConfigPageRow>
+              {row.moe && <ConfigPageRow label={label('expert')}>
+                <Select size="small" disabled={!!savingKey} value={String(custom.expertMb ?? 'auto')}
+                  options={[{value:'auto',label:label('auto')},...expertValues.map(n => ({value:String(n),label:`${n} MiB`}))]}
+                  onChange={v => save({expertMb:v === 'auto' ? null : Number(v)})} />
+              </ConfigPageRow>}
+              {flags.map(key => <ConfigPageRow key={key} label={{mtp:'MTP',kvmem:'KVMem',ngram:'N-gram'}[key]}>
+                <Select size="small" disabled={!!savingKey} value={custom[key] ? 'on' : 'off'}
+                  options={['off','on'].map(value => ({value,label:label(value)}))}
+                  onChange={v => save({...(v === 'on' ? key === 'mtp' ? {ngram:false,kvmem:false} : {mtp:false} : {}),[key]:v === 'on'})} />
+              </ConfigPageRow>)}
+            </>}
+          </React.Fragment>
         );
       })}
     </>

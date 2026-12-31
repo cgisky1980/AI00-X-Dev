@@ -222,8 +222,11 @@ impl NativeTts {
 
 impl Drop for NativeTts {
     fn drop(&mut self) {
+        let change = crate::vram_planner::Change::start();
+        let before = crate::vram_planner::Snapshot::read();
         let _ = self.child.kill();
         let _ = self.child.wait();
+        crate::vram_planner::unloaded("tts", before, change);
     }
 }
 
@@ -233,6 +236,7 @@ pub struct TtsEngine {
     max_steps: usize,
     sampler_config: SamplerConfig,
     native: NativeTts,
+    meter: crate::vram_planner::Meter,
 }
 
 pub(crate) async fn ensure_presets(model_dir: &Path) -> Result<(), String> {
@@ -300,16 +304,22 @@ mod speaker_tests;
 impl TtsEngine {
     pub async fn new(model_dir: impl AsRef<Path>, quant: &str) -> Result<Self, String> {
         let model_dir = model_dir.as_ref();
-        let native = NativeTts::start(model_dir, quant, true).map_err(|e| {
+        let _guard = crate::vram_planner::VOICE_LOAD.lock().await;
+        let (native, meter) = crate::vram_planner::voice("tts", model_dir, quant, true, |gpu| {
+            NativeTts::start(model_dir, quant, gpu)
+        })
+        .map_err(|e| {
             log::error!("[TTS] native ai00-engine TTS unavailable: {e}");
             format!("native ai00-engine TTS unavailable: {e}")
         })?;
+        drop(_guard);
         let mut engine = Self {
             speakers: HashMap::new(),
             model_dir: model_dir.to_path_buf(),
             max_steps: 512,
             sampler_config: SamplerConfig::default(),
             native,
+            meter,
         };
         let speakers_dir = model_dir.join("preset_speakers");
         let speakers_dir = if speakers_dir.exists() {
@@ -532,9 +542,11 @@ impl TtsEngine {
                 let _ = tx.send(samples);
             }
         };
+        let start = Instant::now();
         let samples = self
             .native
             .synthesize(&req, stream_tx.is_some(), Some(&mut cb))?;
+        self.meter.call(start, samples.len());
         Ok(AudioSample {
             samples,
             sample_rate: 24000,

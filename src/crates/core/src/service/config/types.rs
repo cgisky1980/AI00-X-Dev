@@ -1088,6 +1088,24 @@ pub fn is_physical_local_ref(value: &str) -> bool {
     value == "rwkv-local" || value.starts_with("local-model:") || value.starts_with("gguf-local:")
 }
 
+/// Per-model GGUF load settings. Older configs stored only a decimal context string.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GgufOverride {
+    Legacy(String),
+    Custom(GgufLoadOptions),
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GgufLoadOptions {
+    pub context: Option<u32>,
+    pub expert_mb: Option<u32>,
+    pub mtp: bool,
+    pub kvmem: bool,
+    pub ngram: bool,
+}
+
 /// AI configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -1157,10 +1175,9 @@ pub struct AIConfig {
     pub anysearch_api_key: Option<String>,
 
     /// Per-model local GGUF context length overrides, keyed by the GGUF
-    /// absolute path. Value is `"auto"` (auto-pick by total GPU VRAM) or a
-    /// decimal token count. Missing keys default to auto.
+    /// absolute path. Missing keys default to automatic loading.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub local_gguf_context: HashMap<String, String>,
+    pub local_gguf_context: HashMap<String, GgufOverride>,
 }
 
 impl AIConfig {

@@ -267,18 +267,46 @@ fn low_tier_pending(ratio: f64) -> u8 {
     }
 }
 
+/// One idle engine per sustained pressure interval. Never wait on the monitor thread.
+pub(crate) fn relieve_pressure(free: u64) {
+    static SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+    let Ok(mut since) = SINCE.lock() else { return };
+    let cfg = config();
+    if !cfg.enabled
+        || !cfg.enable_pressure_eviction
+        || current_tier() != 2
+        || free >= system_reserve()
+    {
+        *since = None;
+        return;
+    }
+    if since.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(30) {
+        return;
+    }
+    *since = None;
+    std::thread::spawn(|| {
+        if crate::vram_monitor::query_vram(None).is_some_and(|m| m.free_bytes < system_reserve()) {
+            evict_lru(None);
+        }
+    });
+}
+
 /// Free VRAM after subtracting the configured reserve (tier-scaled), no eviction.
 /// 供部分卸载决策使用：当前可用、且未来仍要留给系统的显存预算。
 pub fn free_after_reserve(gpu_hint: Option<usize>) -> Option<u64> {
-    let cfg = config();
     let mem = crate::vram_monitor::query_vram(gpu_hint)?;
+    Some(mem.free_bytes.saturating_sub(system_reserve()))
+}
+
+pub(crate) fn system_reserve() -> u64 {
+    let cfg = config();
     let base = cfg.vram_reserve_mb as f64 * 1024.0 * 1024.0;
     let scaled = match current_tier() {
         1 => base * 0.5,
         2 => base * 2.0,
         _ => base,
     };
-    Some(mem.free_bytes.saturating_sub(scaled as u64))
+    scaled as u64
 }
 
 // ---------------------------------------------------------------------------
@@ -324,6 +352,11 @@ fn pick_victim(exclude_ids: &[String]) -> Option<Arc<dyn ManagedEngine>> {
     let mut candidates: Vec<Arc<dyn ManagedEngine>> = reg
         .values()
         .filter(|e| e.is_resident() && !e.is_busy() && !in_cooldown(e.id()))
+        .filter(|e| e.estimate_vram_bytes() != Some(0))
+        .filter(|e| {
+            let p = resolve_policy(e.id(), e.priority());
+            p.enabled && p.keep_alive_secs >= 0
+        })
         .filter(|e| !exclude_ids.iter().any(|x| x == e.id()))
         .cloned()
         .collect();
@@ -332,9 +365,18 @@ fn pick_victim(exclude_ids: &[String]) -> Option<Arc<dyn ManagedEngine>> {
     candidates.sort_by(|a, b| {
         let a_prot = context_protected(a.as_ref(), active.as_deref());
         let b_prot = context_protected(b.as_ref(), active.as_deref());
-        b_prot
-            .cmp(&a_prot) // unprotected first
+        let recovery = |e: &dyn ManagedEngine| {
+            let (bytes, ms) =
+                crate::vram_planner::cost(e.id(), e.estimate_vram_bytes().unwrap_or_default());
+            if ms == 0 || bytes == 0 {
+                return u64::MAX;
+            }
+            ms.saturating_mul(1024) / (bytes / crate::vram_planner::MIB).max(1)
+        };
+        a_prot
+            .cmp(&b_prot) // unprotected first
             .then(b.priority().cmp(&a.priority())) // higher priority value first
+            .then_with(|| recovery(a.as_ref()).cmp(&recovery(b.as_ref())))
             .then(a.last_used_ms().cmp(&b.last_used_ms())) // LRU first
     });
     candidates.into_iter().next()

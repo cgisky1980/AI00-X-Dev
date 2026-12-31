@@ -179,7 +179,7 @@ export interface AIConfig {
   computer_use_enabled?: boolean;
   anysearch_api_key?: string;
   /** Per-model local GGUF context overrides (key = GGUF absolute path, value = "auto" | tokens). */
-  local_gguf_context?: Record<string, string>;
+  local_gguf_context?: Record<string, string | {context?: number | null; expertMb?: number | null; mtp?: boolean; kvmem?: boolean; ngram?: boolean}>;
 }
 
 export type SkillLevel = 'user' | 'project';

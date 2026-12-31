@@ -128,6 +128,7 @@ pub fn spawn_system_monitor(app: AppHandle) {
             // Feed the VRAM tier state machine (High/Normal/Low adaptation).
             if let Some(m) = gpu_mem {
                 crate::vram_manager::update_vram_state(m.free_bytes, m.total_bytes);
+                crate::vram_manager::relieve_pressure(m.free_bytes);
             }
 
             if let Err(e) = app.emit("system-stats", &stats) {

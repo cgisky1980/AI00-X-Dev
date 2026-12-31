@@ -421,6 +421,8 @@ struct LlamaServerManager {
     child: tokio::sync::Mutex<Option<Child>>,
     /// 当前加载的 GGUF 路径（模型切换判定）。
     model_path: std::sync::Mutex<Option<String>>,
+    observed: AtomicU64,
+    plan: std::sync::Mutex<Option<(crate::vram_planner::Plan, crate::vram_planner::Meter)>>,
     port: AtomicU16,
     /// 最近一次使用时间（ms since epoch；空闲退出判定）。
     last_used_ms: AtomicU64,
@@ -454,6 +456,8 @@ fn init_manager(
             display_name,
             child: tokio::sync::Mutex::new(None),
             model_path: std::sync::Mutex::new(None),
+            observed: AtomicU64::new(0),
+            plan: std::sync::Mutex::new(None),
             port: AtomicU16::new(0),
             last_used_ms: AtomicU64::new(0),
             ensure_lock: tokio::sync::Mutex::new(()),
@@ -483,12 +487,61 @@ fn manager_for_path(gguf_path: &str) -> &'static LlamaServerManager {
     }
 }
 
-/// 空闲监视：每 30s 检查一次。
+fn run_in_plain_thread<T: Send>(f: impl FnOnce() -> T + Send) -> Option<T> {
+    std::thread::scope(|scope| scope.spawn(f).join().ok())
+}
+
+async fn confirmed_idle(m: &LlamaServerManager) -> bool {
+    let port = m.port.load(Ordering::SeqCst);
+    if port == 0 {
+        return true;
+    }
+    let Ok(client) = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(2))
+        .build()
+    else {
+        return false;
+    };
+    let Ok(res) = client
+        .get(format!("http://127.0.0.1:{port}/api/stats"))
+        .send()
+        .await
+    else {
+        return false;
+    };
+    let Ok(stats) = res.json::<serde_json::Value>().await else {
+        return false;
+    };
+    if let Some(last) = stats["recent"].as_array().and_then(|r| r.last()) {
+        let n = stats["requests"].as_u64().unwrap_or_default();
+        if m.observed.swap(n, Ordering::Relaxed) != n {
+            if let Ok(plan) = m.plan.lock() {
+                if let Some((_, meter)) = plan.as_ref() {
+                    meter.request(
+                        (last["prefill_ms"].as_f64().unwrap_or_default()
+                            + last["decode_ms"].as_f64().unwrap_or_default())
+                            as u64,
+                        last["completion_tokens"].as_u64().unwrap_or_default(),
+                    );
+                }
+            }
+        }
+    }
+    idle_stats(&stats)
+}
+fn idle_stats(stats: &serde_json::Value) -> bool {
+    stats["busy"] == 0 && stats["state"] == "idle"
+}
+
 /// 空闲超 keep_alive（`resolve_policy(engine_id)`，默认 300s；-1 常驻）→ kill 释放显存。
 fn spawn_idle_monitor(m: &'static LlamaServerManager) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(30)).await;
+            let Ok(_guard) = m.ensure_lock.try_lock() else {
+                continue;
+            };
             let running = m.child.lock().await.is_some();
             if !running {
                 continue;
@@ -501,6 +554,10 @@ fn spawn_idle_monitor(m: &'static LlamaServerManager) {
                 0 => last != 0 && idle_secs >= 30, // 用后尽快卸（下一轮询）
                 ka => last != 0 && idle_secs >= ka as u64,
             };
+            if !confirmed_idle(m).await {
+                m.last_used_ms.store(now_ms(), Ordering::SeqCst);
+                continue;
+            }
             if expired {
                 log::info!(
                     "[ai00-engine] idle {idle_secs}s (keep_alive {keep_alive}s), stopping to free VRAM"
@@ -511,10 +568,35 @@ fn spawn_idle_monitor(m: &'static LlamaServerManager) {
     });
 }
 
+pub(crate) fn running_plan(path: &Path) -> Option<crate::vram_planner::Plan> {
+    for cell in [&LLAMA_SERVER, &LLAMA_VISION_SERVER] {
+        if let Some(m) = cell.get() {
+            if m.model_path
+                .lock()
+                .ok()?
+                .as_deref()
+                .is_some_and(|p| Path::new(p) == path)
+            {
+                return m.plan.lock().ok()?.as_ref().map(|(p, _)| p.clone());
+            }
+        }
+    }
+    None
+}
+
 async fn stop_internal(m: &LlamaServerManager) {
     let was_running = m.child.lock().await.is_some();
     if let Some(mut child) = m.child.lock().await.take() {
+        let change = crate::vram_planner::Change::start();
+        let before = crate::vram_monitor::query_vram(None);
         let _ = child.kill().await;
+        if let Ok(mut slot) = m.plan.lock() {
+            if let Some((_, meter)) = slot.take() {
+                if change.isolated() {
+                    meter.release(before);
+                }
+            }
+        }
     }
     let old_path = m.model_path.lock().ok().and_then(|mut guard| guard.take());
     m.port.store(0, Ordering::SeqCst);
@@ -589,6 +671,7 @@ struct EngineLaunch {
     exe: PathBuf,
     moe: bool,
     grow_kv: bool,
+    meta: crate::gguf_meta::LlmMeta,
 }
 
 /// 该 GGUF 是否交给自研引擎：引擎可执行文件存在且架构受支持。
@@ -606,49 +689,13 @@ fn engine_for(gguf_path: &Path) -> Option<EngineLaunch> {
     if !ENGINE_ARCHS.contains(&arch.as_str()) {
         return None;
     }
-    let moe = arch == "qwen4exp" || arch.ends_with("moe");
+    let moe = crate::gguf_context::is_moe(&meta);
     Some(EngineLaunch {
         exe,
         moe,
         grow_kv: arch == "spark2_5",
+        meta,
     })
-}
-
-/// Windows WDDM 下为 MoE 引擎计算专家池显存预算（MB）。
-///
-/// WDDM 的 `cuMemGetInfo` 不计其他进程占用（桌面/浏览器/其他推理槽位），引擎自带的
-/// `--vram-margin` 预算会按虚高空闲把 10240 个专家全塞进 GPU，物理显存打满后
-/// WDDM 分页（实测 decode 从 80 tok/s 掉到 1~6 tok/s）。这里改用客户端 VRAM 监控
-/// 的真实空闲值显式给 `STRATA_EXPERT_MB`：真实空闲 − 桌面/其他应用余量 − 引擎固定开销。
-fn windows_moe_expert_budget_mb(
-    file_bytes: u64,
-    mmproj_bytes: u64,
-    kv_estimate: u64,
-) -> Option<u64> {
-    let mem = crate::vram_monitor::query_vram(None)?;
-    let total_mb = mem.total_bytes / (1024 * 1024);
-    let free_mb = mem.free_bytes / (1024 * 1024);
-    let headroom_mb = (total_mb / 16).clamp(1024, 2048);
-    let fixed_mb = (file_bytes / (1024 * 1024)) / 8
-        + mmproj_bytes / (1024 * 1024)
-        + kv_estimate / (1024 * 1024)
-        + 2200;
-    let expert_mb = free_mb.saturating_sub(headroom_mb.saturating_add(fixed_mb));
-    log::info!(
-        "[ai00-engine] MoE expert budget: free={}MB total={}MB headroom={}MB fixed≈{}MB -> experts={}MB",
-        free_mb,
-        total_mb,
-        headroom_mb,
-        fixed_mb,
-        expert_mb
-    );
-    Some(expert_mb)
-}
-
-/// 在独立 OS 线程执行阻塞逻辑（该线程无 tokio 运行时上下文），避免在 tokio
-/// 线程内 `Runtime::block_on` 触发 "Cannot start a runtime from within a runtime"。
-fn run_in_plain_thread<T: Send>(f: impl FnOnce() -> T + Send) -> Option<T> {
-    std::thread::scope(|scope| scope.spawn(f).join().ok())
 }
 
 /// 探测空闲端口。
@@ -687,30 +734,17 @@ async fn wait_ready(port: u16, timeout_secs: u64, child: &mut Child) -> Result<(
 }
 
 /// 确保自研引擎已加载指定 GGUF 并就绪，返回 base url（含 /v1）。
-/// 先做 VRAM 预算检查（不足时协调器驱逐低优先级引擎腾空间）；
-/// 加载失败（OOM / 就绪超时）且无其他活跃推理时，驱逐 LRU 引擎后重试一次。
+/// 自动模式在启动前规划语音预算，GPU 加载失败后仅重试一次 CPU。
 pub async fn ensure_llama_server(gguf_path: &str) -> Result<String, String> {
     register_with_vram_manager();
-    let result = match ensure_once(gguf_path).await {
+    let overrides = crate::gguf_context::overrides_map().await;
+    let setting = overrides.get(&crate::gguf_context::path_key(Path::new(gguf_path)));
+    let result = match ensure_once(gguf_path, setting, false).await {
         Ok(url) => Ok(url),
         Err(first_err) => {
-            // 加载失败驱逐重试（llama.cpp server PR #25326 模式）：至多重试一次。
-            let cfg_enabled = crate::vram_manager::config_enabled();
-            let engine_id = manager_for_path(gguf_path).engine_id;
-            // evict 内部要建独立 runtime 跑阻塞停止逻辑，必须在无 tokio 上下文的
-            // 独立 OS 线程里执行（在 runtime 线程/spawn_blocking 里 block_on 会 panic）。
-            let evicted = if cfg_enabled {
-                run_in_plain_thread(|| crate::vram_manager::evict_lru(Some(engine_id))).flatten()
-            } else {
-                None
-            };
-            if evicted.is_some() {
-                log::info!(
-                    "[ai00-engine] load failed ({first_err}); evicted LRU engine, retrying once"
-                );
-                ensure_once(gguf_path).await.map_err(|second| {
-                    format!("{first_err}; retry after eviction also failed: {second}")
-                })
+            if setting.is_none() && first_err.starts_with("GPU startup:") {
+                log::warn!("[planner] {first_err}, retrying on CPU");
+                ensure_once(gguf_path, setting, true).await
             } else {
                 Err(first_err)
             }
@@ -725,16 +759,20 @@ pub async fn ensure_llama_server(gguf_path: &str) -> Result<String, String> {
     result
 }
 
-async fn ensure_once(gguf_path: &str) -> Result<String, String> {
+async fn ensure_once(
+    gguf_path: &str,
+    setting: Option<&ai00_x_core::service::config::GgufOverride>,
+    force_cpu: bool,
+) -> Result<String, String> {
     let m = manager_for_path(gguf_path);
     let _guard = m.ensure_lock.lock().await;
 
     // 相同模型且在跑 → 刷新空闲计时，直接返回
     if let (Some(cur), Some(child)) = (
         m.model_path.lock().ok().and_then(|g| g.clone()),
-        m.child.lock().await.as_ref(),
+        m.child.lock().await.as_mut(),
     ) {
-        if cur == gguf_path && child.id().is_some() {
+        if cur == gguf_path && matches!(child.try_wait(), Ok(None)) {
             m.last_used_ms.store(now_ms(), Ordering::SeqCst);
             let port = m.port.load(Ordering::SeqCst);
             return Ok(format!("http://127.0.0.1:{port}/v1"));
@@ -744,8 +782,7 @@ async fn ensure_once(gguf_path: &str) -> Result<String, String> {
     // 模型不同或未运行 →（重）启动。
     // 对话/视觉两个槽位共用一把加载锁：两边同时加载会各自按「当前空闲显存」做预算，
     // 并发占满后 WDDM 分页。
-    static LOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let _load_guard = LOAD_LOCK.lock().await;
+    let _load_guard = crate::vram_planner::LOAD.lock().await;
     if !Path::new(gguf_path).exists() {
         return Err(format!("GGUF file not found: {gguf_path}"));
     }
@@ -760,27 +797,22 @@ async fn ensure_once(gguf_path: &str) -> Result<String, String> {
         }
     })?;
     let exe = launch.exe;
+    if m.child
+        .lock()
+        .await
+        .as_mut()
+        .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+        && !confirmed_idle(m).await
+    {
+        return Err("Local model is still processing a request".into());
+    }
     stop_internal(m).await;
 
     // 上下文：自动（按显卡总显存分档）或每模型手动覆盖；元数据不可读时回退 0。
-    let context_resolution = crate::gguf_context::resolve_path_async(Path::new(gguf_path)).await;
-    let context_window = context_resolution
-        .as_ref()
-        .map(|r| r.effective_context)
-        .unwrap_or(0);
-    if let Some(r) = &context_resolution {
-        log::info!(
-            "[ai00-engine] context: model={} effective={} auto={} manual={:?} trained={} kv_est={}MB",
-            gguf_path,
-            r.effective_context,
-            r.auto_context,
-            r.manual_context,
-            r.trained_context,
-            r.kv_bytes / (1024 * 1024)
-        );
-    }
-    let file_bytes = crate::local_models::installed_gguf_bytes(Path::new(gguf_path))
-        .unwrap_or_else(|| std::fs::metadata(gguf_path).map(|md| md.len()).unwrap_or(0));
+    let custom = crate::gguf_context::options(setting, &launch.meta);
+    let automatic = custom.is_none();
+    let opts = custom.clone().unwrap_or_default();
+    let file_bytes = crate::gguf_context::weights_bytes(Path::new(gguf_path));
     // 多模态投影权重（mmproj）与主模型一起驻留显存，预算/估算都要计入。
     let mmproj = find_mmproj(Path::new(gguf_path));
     let mmproj_bytes = mmproj
@@ -788,57 +820,60 @@ async fn ensure_once(gguf_path: &str) -> Result<String, String> {
         .and_then(|p| std::fs::metadata(p).ok())
         .map(|md| md.len())
         .unwrap_or(0);
-    let kv_estimate = context_resolution
-        .as_ref()
-        // Spark 从 512 token 起步，按首个 4096 token 预填块预留，避免启动时误驱逐语音引擎。
-        .map(|r| {
-            if launch.grow_kv {
-                r.kv_bytes_per_token * u64::from(r.effective_context.min(4096))
-            } else {
-                r.kv_bytes
-            }
-        })
-        .unwrap_or(1024 * 1024 * 1024);
-    let estimate = file_bytes + mmproj_bytes + file_bytes / 7 + kv_estimate;
-    // MoE 大模型（Qwen4-35B-A3B 等）与另一 GGUF 槽位在 22GB 卡上放不下：
-    // Windows WDDM 下引擎的 CUDA 空闲显存不含其他进程占用，共驻会打满物理显存；
-    // 加载 MoE 引擎时直接停掉另一 GGUF 槽位（对话/视觉互斥，后续请求按需懒启动）。
-    if launch.moe {
-        let other = if std::ptr::eq(m, manager()) {
-            vision_manager()
-        } else {
-            manager()
-        };
-        let other_running = other.child.lock().await.is_some();
-        if other_running {
-            log::info!(
-                "[ai00-engine] MoE load: stopping other GGUF slot ({})",
-                other.engine_id
-            );
-            stop_internal(other).await;
+    let change = crate::vram_planner::Change::start();
+    let snapshot = crate::vram_planner::Snapshot::read();
+    let mut plan = crate::vram_planner::plan(
+        &snapshot,
+        Path::new(gguf_path),
+        &launch.meta,
+        file_bytes,
+        mmproj_bytes,
+        custom.as_ref(),
+    );
+    if force_cpu {
+        plan.gpu = false;
+        plan.estimate_mb = 0;
+        plan.expert_mb = 0;
+        plan.reason = "retry";
+    }
+    let context_window = plan.context;
+    let gpu = plan.gpu;
+    if !gpu {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_memory();
+        let ram = sys.available_memory();
+        let need = file_bytes.saturating_add(mmproj_bytes).saturating_add(
+            crate::gguf_context::kv_bytes_for_context(&launch.meta, context_window),
+        );
+        if ram != 0 && ram < need {
+            return Err(format!(
+                "Insufficient RAM for CPU inference ({} MiB needed)",
+                need / 1048576
+            ));
         }
     }
-    // 自研引擎按自身预算放置权重/专家（MoE 溢出专家跑 CPU），不走 -ngl；
-    // 按预计 GPU 占用做一次 best-effort 容量腾退（驱逐低优先级常驻引擎）。
-    let need = if launch.moe {
-        let total = crate::vram_monitor::query_vram(None)
-            .map(|mem| mem.total_bytes)
-            .unwrap_or(file_bytes);
-        (file_bytes * 4 / 5)
-            .min(total * 85 / 100)
-            .saturating_add(mmproj_bytes)
-            .saturating_add(kv_estimate)
-    } else {
-        estimate
-    };
-    let _ =
-        tokio::task::spawn_blocking(move || crate::vram_manager::ensure_capacity(need, None)).await;
-
+    let meter = snapshot.begin(&plan.profile, gpu);
+    log::info!("[ai00-engine] auto={automatic} plan={plan:?}");
     let port = pick_free_port()?;
     let mut cmd = process_manager::create_tokio_command(exe.to_string_lossy().as_ref());
-    cmd.arg("serve")
-        .arg("--gpu")
-        .arg("--model")
+    // Ignore standalone serve presets (which can force GPU/MTP even on CPU fallback).
+    let preset = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
+    cmd.arg("serve").arg("--preset").arg(preset.path());
+    if gpu {
+        cmd.arg("--gpu");
+    }
+    cmd.arg("--mtp")
+        .arg(if opts.mtp { "1" } else { "0" })
+        .arg("--spec-type")
+        .arg(if opts.ngram {
+            "ngram-simple,ngram-mod"
+        } else {
+            "none"
+        });
+    if opts.kvmem {
+        cmd.arg("--kvmem");
+    }
+    cmd.arg("--model")
         .arg(gguf_path)
         .arg("--addr")
         .arg(format!("127.0.0.1:{port}"))
@@ -859,13 +894,8 @@ async fn ensure_once(gguf_path: &str) -> Result<String, String> {
         cmd.arg("--arena");
     }
     cmd.env("STRATA_PRELOAD_PLE", "1");
-    #[cfg(target_os = "windows")]
-    if launch.moe {
-        // WDDM：用真实空闲显存显式限专家池大小，避免物理显存打满后分页抖动。
-        if let Some(expert_mb) = windows_moe_expert_budget_mb(file_bytes, mmproj_bytes, kv_estimate)
-        {
-            cmd.env("STRATA_EXPERT_MB", expert_mb.to_string());
-        }
+    if launch.moe && gpu {
+        cmd.env("STRATA_EXPERT_MB", plan.expert_mb.to_string());
     }
     if let Some(mmproj_path) = &mmproj {
         cmd.arg("--mmproj")
@@ -944,8 +974,18 @@ async fn ensure_once(gguf_path: &str) -> Result<String, String> {
         }
     }
 
-    wait_ready(port, engine_timeout_secs, &mut child).await?;
+    if let Err(e) = wait_ready(port, engine_timeout_secs, &mut child).await {
+        meter.failed();
+        let _ = child.kill().await;
+        return Err(if gpu { format!("GPU startup: {e}") } else { e });
+    }
 
+    meter.ready(&change);
+    meter.register(m.engine_id, plan.expert_mb);
+    m.observed.store(0, Ordering::Relaxed);
+    if let Ok(mut active) = m.plan.lock() {
+        *active = Some((plan, meter));
+    }
     *m.child.lock().await = Some(child);
     if let Ok(mut mp) = m.model_path.lock() {
         *mp = Some(gguf_path.to_string());
@@ -1006,13 +1046,12 @@ impl crate::vram_manager::ManagedEngine for LlamaGgufGoverned {
         last != 0 && now_ms().saturating_sub(last) < BUSY_WINDOW_MS
     }
     fn estimate_vram_bytes(&self) -> Option<u64> {
-        let path = self.manager.model_path.lock().ok()?.clone()?;
-        let bytes = std::fs::metadata(&path).ok()?.len();
-        let mmproj_bytes = find_mmproj(Path::new(&path))
-            .and_then(|p| std::fs::metadata(p).ok())
-            .map(|md| md.len())
-            .unwrap_or(0);
-        Some(bytes + mmproj_bytes + bytes / 7 + 1024 * 1024 * 1024)
+        self.manager
+            .plan
+            .lock()
+            .ok()?
+            .as_ref()
+            .map(|(p, _)| p.estimate_mb * crate::vram_planner::MIB)
     }
     fn last_used_ms(&self) -> u64 {
         self.manager.last_used_ms.load(Ordering::SeqCst)
@@ -1027,6 +1066,13 @@ impl crate::vram_manager::ManagedEngine for LlamaGgufGoverned {
                 .enable_all()
                 .build()
                 .map_err(|e| format!("evict runtime: {e}"))?;
+            let _guard = mgr
+                .ensure_lock
+                .try_lock()
+                .map_err(|_| "loading".to_string())?;
+            if self.is_busy() || !rt.block_on(confirmed_idle(mgr)) {
+                return Err("engine busy".into());
+            }
             rt.block_on(stop_internal(mgr));
             Ok::<(), String>(())
         })
@@ -1280,4 +1326,16 @@ pub async fn gguf_builtin_download(key: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn gguf_ensure_server(gguf_path: String) -> Result<String, String> {
     ensure_llama_server(&gguf_path).await
+}
+
+#[cfg(test)]
+mod activity_tests {
+    #[test]
+    fn require_positive_idle_confirmation() {
+        use serde_json::json;
+        assert!(!super::idle_stats(&json!({})));
+        assert!(!super::idle_stats(&json!({"busy":1,"state":"idle"})));
+        assert!(!super::idle_stats(&json!({"busy":0,"state":"reading"})));
+        assert!(super::idle_stats(&json!({"busy":0,"state":"idle"})));
+    }
 }

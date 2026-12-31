@@ -42,12 +42,23 @@ fn vendor_name(vendor_id: u32) -> String {
     }
 }
 
-/// Enumerate all discrete GPU adapters with memory info when available.
+/// Stable default adapter for engine accounting.
+pub fn primary(gpus: &[GpuInfo]) -> Option<&GpuInfo> {
+    // Keep a stable adapter across load/release. Free-memory order changes under load.
+    gpus.iter().filter(|g| g.memory.is_some()).max_by_key(|g| {
+        (
+            g.vendor == "NVIDIA",
+            g.memory.map(|m| m.total_bytes),
+            std::cmp::Reverse(g.index),
+        )
+    })
+}
+
 pub fn enumerate_gpus() -> Vec<GpuInfo> {
     enumerate_platform()
 }
 
-/// Query memory info for the given adapter (or the adapter with most free
+/// Query memory info for the given adapter (or the primary adapter selected by total
 /// VRAM when `gpu_hint` is None / out of range). Returns `None` when no
 /// backend is available — budget checks should then be skipped gracefully.
 pub fn query_vram(gpu_hint: Option<usize>) -> Option<GpuMemoryInfo> {
@@ -57,12 +68,7 @@ pub fn query_vram(gpu_hint: Option<usize>) -> Option<GpuMemoryInfo> {
     }
     let info = match gpu_hint {
         Some(i) if i < gpus.len() => gpus[i].memory,
-        _ => {
-            // Prefer the adapter with the largest free memory.
-            gpus.iter()
-                .filter_map(|g| g.memory)
-                .max_by_key(|m| m.free_bytes)
-        }
+        _ => primary(&gpus).and_then(|g| g.memory),
     };
     info
 }
@@ -74,7 +80,18 @@ pub fn query_vram(gpu_hint: Option<usize>) -> Option<GpuMemoryInfo> {
 #[cfg(target_os = "windows")]
 fn enumerate_platform() -> Vec<GpuInfo> {
     match enumerate_dxgi() {
-        Ok(gpus) if !gpus.is_empty() => gpus,
+        Ok(mut gpus) if !gpus.is_empty() => {
+            // DXGI CurrentUsage is process-local and misses engine children.
+            if gpus.iter().any(|g| g.vendor == "NVIDIA") {
+                let mut devices = enumerate_nvml().unwrap_or_else(enumerate_nvidia_smi);
+                for gpu in gpus.iter_mut().filter(|g| g.vendor == "NVIDIA") {
+                    if let Some(i) = devices.iter().position(|d| d.name == gpu.name) {
+                        gpu.memory = devices.remove(i).memory.or(gpu.memory);
+                    }
+                }
+            }
+            gpus
+        }
         ok_or_err => {
             log::info!(
                 "[vram_monitor] DXGI unavailable ({:?}), falling back to nvidia-smi",
@@ -179,9 +196,12 @@ fn enumerate_platform() -> Vec<GpuInfo> {
     enumerate_nvidia_smi()
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn enumerate_nvml() -> Option<Vec<GpuInfo>> {
-    let nvml = nvml_wrapper::Nvml::init().ok()?;
+    static NVML: std::sync::OnceLock<Option<nvml_wrapper::Nvml>> = std::sync::OnceLock::new();
+    let nvml = NVML
+        .get_or_init(|| nvml_wrapper::Nvml::init().ok())
+        .as_ref()?;
     let count = nvml.device_count().ok()?;
     let mut gpus = Vec::new();
     for i in 0..count {

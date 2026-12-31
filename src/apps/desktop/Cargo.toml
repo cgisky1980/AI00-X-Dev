@@ -184,9 +184,11 @@ windows-future = "0.3.2"
 windows-collections = "0.3.2"
 wasapi = "0.23"
 
-[target.'cfg(target_os = "linux")'.dependencies]
-atspi = "0.29"
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 # VRAM monitor: NVIDIA NVML dynamic loading (graceful fallback when absent)
 nvml-wrapper = "0.12"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+atspi = "0.29"
 # Usage statistics: X11 active window query (Phase 2, Wayland degrades to AFK-only)
 x11rb = "0.13"

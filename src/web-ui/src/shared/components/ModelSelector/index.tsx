@@ -37,7 +37,8 @@ import {
 } from '@/infrastructure/config/services/reasoningPreferences';
 import { globalEventBus } from '@/infrastructure/event-bus';
 import type { AIModelConfig } from '@/infrastructure/config/types';
-import { Tooltip, Popover, PopoverTrigger, PopoverAnchor, PopoverContent } from '@/component-library';
+import LocalGgufContextConfig from "@/infrastructure/config/components/LocalGgufContextConfig";
+import { Button, Modal, Tooltip, Popover, PopoverTrigger, PopoverAnchor, PopoverContent } from '@/component-library';
 import { createLogger } from '@/shared/utils/logger';
 import { notificationService } from '@/shared/notification-system';
 import ModelProfileDialog from '@/agent/ModelProfileDialog';
@@ -327,6 +328,8 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
   const [allModels, setAllModels] = useState<AIModelConfig[]>([]);
   const [defaultModels, setDefaultModels] = useState<Record<string, string>>({});
   const [configLoaded, setConfigLoaded] = useState(false);
+  const { t: modelText } = useTranslation('settings/ai-model');
+  const [loadPath, setLoadPath] = useState<string>();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [userTier, setUserTier] = useState<string | null>(null);
@@ -1469,6 +1472,10 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                       meta={slot.size}
                       items={detailItems}
                     />
+                    {slot.resolved_path && <Button size="small" onClick={() => {
+                      setLoadPath(slot.resolved_path ?? undefined);
+                      setDropdownOpen(false);
+                    }}>{modelText('localGgufContext.title')}</Button>}
                   </PopoverContent>
                 </Popover>
               );
@@ -1757,6 +1764,10 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         currentTier={userTier}
       />
 
+      {loadPath && <Modal isOpen onClose={() => setLoadPath(undefined)} title={modelText('localGgufContext.title')} size="large">
+        <p>{modelText('localGgufContext.description')}</p>
+        <LocalGgufContextConfig path={loadPath} />
+      </Modal>}
       <ModelProfileDialog
         open={profileDialog.open}
         profile={profileDialog.profile}
