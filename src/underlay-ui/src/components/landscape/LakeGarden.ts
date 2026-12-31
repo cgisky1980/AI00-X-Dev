@@ -15,11 +15,19 @@ import oats from './lake/oats.webp';
 import poppy from './lake/poppy.webp';
 import daisy from './lake/daisy.webp';
 import rocks from './lake/rocks.webp';
+import willow from './lake/willow.webp';
+import hosta from './lake/hosta.webp';
+import foxtail from './lake/foxtail.webp';
+import lupine from './lake/lupine.webp';
+import cosmos from './lake/cosmos.webp';
+import coreopsis from './lake/coreopsis.webp';
 
-const urls = { bench: benchUrl, lamp, fern, oats, poppy, daisy, rocks };
+const blooms = [daisy, poppy, lupine, cosmos, coreopsis];
+const foliage = [fern, willow, oats, hosta, foxtail];
+const urls = [benchUrl, lamp, rocks, ...blooms, ...foliage];
 
 export async function loadGardenArt() {
-    const images = await Promise.all([earth, meadow, ...Object.values(urls)].map(async url => {
+    const images = await Promise.all([earth, meadow, ...urls].map(async url => {
         const image = new Image();
         image.src = url;
         await image.decode();
@@ -34,7 +42,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
     const back = new Container({ zIndex: -10, label: 'lake-bank' });
     const front = new Container({ zIndex: 20, label: 'lake-flowers' });
     const seat = new Container({ zIndex: 8, label: 'lake-seat' });
-    const textures = new Map(Object.values(urls).map((url, i) => [url, Texture.from(art.sprites[i], true)]));
+    const textures = new Map(urls.map((url, i) => [url, Texture.from(art.sprites[i], true)]));
     // The image has a horizontal seam below the seat. Only stretch the two leg sections.
     const wood = textures.get(benchUrl)!;
     const seam = Math.round(wood.height * .62);
@@ -138,16 +146,37 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
             layer.addChild(sprite);
             return sprite;
         }
-        const random = meadowRandom(87);
-        for (let x = 20; x < width; x += 365) {
-            plants.push(place(back, fern, x, 86 + random() * 42));
-            plants.push(place(back, oats, x + 61, 75));
-            place(back, rocks, x + 110, 59);
-            const near = random() > .5 ? daisy : poppy;
-            plants.push(place(back, near === daisy ? poppy : daisy, x + 73, 76, 16));
-            plants.push(place(front, near, x + 202 + random() * 65, 52 + random() * 19, 18));
-            plants.push(place(front, daisy, x + 122, 35 + random() * 13, 14));
+        const garden = meadowRandom(87);
+        // Cycle through every species before repeating, avoiding adjacent duplicates.
+        function picker(species: string[]) {
+            const bag: string[] = [];
+            let last: string;
+            return () => {
+                if (!bag.length) bag.push(...species);
+                let index = Math.floor(garden() * bag.length);
+                if (bag[index] === last) index = (index + 1) % bag.length;
+                last = bag.splice(index, 1)[0];
+                return last;
+            };
         }
+        const flower = picker(blooms);
+        const leaf = picker(foliage);
+        function plant(layer: Container, url: string, x: number, height: number, depth = 6) {
+            const sprite = place(layer, url, x, height, depth);
+            if (garden() < .5) sprite.scale.x *= -1;
+            plants.push(sprite);
+        }
+        for (let x = 28; x < width; x += 285 + garden() * 158) {
+            const tall = leaf();
+            plant(back, tall, x, (tall === hosta ? 63 : 91) + garden() * 34);
+            const side = garden() < .5 ? -1 : 1;
+            plant(back, leaf(), x + side * (52 + garden() * 34), 52 + garden() * 33);
+            if (garden() < .6) place(back, rocks, x - side * 46, 35 + garden() * 26);
+            plant(back, flower(), x + 110 + garden() * 62, 56 + garden() * 26, 16);
+            plant(front, flower(), x + 45 + garden() * 42, 34 + garden() * 15, 14);
+            plant(front, flower(), x + 206 + garden() * 46, 48 + garden() * 20, 18);
+        }
+        const random = meadowRandom(87);
         const blades = new Container({ label: 'foreground-blades' });
         front.addChildAt(blades, 0);
         for (let x = 0; x < width; x += 1 + random() * 2) {
@@ -209,7 +238,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
     layout();
     update();
     const soilTexture = Texture.from(art.soil, true);
-    vines.setSummerArt({ soil: soilTexture, blade, flowers: [textures.get(daisy)!, textures.get(poppy)!] });
+    vines.setSummerArt({ soil: soilTexture, blade, flowers: blooms.map(url => textures.get(url)!) });
     original(false);
     app.stage.addChild(back, seat, front);
     app.renderer.on('resize', layout);
