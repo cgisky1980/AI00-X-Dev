@@ -21,16 +21,15 @@ const HEAD_REGION_H = 148;
 /** 图标外框尺寸（正方形，居中于 head region） */
 const FRAME_SIZE = 132;
 const FRAME_RADIUS = 30;
-// Relative to the authored head attachment, so the shoulder clearance scales with the spirit.
+// Seat the lower edge of the icon inside the rounded shoulder, including tilted poses.
 const ICON_HEAD_SCALE = 0.86;
-const NECK_CLEARANCE = 9;
+const SHOULDER_OVERLAP = 4;
 
 /** 排名徽章：胶囊高度与相对图标顶边的留白（屏幕像素） */
 const RANK_BADGE_HEIGHT = 15;
 const RANK_BADGE_GAP = 5;
 
 export interface AppSpiritOptions {
-    appKey?: string;
     /** 显示尺寸（屏幕像素高度） */
     height?: number;
     /** 初始动作，默认 Idle */
@@ -128,10 +127,7 @@ function roundedRect(
     ctx.closePath();
 }
 
-const BODY_STYLES = [
-    'citrus', 'orca', 'sprout', 'berry', 'ice', 'honey',
-    'moon', 'panda', 'coral', 'lagoon', 'chestnut', 'peach',
-];
+const BODY_STYLES = Array.from({ length: 24 }, (_, i) => 'bean' + (i + 1));
 
 function applyBody(spine: Spine, style: string) {
     const atlas = PIXI.Assets.get<TextureAtlas>(BODY_ATLAS);
@@ -262,11 +258,9 @@ export class AppSpineLayer {
         const shoeBottom = [-Infinity, -Infinity];
         const setupY = -bounds.maxY * baseScale;
         const used = new Set(Array.from(this.spirits, s => s.bodyStyle));
-        let hash = 0;
-        for (const letter of options.appKey ?? '') hash = (Math.imul(hash, 31) + letter.charCodeAt(0)) >>> 0;
-        const preferred = hash % BODY_STYLES.length;
-        const bodyStyle = BODY_STYLES.map((_, i) => BODY_STYLES[(preferred + i) % BODY_STYLES.length])
-            .find(style => !used.has(style)) ?? BODY_STYLES[preferred];
+        const available = BODY_STYLES.filter(style => !used.has(style));
+        const pool = available.length ? available : BODY_STYLES;
+        const bodyStyle = pool[Math.floor(Math.random() * pool.length)];
         applyBody(spine, bodyStyle);
         spine.x = -centerX * baseScale;
         spine.y = setupY;
@@ -402,7 +396,7 @@ export class AppSpineLayer {
                 const body = headBone?.parent;
                 if (!headBone || !body) return;
                 // 脖子固定在躯干的装配位置。头骨动画中的平移、伸缩不会拉走图标下沿。
-                const neckX = headBone.data.x + NECK_CLEARANCE;
+                const neckX = headBone.data.x - SHOULDER_OVERLAP;
                 const neckY = headBone.data.y;
                 headOverlay.x = spine.x + (body.worldX + body.a * neckX + body.b * neckY) * spine.scale.x;
                 headOverlay.y = spine.y + (body.worldY + body.c * neckX + body.d * neckY) * baseScale;

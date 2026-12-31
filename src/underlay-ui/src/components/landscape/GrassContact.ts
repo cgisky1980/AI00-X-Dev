@@ -11,7 +11,7 @@ const feet = new Set<Footprint>();
 export class GrassContact {
     private readonly soles: Footprint[];
 
-    constructor(width = 11, relativeWeight = 1) {
+    constructor(width = 22, relativeWeight = 1) {
         const weight = .76 * relativeWeight;
         this.weight = weight;
         this.soles = [0, 1].map(() => ({ x: 0, y: 0, width, weight }));

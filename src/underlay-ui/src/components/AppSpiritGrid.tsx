@@ -65,7 +65,7 @@ export function AppSpiritGrid() {
                         continue;
                     }
                     try {
-                        const spirit = await curLayer.createSpirit({ height: SPIRIT_HEIGHT, action: 'Idle', appKey: app.key });
+                        const spirit = await curLayer.createSpirit({ height: SPIRIT_HEIGHT, action: 'Idle' });
                         if (cancelled) {
                             spirit.destroy();
                             break;
