@@ -95,6 +95,18 @@ const DshPluginsConfig: React.FC = () => {
   const [details, setDetails] = useState<Record<string, MarketDetail>>({});
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<InstallTarget | null>(null);
+  const [showDependencies, setShowDependencies] = useState(false);
+
+  /** 可装卸的 bundle 插件（市场/已装扩展只看这部分）。 */
+  const pluginEntries = useMemo(
+    () => manifestPlugins.filter(p => !p.isDependency),
+    [manifestPlugins],
+  );
+  /** 引擎内部包 / peer 依赖（只读，不可启停或卸载）。 */
+  const dependencyEntries = useMemo(
+    () => manifestPlugins.filter(p => p.isDependency),
+    [manifestPlugins],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -171,6 +183,13 @@ const DshPluginsConfig: React.FC = () => {
     const timer = window.setTimeout(() => setHighlightName(null), 8000);
     return () => window.clearTimeout(timer);
   }, [highlightName]);
+
+  // 失败归因命中引擎依赖（如 hooks 桥）时自动展开只读依赖列表，避免高亮不可见
+  useEffect(() => {
+    if (highlightName && dependencyEntries.some(d => d.name === highlightName)) {
+      setShowDependencies(true);
+    }
+  }, [highlightName, dependencyEntries]);
 
   /** 展开卡片时按需拉详情（含版本历史）。 */
   const toggleExpand = async (item: DshMarketItem) => {
@@ -288,8 +307,8 @@ const DshPluginsConfig: React.FC = () => {
   const failedComponents = components.filter(c => c.state === 'failed');
 
   const installedIds = useMemo(
-    () => new Set(manifestPlugins.map(p => p.name)),
-    [manifestPlugins],
+    () => new Set(pluginEntries.map(p => p.name)),
+    [pluginEntries],
   );
 
   /** 市场列表：本地搜索 / 标签 / 排序（一期目录量小，避免额外请求）。 */
@@ -533,11 +552,11 @@ const DshPluginsConfig: React.FC = () => {
               </Button>
             </div>
 
-            {manifestPlugins.length === 0 && !loading && (
+            {pluginEntries.length === 0 && !loading && (
               <div className="dsh-plugins-config__empty">{t('extensions.empty')}</div>
             )}
 
-            {manifestPlugins.map(p => {
+            {pluginEntries.map(p => {
               const runState = aggregateRunState(inventory, p.name);
               const isHighlighted = p.name === highlightName;
               return (
@@ -559,8 +578,8 @@ const DshPluginsConfig: React.FC = () => {
                           {t(`extensions.state.${runState}`)}
                         </span>
                       ) : (
-                        <span className="dsh-plugins-config__tag is-unknown">
-                          {t('extensions.state.notLoaded')}
+                        <span className="dsh-plugins-config__tag is-disabled">
+                          {t('extensions.state.disabled')}
                         </span>
                       )}
                     </div>
@@ -599,6 +618,45 @@ const DshPluginsConfig: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        </ConfigPageSection>
+
+        <ConfigPageSection
+          title={t('dependencies.title')}
+          description={t('dependencies.description')}
+        >
+          <div className="dsh-plugins-config">
+            {dependencyEntries.length === 0 ? (
+              <div className="dsh-plugins-config__empty">{t('dependencies.empty')}</div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="dsh-plugins-config__components-toggle"
+                  onClick={() => setShowDependencies(v => !v)}
+                >
+                  {t('dependencies.toggle', { count: dependencyEntries.length })}
+                  <ChevronDown
+                    size={14}
+                    className={showDependencies ? 'is-open' : undefined}
+                  />
+                </button>
+                {showDependencies && (
+                  <div className="dsh-plugins-config__components">
+                    {dependencyEntries.map(d => (
+                      <div
+                        key={d.name}
+                        className={`dsh-plugins-config__component${d.name === highlightName ? ' is-highlighted' : ''}`}
+                        title={d.spec}
+                      >
+                        <span className="dsh-plugins-config__component-name">{d.name}</span>
+                        <span className="dsh-plugins-config__tag">{t('dependencies.tag')}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </ConfigPageSection>
 

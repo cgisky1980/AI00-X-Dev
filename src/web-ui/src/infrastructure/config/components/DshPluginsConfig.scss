@@ -335,6 +335,10 @@
     &.is-failed {
       background: var(--color-error-bg);
     }
+
+    &.is-highlighted {
+      border: var(--style-stroke-width, 1px) solid var(--color-accent-500);
+    }
   }
 
   &__component-name {

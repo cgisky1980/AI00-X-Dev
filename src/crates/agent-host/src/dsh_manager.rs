@@ -3425,6 +3425,22 @@ pub struct DshPluginEntry {
     pub in_bundles: bool,
     /// 随客户端分发（不可卸载）。
     pub bundled: bool,
+    /// 引擎内部包 / peer 依赖（非 bundle 插件，不可启停或卸载）。
+    pub is_dependency: bool,
+}
+
+/// profile 里该包是否声明为 dsh bundle（`package.json` 带 `dsh.bundle`）；
+/// 用户停用的插件仍在 dependencies 里，靠该声明与引擎内部依赖区分。
+fn package_declares_bundle(name: &str) -> bool {
+    let manifest = profile_dir()
+        .join("node_modules")
+        .join(name)
+        .join("package.json");
+    std::fs::read_to_string(manifest)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("dsh").and_then(|d| d.get("bundle")).cloned())
+        .is_some_and(|b| !b.is_null())
 }
 
 /// 读 profile manifest → 已装插件列表。
@@ -3450,11 +3466,16 @@ fn read_profile_plugins() -> Result<(Vec<DshPluginEntry>, serde_json::Value), St
         .and_then(|d| d.as_object())
         .map(|deps| {
             deps.iter()
-                .map(|(name, spec)| DshPluginEntry {
-                    name: name.clone(),
-                    spec: spec.as_str().unwrap_or("").to_string(),
-                    in_bundles: bundles.contains(name),
-                    bundled: BUNDLED_PLUGINS.iter().any(|(_, pkg)| pkg == name),
+                .map(|(name, spec)| {
+                    let in_bundles = bundles.contains(name);
+                    let bundled = BUNDLED_PLUGINS.iter().any(|(_, pkg)| pkg == name);
+                    DshPluginEntry {
+                        name: name.clone(),
+                        spec: spec.as_str().unwrap_or("").to_string(),
+                        in_bundles,
+                        bundled,
+                        is_dependency: !bundled && !in_bundles && !package_declares_bundle(name),
+                    }
                 })
                 .collect()
         })
@@ -3535,6 +3556,9 @@ pub async fn dsh_plugin_remove(name: String) -> Result<(), String> {
     if entry.bundled {
         return Err("bundled plugins cannot be removed".into());
     }
+    if entry.is_dependency {
+        return Err("engine dependency cannot be removed as a plugin".into());
+    }
     // bundles 数组同步清理（否则 pnpm remove 后 manifest 仍引用 → 树加载失败）
     if let Some(arr) = manifest
         .get_mut("dsh")
@@ -3555,8 +3579,11 @@ pub async fn dsh_plugin_remove(name: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn dsh_plugin_set_enabled(name: String, enabled: bool) -> Result<(), String> {
     let (entries, mut manifest) = read_profile_plugins()?;
-    if !entries.iter().any(|e| e.name == name) {
+    let Some(entry) = entries.iter().find(|e| e.name == name) else {
         return Err(format!("plugin not installed: {name}"));
+    };
+    if entry.is_dependency {
+        return Err("engine dependency cannot be toggled as a plugin".into());
     }
     let bundles = manifest
         .get_mut("dsh")

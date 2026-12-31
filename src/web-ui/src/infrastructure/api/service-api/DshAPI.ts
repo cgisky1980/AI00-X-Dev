@@ -581,6 +581,8 @@ export interface DshPluginManifestEntry {
   spec: string;
   inBundles: boolean;
   bundled: boolean;
+  /** 引擎内部包 / peer 依赖（非 bundle 插件，只读，不可启停或卸载）。 */
+  isDependency: boolean;
 }
 
 /** 引擎运行时插件清单（Typert 信封：payload 是 {args:{}} 对象包装）。 */

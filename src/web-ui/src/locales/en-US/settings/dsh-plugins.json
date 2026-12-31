@@ -46,6 +46,13 @@
       "notLoaded": "Not loaded"
     }
   },
+  "dependencies": {
+    "title": "Engine Dependencies (read-only)",
+    "description": "Internal packages and peer dependencies required by the engine and orchestration patch rows (e.g. cordis, dsh-agent, hooks bridge). Loaded with the engine; not toggleable extension plugins and cannot be removed.",
+    "empty": "No engine dependencies",
+    "toggle": "{{count}} engine dependencies",
+    "tag": "Dependency"
+  },
   "install": {
     "title": "Install Plugin",
     "description": "Enter an npm package spec (e.g. @scope/dsh-plugin or plugin@1.0.0). Only install plugins from trusted sources.",

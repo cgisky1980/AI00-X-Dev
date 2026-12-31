@@ -46,6 +46,13 @@
       "notLoaded": "未加载"
     }
   },
+  "dependencies": {
+    "title": "引擎依赖（只读）",
+    "description": "引擎和编排 patch 行所需的内部包与 peer 依赖（如 cordis、dsh-agent、hooks 桥），随引擎加载，不是可启停的扩展插件，也不能卸载。",
+    "empty": "无引擎依赖",
+    "toggle": "共 {{count}} 个引擎依赖",
+    "tag": "依赖"
+  },
   "install": {
     "title": "安装插件",
     "description": "输入 npm 包名（如 @scope/dsh-plugin 或 plugin@1.0.0）。仅安装可信来源的插件。",
