@@ -184,24 +184,48 @@ export class VisitorManager {
         this.schedulePoll(nextDelay);
     }
 
+    /** 当前在场访客（含 arriving / leaving）的 memberId 集合 */
+    private activeMemberIds(): Set<number> {
+        const ids = new Set<number>();
+        for (const state of this.visitors.values()) ids.add(state.data.memberId);
+        return ids;
+    }
+
+    /** 释放本地 NPC 占用（允许再次出现；不重复入池） */
+    private releaseLocalNpc(memberId: number): void {
+        if (this.usingLocalFallback && !this.availableLocalNpcIds.includes(memberId)) {
+            this.availableLocalNpcIds.push(memberId);
+        }
+    }
+
     /** 从本地 NPC 池中选一个不在场的（避免重复）
      *  池子大小 1000（memberId 1001-2000），确定性生成 */
     private pickLocalNpc(): Neighbor | null {
-        if (this.availableLocalNpcIds.length === 0) {
-            // 所有 NPC 都在场，重置可用列表（允许重复）
-            this.availableLocalNpcIds = [];
+        const active = this.activeMemberIds();
+        let pool = this.availableLocalNpcIds;
+        if (pool.length === 0) {
+            // 可用池耗尽时重建全量池（仍排除在场访客，避免同一个人出现两个形象）
+            pool = [];
             for (let id = NPC_ID_MIN; id <= NPC_ID_MAX; id++) {
-                this.availableLocalNpcIds.push(id);
+                pool.push(id);
             }
         }
-        const idx = Math.floor(Math.random() * this.availableLocalNpcIds.length);
-        const memberId = this.availableLocalNpcIds.splice(idx, 1)[0];
+        const candidates = pool.filter(id => !active.has(id));
+        if (candidates.length === 0) return null;
+        const memberId = candidates[Math.floor(Math.random() * candidates.length)];
+        this.availableLocalNpcIds = pool.filter(id => id !== memberId);
         return generateNpc(memberId);
     }
 
     // ─── 访客生命周期 ────────────────────────────────────────────
 
     private async handleVisitorArrived(npc: Neighbor): Promise<void> {
+        // 同一 memberId 已在场（含 arriving / leaving）：跳过，避免同一个人出现两个形象
+        if (this.activeMemberIds().has(npc.memberId)) {
+            this.releaseLocalNpc(npc.memberId);
+            console.warn(`[VisitorManager] skip duplicate visitor memberId=${npc.memberId}`);
+            return;
+        }
         const now = Date.now();
         const stayDuration = STAY_MIN + Math.random() * (STAY_MAX - STAY_MIN);
         // 多访客从两侧入场，避免重叠
@@ -252,6 +276,7 @@ export class VisitorManager {
             if (!this.abortController.signal.aborted) {
                 console.warn('[VisitorManager] skip visitor without a valid installed aa-avatar:', error);
             }
+            this.releaseLocalNpc(npc.memberId);
             return;
         }
 
@@ -490,9 +515,7 @@ export class VisitorManager {
         state.avatar.destroy();
         this.visitors.delete(instanceId);
         // 释放本地 NPC 占用（允许再次出现）
-        if (this.usingLocalFallback) {
-            this.availableLocalNpcIds.push(state.data.memberId);
-        }
+        this.releaseLocalNpc(state.data.memberId);
         this.onVisitorLeft?.(instanceId);
     }
 
