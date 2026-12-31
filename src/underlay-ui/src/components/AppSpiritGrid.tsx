@@ -42,8 +42,8 @@ export function AppSpiritGrid() {
         let creating = false;
         let cancelled = false;
 
-        const groundY = () =>
-            (stateRef.current.physicsSystem?.getGroundTopScreenY() ?? window.innerHeight - 100)
+        const groundY = (x: number) =>
+            (stateRef.current.physicsSystem?.getGroundTopScreenY(x) ?? window.innerHeight - 100)
             + GROUND_SINK + LAWN_FOOT_INSET;
 
         const scan = async () => {

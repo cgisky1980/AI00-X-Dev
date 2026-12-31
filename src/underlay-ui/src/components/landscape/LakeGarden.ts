@@ -1,0 +1,171 @@
+import { Container, Sprite, Texture, type Application } from 'pixi.js';
+import type { GroundSystem } from './GroundSystem';
+import type { ParkBench } from './ParkBench';
+import type { FlowerSystem } from './FlowerSystem';
+import type { GrassSystem } from './GrassSystem';
+import type { VineSystem } from './VineSystem';
+import { meadowRandom } from './seasons';
+import benchUrl from './lake/bench.webp';
+import lamp from './lake/lamp.webp';
+import earth from './lake/earth.webp';
+import meadow from './lake/meadow.webp';
+import fern from './lake/fern.webp';
+import oats from './lake/oats.webp';
+import poppy from './lake/poppy.webp';
+import daisy from './lake/daisy.webp';
+import rocks from './lake/rocks.webp';
+
+const urls = { bench: benchUrl, lamp, fern, oats, poppy, daisy, rocks };
+
+export async function loadGardenArt() {
+    const images = await Promise.all([earth, meadow, ...Object.values(urls)].map(async url => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return image;
+    }));
+    return { soil: images[0], lawn: images[1], sprites: images.slice(2) };
+}
+
+/** Replace only the summer artwork. Physics, bench reservations and weather stay mounted. */
+export function mountLakeGarden(app: Application, ground: GroundSystem, bench: ParkBench,
+    grass: GrassSystem, flowers: FlowerSystem, art: Awaited<ReturnType<typeof loadGardenArt>>, vines: VineSystem) {
+    const back = new Container({ zIndex: -10, label: 'lake-bank' });
+    const front = new Container({ zIndex: 15, label: 'lake-flowers' });
+    const seat = new Container({ zIndex: 8, label: 'lake-seat' });
+    const textures = new Map(Object.values(urls).map((url, i) => [url, Texture.from(art.sprites[i], true)]));
+    const chair = new Sprite(textures.get(benchUrl));
+    chair.anchor.set(.5, 1);
+    // Match the existing backrest platform and seat rather than scaling the hit box.
+    chair.width = bench.dragBounds.width;
+    chair.height = bench.view.y - bench.perch.y;
+    seat.addChild(chair);
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const plants: Sprite[] = [];
+    const lights: Sprite[] = [];
+    const halo = document.createElement('canvas');
+    halo.width = halo.height = 64;
+    const brush = halo.getContext('2d')!;
+    const gradient = brush.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, 'lightyellow');
+    gradient.addColorStop(.22, 'gold');
+    gradient.addColorStop(1, 'transparent');
+    brush.fillStyle = gradient;
+    brush.fillRect(0, 0, 64, 64);
+    const glow = Texture.from(halo, true);
+    const banks: Texture[] = [];
+    function heightAt(x: number) {
+        return ground.surfaceY(x, app.screen.height);
+    }
+    function clearBank() {
+        for (const layer of [back, front]) {
+            for (const child of layer.removeChildren()) child.destroy();
+        }
+        for (const texture of banks.splice(0)) texture.destroy(true);
+        plants.length = lights.length = 0;
+    }
+    function layout() {
+        clearBank();
+        const width = Math.ceil(app.screen.width);
+        const bottom = app.screen.height;
+        // Bake narrow strips only on resize. Each column follows the same samples as the feet.
+        const tile = document.createElement('canvas');
+        tile.width = 720;
+        tile.height = 210;
+        const ctx = tile.getContext('2d')!;
+        ctx.drawImage(art.soil, 0, 48, 360, 162);
+        ctx.save();
+        ctx.scale(-1, 1);
+        ctx.drawImage(art.soil, -720, 48, 360, 162);
+        ctx.restore();
+        for (let x = -90; x < 720; x += 90) ctx.drawImage(art.lawn, x, 12, 150, 48);
+        for (let start = 0; start < width; start += 2048) {
+            const strip = document.createElement('canvas');
+            strip.width = Math.min(width - start, 2048);
+            strip.height = tile.height;
+            const pen = strip.getContext('2d')!;
+            for (let x = 0; x < strip.width; x++) {
+                const u = start + x;
+                pen.drawImage(tile, u % tile.width, 0, 1, tile.height, x,
+                    Math.round(heightAt(u) - bottom + strip.height - 48), 1, tile.height);
+            }
+            const texture = Texture.from(strip, true);
+            banks.push(texture);
+            const sprite = new Sprite(texture);
+            sprite.position.set(start, bottom - strip.height);
+            back.addChild(sprite);
+        }
+        function place(layer: Container, url: string, x: number, height: number, depth = 6) {
+            const sprite = new Sprite(textures.get(url));
+            sprite.anchor.set(.5, 1);
+            sprite.scale.set(height / sprite.texture.height);
+            sprite.position.set(x, heightAt(x) + depth);
+            layer.addChild(sprite);
+            return sprite;
+        }
+        const random = meadowRandom(87);
+        for (let x = 20; x < width; x += 365) {
+            plants.push(place(back, fern, x, 86 + random() * 42));
+            plants.push(place(back, oats, x + 61, 75));
+            place(back, rocks, x + 110, 59);
+            plants.push(place(back, daisy, x + 73, 76, 16));
+            plants.push(place(back, poppy, x + 226, 55 + random() * 24, 14));
+        }
+        for (let x = 0; x < width + 55; x += 55) {
+            place(front, meadow, x, 28 + random() * 4, 18);
+        }
+        const post = place(back, lamp, width * .776, 265);
+        const lantern = new Sprite(glow);
+        lantern.anchor.set(.5);
+        lantern.position.set(post.x, post.y - 215);
+        lantern.scale.set(1.8);
+        lantern.alpha = .45;
+        lantern.blendMode = 'add';
+        back.addChild(lantern);
+        for (let i = 0; i < width / 48; i++) {
+            const light = new Sprite(glow);
+            light.anchor.set(.5);
+            light.scale.set(.22);
+            light.blendMode = 'add';
+            light.x = random() * width;
+            lights.push(light);
+            front.addChild(light);
+        }
+    }
+    function original(visible: boolean) {
+        ground.container.visible = bench.view.visible = visible;
+        flowers.container.visible = flowers.frontContainer.visible = visible;
+        if (grass.meshBack) grass.meshBack.visible = visible;
+        if (grass.meshFront) grass.meshFront.visible = visible;
+    }
+    function update() {
+        chair.position.copyFrom(bench.view.position);
+        const t = motion.matches || document.hidden ? 0 : performance.now() / 1000;
+        for (const p of plants) p.skew.x = .05 * Math.sin(t * 1.7 - p.x * .008);
+        lights.forEach((light, i) => {
+            light.y = heightAt(light.x) - 72 + 54 * Math.cos(t * .5 + i * 1.7);
+            light.alpha = .52 + .42 * Math.cos(t * 2 + i);
+        });
+    }
+    layout();
+    update();
+    const soilTexture = Texture.from(art.soil, true);
+    const lawnTexture = Texture.from(art.lawn, true);
+    vines.setSummerArt({ soil: soilTexture, lawn: lawnTexture, flowers: [textures.get(daisy)!, textures.get(poppy)!] });
+    original(false);
+    app.stage.addChild(back, seat, front);
+    app.renderer.on('resize', layout);
+    app.ticker.add(update);
+    return () => {
+        app.ticker.remove(update);
+        app.renderer.off('resize', layout);
+        original(true);
+        vines.setSummerArt();
+        soilTexture.destroy(true);
+        lawnTexture.destroy(true);
+        clearBank();
+        for (const layer of [back, seat, front]) layer.destroy({ children: true });
+        for (const texture of textures.values()) texture.destroy(true);
+        glow.destroy(true);
+    };
+}

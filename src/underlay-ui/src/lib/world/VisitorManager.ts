@@ -74,7 +74,7 @@ export class VisitorManager {
     /** 本地降级时可用的 NPC memberId 列表（排除已在场的，避免重复） */
     private availableLocalNpcIds: number[] = [];
     /** 获取地面 Y（屏幕坐标），让访客脚踩地面 */
-    private getGroundY: () => number;
+    private getGroundY: (x?: number) => number;
     /** GardenManager 事件取消订阅（S6：主人活动变化时重新决策） */
     private unsubscribeGarden: (() => void) | null = null;
     private readonly abortController = new AbortController();
@@ -87,7 +87,7 @@ export class VisitorManager {
     constructor(
         app: PIXI.Application,
         gardenManager: GardenManager,
-        getGroundY: () => number = () => window.innerHeight - 100,
+        getGroundY: (x?: number) => number = () => window.innerHeight - 100,
         parentLayer?: PIXI.Container,
         private readonly bench?: ParkBench,
         private readonly standingSpace?: StandingSpace,
@@ -255,7 +255,7 @@ export class VisitorManager {
             return;
         }
 
-        const avatar = new VisitorAvatar(this.app, visitor, view, this.layer, this.standingSpace);
+        const avatar = new VisitorAvatar(this.app, visitor, view, this.layer, this.standingSpace, this.getGroundY);
         avatar.onClick = (v) => this.handleVisitorClick(v.instanceId);
         this.onVisitorArrived?.(visitor);
 

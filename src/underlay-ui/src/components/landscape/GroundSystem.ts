@@ -28,8 +28,10 @@ export const generateGroundGeometry = (width: number, height: number): GroundGeo
     for (let i = 0; i < numSamples; i++) {
         const x = Math.min(i * SAMPLE_STEP, width);
         
-        const wave1 = Math.sin(x * 0.008) * 1.5;
-        const wave2 = Math.sin(x * 0.023 + 1.7) * 0.8;
+        // Whole periods keep the repeated strip continuous. Peak slope stays below 6%.
+        const phase = x / width * Math.PI * 2;
+        const wave1 = Math.sin(phase * 4) * 6;
+        const wave2 = Math.sin(phase * 9) * 1.5;
         const y = startY + wave1 + wave2;
 
         surfacePoints.push({ x, y });
@@ -154,6 +156,15 @@ export class GroundSystem {
 
     public getGroundY(screenHeight: number): number {
         return screenHeight - GroundSystem.SURFACE_OFFSET_FROM_BOTTOM - GroundSystem.SURFACE_START_Y_IN_TEXTURE;
+    }
+
+    public surfaceY(x: number, screenHeight: number): number {
+        const points = this.surfacePoints;
+        const width = GroundSystem.STRIP_WIDTH;
+        const u = ((x % width) + width) % width;
+        const i = Math.floor(u / points[1].x);
+        const a = points[i], b = points[i + 1];
+        return this.getGroundY(screenHeight) + a.y + (b.y - a.y) * (u - a.x) / (b.x - a.x);
     }
 
     public async setup(app: PIXI.Application) {

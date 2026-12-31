@@ -52,6 +52,7 @@ export class PhysicsSystem {
     private world: Matter.World
     private config: PhysicsConfig
     private groundBody: Matter.Body | null = null
+    private terrain: { x: number, y: number }[] = []
     private topWallBody: Matter.Body | null = null
     private leftWallBody: Matter.Body | null = null
     private rightWallBody: Matter.Body | null = null
@@ -235,28 +236,18 @@ export class PhysicsSystem {
             const p2 = surfacePoints[i + 1]
             maxPointY = Math.max(maxPointY, p1.y, p2.y)
 
-            // Use rectangle instead of fromVertices to avoid convex hull precision issues
-            // that cause gaps between adjacent trapezoids
-            const segWidth = p2.x - p1.x
-            const avgY = (p1.y + p2.y) / 2
-            const centerY = avgY + rectHeight / 2
-            const slopeAngle = Math.atan2(p2.y - p1.y, segWidth)
-
-            const rect = Matter.Bodies.rectangle(
-                (p1.x + p2.x) / 2,
-                centerY,
-                Math.hypot(segWidth, p2.y - p1.y), // diagonal length ensures full coverage
-                rectHeight,
-                {
+            // Vertical sides share an edge even on a slope. Rotating a deep rectangle
+            // around its centre would displace the contact surface horizontally.
+            const rect = Matter.Body.create({
+                    position: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y + rectHeight) / 2 },
+                    vertices: [p1, p2, { x: p2.x, y: p2.y + rectHeight }, { x: p1.x, y: p1.y + rectHeight }],
                     isStatic: true,
                     render: { visible: this.config.debug },
-                    angle: slopeAngle,
                     collisionFilter: {
                         category: CollisionCategories.GROUND,
                         mask: CollisionCategories.PET | CollisionCategories.BOUNDARY
                     }
-                }
-            )
+            })
 
             if (rect) {
                 parts.push(rect)
@@ -283,6 +274,7 @@ export class PhysicsSystem {
                 Matter.World.remove(this.world, this.groundBody)
             }
             this.groundBody = newGroundBody
+            this.terrain = surfacePoints
 
             // 创建安全网 (Safety Net)
             this.createSafetyNet(maxPointY)
@@ -492,7 +484,14 @@ export class PhysicsSystem {
     /**
      * 获取地面顶边的屏幕坐标Y
      */
-    getGroundTopScreenY(): number {
+    getGroundTopScreenY(x?: number): number {
+        if (x !== undefined && this.terrain.length > 1) {
+            const pts = this.terrain
+            const u = Math.max(pts[0].x, Math.min(x, pts[pts.length - 1].x))
+            const i = Math.min(pts.length - 2, Math.floor((u - pts[0].x) / (pts[1].x - pts[0].x)))
+            const a = pts[i], b = pts[i + 1]
+            return a.y + (b.y - a.y) * (u - a.x) / (b.x - a.x)
+        }
         if (this.groundBody) {
             const topYPhysics = this.groundBody.bounds.min.y
             const sp = this.physicsToScreen(0, topYPhysics)

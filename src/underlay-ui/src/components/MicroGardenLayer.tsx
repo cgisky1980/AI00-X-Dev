@@ -4,6 +4,7 @@ import { useUnderlayDesktop } from '@underlay/desktop/UnderlayDesktopContext';
 import { listen } from '@tauri-apps/api/event';
 import { GroundSystem, LAWN_FOOT_INSET } from './landscape/GroundSystem';
 import { ParkBench } from './landscape/ParkBench';
+import { loadGardenArt, mountLakeGarden } from './landscape/LakeGarden';
 import { BenchGrip } from './landscape/BenchGrip';
 import { GrassSystem } from './landscape/GrassSystem';
 import { SeasonButton } from './SeasonButton';
@@ -155,6 +156,21 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
         return () => { active = false; };
     }, [season, physicsReady]);
 
+    useEffect(() => {
+        if (season !== 'summer' || !physicsReady || !app || !bench) return;
+        let cancelled = false;
+        let dispose: (() => void) | undefined;
+        Promise.all([seasonUpdates.current, loadGardenArt()]).then(([, art]) => {
+            if (cancelled) return;
+            dispose = mountLakeGarden(app, groundSystemRef.current!, bench,
+                grassSystemRef.current!, flowerSystemRef.current!, art, vineSystemRef.current!);
+        }).catch(error => console.warn('[underlay] Using standard garden', error));
+        return () => {
+            cancelled = true;
+            dispose?.();
+        };
+    }, [season, physicsReady, app, bench]);
+
     // React to weather changes
     useEffect(() => {
         if (skySystemRef.current) {
@@ -191,7 +207,7 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
             const groundSystem = new GroundSystem();
             await groundSystem.setup(app);
             groundSystemRef.current = groundSystem;
-            const bench = new ParkBench();
+            const bench = new ParkBench(groundSystem);
             bench.resize(app.screen.width, app.screen.height);
             app.stage.addChild(bench.view);
             setBench(bench);
@@ -247,7 +263,7 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
                     const vMgr = new VisitorManager(
                         app,
                         gardenMgr,
-                        () => (physicsSystemRef.current?.getGroundTopScreenY() ?? window.innerHeight - 100)
+                        (x = 0) => groundSystem.surfaceY(x, app.screen.height)
                             + AVATAR_GROUND_SINK + LAWN_FOOT_INSET,
                         people,
                         bench,
@@ -267,24 +283,8 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
                 const screenW = app.screen.width;
                 const physicsPoints: { x: number, y: number }[] = [];
                 const step = 5;
-                const groundPhysicsPoints = groundSystem.physicsPoints;
-
                 for (let x = 0; x <= screenW + step; x += step) {
-                    const xTexture = x % GroundSystem.STRIP_WIDTH;
-                    let yTexture = 25;
-                    for (let j = 0; j < groundPhysicsPoints.length - 1; j++) {
-                        if (xTexture >= groundPhysicsPoints[j].x && xTexture <= groundPhysicsPoints[j + 1].x) {
-                            const p0 = groundPhysicsPoints[j];
-                            const p1 = groundPhysicsPoints[j + 1];
-                            const t = (xTexture - p0.x) / (p1.x - p0.x);
-                            yTexture = p0.y + (p1.y - p0.y) * t;
-                            break;
-                        }
-                    }
-                    physicsPoints.push({
-                        x: x,
-                        y: groundSystem.getGroundY(app.screen.height) + yTexture
-                    });
+                    physicsPoints.push({ x, y: groundSystem.surfaceY(x, app.screen.height) });
                 }
                 physics.updateGroundTerrain(physicsPoints);
             };
@@ -295,8 +295,10 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
             app.ticker.add((ticker) => {
                 time += ticker.deltaTime * 0.05;
                 physics.update(ticker.deltaTime);
-                grassSystem.update(time, app);
-                flowerSystem.update(time);
+                if (groundSystem.container.visible) {
+                    grassSystem.update(time, app);
+                    flowerSystem.update(time);
+                }
                 vineSystem.update(time);
                 skySystem.update(app, ticker, time);
                 gardenMgr?.update(ticker.deltaMS);

@@ -18,7 +18,9 @@ export class ParkBench {
     private screenWidth = 0;
     private horizontalPosition = 0.28;
 
-    constructor() {
+    private screenHeight = 0;
+
+    constructor(private readonly ground?: GroundSystem) {
         const g = this.view;
         g.zIndex = 8;
         g.ellipse(0, -1, HALF_SEAT, 4).fill({ color: 0x3e2723, alpha: 0.27 });
@@ -57,7 +59,7 @@ export class ParkBench {
         const seat: BenchSeat = {
             layout: () => ({
                 x: this.view.x + (index === 0 ? -SEAT_OFFSET : SEAT_OFFSET),
-                lawnY: this.view.y,
+                lawnY: this.ground?.surfaceY(this.view.x + (index === 0 ? -SEAT_OFFSET : SEAT_OFFSET), this.screenHeight) ?? this.view.y,
                 seatY: this.view.y - 34,
             }),
             release: () => { if (this.seats[index] === seat) this.seats[index] = undefined; },
@@ -68,9 +70,7 @@ export class ParkBench {
 
     resize(width: number, height: number): void {
         this.screenWidth = width;
-        const lawnY = height - GroundSystem.SURFACE_OFFSET_FROM_BOTTOM;
-        this.view.y = lawnY;
-        this.perch.y = lawnY - 74;
+        this.screenHeight = height;
         this.setX(width * this.horizontalPosition);
     }
 
@@ -83,5 +83,8 @@ export class ParkBench {
         const margin = Math.min(HALF_SEAT + 6, this.screenWidth / 2);
         this.view.x = Math.max(margin, Math.min(this.screenWidth - margin, x));
         this.perch.x = this.view.x;
+        this.view.y = this.ground?.surfaceY(this.view.x, this.screenHeight)
+            ?? this.screenHeight - GroundSystem.SURFACE_OFFSET_FROM_BOTTOM;
+        this.perch.y = this.view.y - 74;
     }
 }

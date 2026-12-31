@@ -3,7 +3,7 @@ import type { Platform } from '../physics/PhysicsSystem';
 import { clamp, crossedPlatform, findHop, foothold, GRAVITY, type Hop } from './platformMotion';
 
 interface AgentOptions {
-    getGroundY: () => number;
+    getGroundY: (x: number) => number;
     getPlatforms: () => readonly Platform[];
     intensity?: number;
 }
@@ -38,7 +38,7 @@ export class AppSpiritAgent {
     constructor(private readonly spirit: AppSpirit, private readonly options: AgentOptions) {
         const margin = Math.min(70, window.innerWidth / 2);
         this.x = randomBetween(margin, window.innerWidth - margin);
-        this.y = options.getGroundY();
+        this.y = options.getGroundY(this.x);
         this.facing = Math.random() < 0.5 ? -1 : 1;
         spirit.setFacing(this.facing);
         spirit.setIntensity(options.intensity ?? 0.5);
@@ -73,13 +73,13 @@ export class AppSpiritAgent {
         if (this.phase !== 'held') return;
         const margin = Math.min(12, window.innerWidth / 2);
         this.x = clamp(x, margin, window.innerWidth - margin);
-        const ground = this.options.getGroundY();
+        const ground = this.options.getGroundY(this.x);
         this.y = clamp(y, Math.min(78, ground), ground);
         this.spirit.root.position.set(this.x, this.y);
     }
 
     release(): void {
-        if (this.phase === 'held') this.startFlight(0, 0, this.options.getGroundY() - this.y > 130);
+        if (this.phase === 'held') this.startFlight(0, 0, this.options.getGroundY(this.x) - this.y > 130);
     }
 
     update(dtMS: number): void {
@@ -90,7 +90,7 @@ export class AppSpiritAgent {
         }
         const platforms = this.options.getPlatforms();
         const width = window.innerWidth;
-        const ground = this.options.getGroundY();
+        const ground = this.options.getGroundY(this.x);
         const margin = Math.min(12, width / 2);
         this.x = clamp(this.x, margin, width - margin);
         this.cooldown = Math.max(0, this.cooldown - dtMS);
@@ -118,6 +118,7 @@ export class AppSpiritAgent {
             const dx = this.walkTarget - this.x;
             const step = this.speed * dtMS / 1000;
             this.x += clamp(dx, -step, step);
+            if (!this.support) this.y = this.options.getGroundY(this.x);
             if (Math.abs(dx) <= step) this.finishWalk();
         } else {
             this.timer -= dtMS;

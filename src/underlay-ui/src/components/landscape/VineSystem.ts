@@ -45,6 +45,15 @@ interface FlowerInstance {
 }
 
 export class VineSystem {
+    private summerArt?: { soil: PIXI.Texture; lawn: PIXI.Texture; flowers: PIXI.Texture[] };
+    private readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
+
+    public setSummerArt(art?: typeof this.summerArt) {
+        this.summerArt = art;
+        for (const graphic of this.platformGraphics.values()) graphic.destroy({ children: true });
+        this.platformGraphics.clear();
+        this.refresh();
+    }
     private container: PIXI.Container;
     private platformGraphics: Map<string, PIXI.Container> = new Map();
     private grassTexture: PIXI.Texture | null = null;
@@ -86,6 +95,7 @@ export class VineSystem {
     }
 
     public update(time: number) {
+        if (this.motion.matches || document.hidden) time = 0;
         // Wind animation
         const wind = Math.sin(time * 2) * 0.1; // Gentle sway
         for (const container of this.platformGraphics.values()) {
@@ -238,6 +248,31 @@ export class VineSystem {
             soil.stroke({ color: palette.mineral, width: 1, cap: 'round' });
         }
         container.addChild(soil);
+
+        const art = this.currentSeason === 'summer' && this.summerArt;
+        if (art) {
+            const earth = new PIXI.TilingSprite({ texture: art.soil, width: w, height: 18 });
+            earth.position.set(-halfW, soilTopY - 2);
+            earth.tileScale.set(85 / art.soil.width, 38 / art.soil.height);
+            container.addChild(earth);
+            earth.mask = soil;
+            const grass = new PIXI.TilingSprite({ texture: art.lawn, width: 2 * span, height: PLATFORM_GRASS_HEIGHT });
+            grass.label = 'grass';
+            grass.tileScale.set(80 / art.lawn.width, PLATFORM_GRASS_HEIGHT / art.lawn.height);
+            grass.pivot.set(span, PLATFORM_GRASS_HEIGHT);
+            grass.y = GRASS_ROOT;
+            container.addChild(grass);
+            const count = Math.min(3, Math.floor(2 * span / 72));
+            for (let i = 0; i < count; i++) {
+                const sprite = new PIXI.Sprite(art.flowers[i % art.flowers.length]);
+                sprite.anchor.set(.5, 1);
+                sprite.scale.set((28 + rng() * 11) / sprite.texture.height);
+                sprite.position.set(-span + 2 * span * (i + 1) / (count + 1), GRASS_ROOT);
+                container.addChild(sprite);
+                flowers.push({ sprite, swaySpeed: 2 + rng(), swayOffset: rng() * Math.PI * 2 });
+            }
+            return container;
+        }
 
         if (config.hasGrass && this.grassTexture) {
             const grassY = GRASS_ROOT;

@@ -38,6 +38,7 @@ export class VisitorAvatar {
         private readonly target: AvatarRenderTarget,
         parentLayer?: PIXI.Container,
         standingSpace?: StandingSpace,
+        private readonly groundY?: (x: number) => number,
     ) {
         this.visitor = { ...visitor };
         this.standing = standingSpace?.track(() => this.visitor.x);
@@ -195,6 +196,10 @@ export class VisitorAvatar {
             if (!this.moveTarget && this.visitor.phase !== 'leaving' && this.standing?.needsSpace(this.visitor.x)) {
                 this.moveTo(this.visitor.x, this.visitor.y);
             }
+        }
+        if (this.groundY) {
+            this.setPosition(this.visitor.x, this.groundY(this.visitor.x));
+            if (this.moveTarget) this.moveTarget.y = this.groundY(this.moveTarget.x);
         }
         if (!this.moveTarget) return;
 
