@@ -45,11 +45,11 @@ interface FlowerInstance {
 }
 
 export class VineSystem {
-    private summerArt?: { soil: PIXI.Texture; blade: PIXI.Texture; flowers: PIXI.Texture[] };
+    private gardenArt?: { soil: PIXI.Texture; blade: PIXI.Texture; flowers: PIXI.Texture[] };
     private readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
 
-    public setSummerArt(art?: typeof this.summerArt) {
-        this.summerArt = art;
+    public setGardenArt(art?: typeof this.gardenArt) {
+        this.gardenArt = art;
         for (const graphic of this.platformGraphics.values()) graphic.destroy({ children: true });
         this.platformGraphics.clear();
         this.refresh();
@@ -252,7 +252,7 @@ export class VineSystem {
         }
         container.addChild(soil);
 
-        const art = this.currentSeason === 'summer' && this.summerArt;
+        const art = this.gardenArt;
         if (art) {
             const earth = new PIXI.TilingSprite({ texture: art.soil, width: w, height: 18 });
             earth.position.set(-halfW, soilTopY - 2);
@@ -273,7 +273,7 @@ export class VineSystem {
                 leaf.anchor.set(.5, 1);
                 leaf.position.set(x, GRASS_ROOT + 2);
                 leaf.width = 4 + rng() * 4;
-                leaf.height = 2 + edge * (6 + rng() * 10 + 5 * Math.cos(x / 29 + start));
+                leaf.height = 2 + edge * (winter ? 2 + rng() * 6 : 6 + rng() * 10 + 5 * Math.cos(x / 29 + start));
                 leaf.rotation = (rng() - .5) * .9;
                 if (leaf.rotation < 0) leaf.scale.x *= -1;
                 (leaf.height < 10 ? near : container).addChild(leaf);

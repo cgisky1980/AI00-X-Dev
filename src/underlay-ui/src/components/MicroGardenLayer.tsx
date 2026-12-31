@@ -157,10 +157,10 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
     }, [season, physicsReady]);
 
     useEffect(() => {
-        if (season !== 'summer' || !physicsReady || !app || !bench) return;
+        if (!physicsReady || !app || !bench) return;
         let cancelled = false;
         let dispose: (() => void) | undefined;
-        Promise.all([seasonUpdates.current, loadGardenArt()]).then(([, art]) => {
+        Promise.all([seasonUpdates.current, loadGardenArt(season)]).then(([, art]) => {
             if (cancelled) return;
             dispose = mountLakeGarden(app, groundSystemRef.current!, bench,
                 grassSystemRef.current!, flowerSystemRef.current!, art, vineSystemRef.current!);

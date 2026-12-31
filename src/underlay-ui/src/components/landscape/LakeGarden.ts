@@ -4,7 +4,7 @@ import type { ParkBench } from './ParkBench';
 import type { FlowerSystem } from './FlowerSystem';
 import type { GrassSystem } from './GrassSystem';
 import type { VineSystem } from './VineSystem';
-import { meadowRandom, meadow as palette } from './seasons';
+import { meadowRandom, meadow as palette, type Season } from './seasons';
 import { GrassContact, compress } from './GrassContact';
 import benchUrl from './lake/bench.webp';
 import lamp from './lake/lamp.webp';
@@ -22,23 +22,40 @@ import lupine from './lake/lupine.webp';
 import cosmos from './lake/cosmos.webp';
 import coreopsis from './lake/coreopsis.webp';
 
-const blooms = [daisy, poppy, lupine, cosmos, coreopsis];
-const foliage = [fern, willow, oats, hosta, foxtail];
-const urls = [benchUrl, lamp, rocks, ...blooms, ...foliage];
+const seasonal = import.meta.glob<string>('./lake/*/*.webp', { eager: true, query: '?url', import: 'default' });
+function gardenUrls(season: Season) {
+    if (season === 'summer') return {
+        benchUrl, lamp, rocks, earth, meadow, hosta,
+        blooms: [daisy, poppy, lupine, cosmos, coreopsis],
+        foliage: [fern, willow, oats, hosta, foxtail],
+    };
+    const asset = (name: string) => seasonal[`./lake/${season}/${name}.webp`];
+    return {
+        benchUrl: asset('bench'), lamp: asset('lamp'), rocks: asset('rocks'),
+        earth: asset('earth'), meadow: asset('meadow'), hosta: asset('hosta'),
+        blooms: ['daisy', 'cluster', 'cup', 'cosmos', season === 'winter' ? 'fruit' : 'star'].map(asset),
+        foliage: ['fern', 'tree', 'oats', 'hosta', 'foxtail'].map(asset),
+    };
+}
 
-export async function loadGardenArt() {
+export async function loadGardenArt(season: Season) {
+    const assets = gardenUrls(season);
+    const { earth, meadow, benchUrl, lamp, rocks, blooms, foliage } = assets;
+    const urls = [benchUrl, lamp, rocks, ...blooms, ...foliage];
     const images = await Promise.all([earth, meadow, ...urls].map(async url => {
         const image = new Image();
         image.src = url;
         await image.decode();
         return image;
     }));
-    return { soil: images[0], lawn: images[1], sprites: images.slice(2) };
+    return { season, assets, urls, soil: images[0], lawn: images[1], sprites: images.slice(2) };
 }
 
-/** Replace only the summer artwork. Physics, bench reservations and weather stay mounted. */
+/** Physics, bench reservations and weather stay mounted across seasons. */
 export function mountLakeGarden(app: Application, ground: GroundSystem, bench: ParkBench,
     grass: GrassSystem, flowers: FlowerSystem, art: Awaited<ReturnType<typeof loadGardenArt>>, vines: VineSystem) {
+    const { season, urls, assets: { benchUrl, lamp, rocks, blooms, foliage, hosta } } = art;
+    const winter = season === 'winter';
     const back = new Container({ zIndex: -10, label: 'lake-bank' });
     const front = new Container({ zIndex: 20, label: 'lake-flowers' });
     const seat = new Container({ zIndex: 8, label: 'lake-seat' });
@@ -72,7 +89,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
     bladeCanvas.width = 32;
     bladeCanvas.height = 96;
     const pen = bladeCanvas.getContext('2d')!;
-    const green = palette.summer;
+    const green = palette[season];
     const fill = pen.createLinearGradient(0, 96, 0, 0);
     fill.addColorStop(0, green.shade);
     fill.addColorStop(.55, green.blades[0]);
@@ -146,7 +163,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
             layer.addChild(sprite);
             return sprite;
         }
-        const garden = meadowRandom(87);
+        const garden = meadowRandom({ spring: 43, summer: 87, autumn: 59, winter: 108 }[season]);
         // Cycle through every species before repeating, avoiding adjacent duplicates.
         function picker(species: string[]) {
             const bag: string[] = [];
@@ -183,7 +200,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
             const sprite = new Sprite(blade);
             sprite.anchor.set(.5, 1);
             sprite.position.set(x, heightAt(x) + 15 + random() * 3);
-            sprite.height = 13 + random() * 16 + 5 * Math.sin(x / 29);
+            sprite.height = (winter ? 10 + random() * 12 : 13 + random() * 16) + 5 * Math.sin(x / 29);
             sprite.width = 5 + random() * 6;
             const lean = (random() - .5) * .85;
             if (lean < 0) sprite.scale.x *= -1;
@@ -199,7 +216,8 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
         lantern.alpha = .45;
         lantern.blendMode = 'add';
         back.addChild(lantern);
-        for (let i = 0; i < width / 48; i++) {
+        const fireflies = season === 'summer' ? width / 48 : 0;
+        for (let i = 0; i < fireflies; i++) {
             const light = new Sprite(glow);
             light.anchor.set(.5);
             light.scale.set(.22);
@@ -238,7 +256,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
     layout();
     update();
     const soilTexture = Texture.from(art.soil, true);
-    vines.setSummerArt({ soil: soilTexture, blade, flowers: blooms.map(url => textures.get(url)!) });
+    vines.setGardenArt({ soil: soilTexture, blade, flowers: blooms.map(url => textures.get(url)!) });
     original(false);
     app.stage.addChild(back, seat, front);
     app.renderer.on('resize', layout);
@@ -248,7 +266,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
         app.ticker.remove(update);
         app.renderer.off('resize', layout);
         original(true);
-        vines.setSummerArt();
+        vines.setGardenArt();
         soilTexture.destroy(true);
         clearBank();
         blade.destroy(true);
