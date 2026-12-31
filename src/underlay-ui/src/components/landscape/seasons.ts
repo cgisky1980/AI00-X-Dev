@@ -12,7 +12,7 @@ export const meadow = {
         earth: '#5d4037', deep: '#3e2723', mineral: '#8d6e63', flowers: ['#fde047', '#fff8e6', '#e97865', '#829bdb'],
     },
     autumn: {
-        blades: ['#b8860b', '#c9956c', '#d4a574'], shade: '#8b6914', turf: '#c9956c',
+        blades: ['#7d893e', '#ae8247', '#dabb76'], shade: '#40532e', turf: '#888544',
         earth: '#6d4c41', deep: '#4e342e', mineral: '#c9956c', flowers: ['#daa520', '#dd8751', '#bc706a', '#efcb8f'],
     },
     winter: {

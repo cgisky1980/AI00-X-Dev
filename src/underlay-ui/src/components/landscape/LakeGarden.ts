@@ -34,7 +34,7 @@ function gardenUrls(season: Season) {
         benchUrl: asset('bench'), lamp: asset('lamp'), rocks: asset('rocks'),
         earth: asset('earth'), meadow: asset('meadow'), hosta: asset('hosta'),
         blooms: ['daisy', 'cluster', 'cup', 'cosmos', season === 'winter' ? 'fruit' : 'star'].map(asset),
-        foliage: ['fern', 'tree', 'oats', 'hosta', 'foxtail'].map(asset),
+        foliage: ['fern', season === 'autumn' ? 'sprigs' : 'tree', 'oats', 'hosta', 'foxtail'].map(asset),
     };
 }
 
@@ -185,7 +185,8 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
         }
         for (let x = 28; x < width; x += 285 + garden() * 158) {
             const tall = leaf();
-            plant(back, tall, x, (tall === hosta ? 63 : 91) + garden() * 34);
+            const low = tall === hosta || (season === 'autumn' && tall === foliage[1]);
+            plant(back, tall, x, (low ? 63 : 91) + garden() * 34);
             const side = garden() < .5 ? -1 : 1;
             plant(back, leaf(), x + side * (52 + garden() * 34), 52 + garden() * 33);
             if (garden() < .6) place(back, rocks, x - side * 46, 35 + garden() * 26);
