@@ -19,7 +19,7 @@ for (const w of config.app.windows) {
   w.url = w.url.replace(':2100/', ':2110/');
 }
 config.plugins.updater.endpoints = config.plugins.updater.endpoints.map(url =>
-  url.replace('releases/latest/download/', 'releases/download/desktop-beta/'));
+  url.replace('AI00-X/releases/latest/download/', 'AI00-X-Dev/releases/download/desktop-beta/'));
 const deb = config.bundle.linux.deb;
 deb.files = Object.fromEntries(Object.entries(deb.files).map(([dest, src]) =>
   [dest.replace('ai00-x-desktop.png', 'ai00-x-desktop-beta.png'), src]));

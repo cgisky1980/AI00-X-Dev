@@ -106,7 +106,8 @@ if (process.argv[3] === '--verify') {
     latest.channel=channel;
     const update = latest.platforms[platform];
     const asset = decodeURIComponent(new URL(update.url).pathname.split('/').pop());
-    assert.equal(update.url,'https://github.com/cgisky1980/AI00-X/releases/download/'+tag+'/'+encodeURIComponent(asset));
+    const repo = beta ? 'cgisky1980/AI00-X-Dev' : 'cgisky1980/AI00-X';
+    assert.equal(update.url,`https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(asset)}`);
     assert(update.signature && update.signature===readFileSync(files.get(asset+'.sig'),'utf8').trim());
     // macOS updater archives can have identical names on Intel and Apple Silicon.
     const name = matrix+'-'+asset.replace(/[^A-Za-z0-9._-]/g,'-');

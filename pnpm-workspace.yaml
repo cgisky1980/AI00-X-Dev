@@ -16,3 +16,4 @@ packages:
   - "packages/aa-avatar-packs"
   - "tools/*"
   - "!tools/publisher"
+  - "!tools/avatar-action-studio"

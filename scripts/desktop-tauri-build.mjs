@@ -313,7 +313,8 @@ async function buildUpdaterManifest(dist, pkg) {
   }
 
   const platform = platformId();
-  const repo = 'cgisky1980/AI00-X';
+  const repo = process.env.AI00_BETA === '1' || process.env.UPDATER_RELEASE_TAG === 'nightly'
+    ? 'cgisky1980/AI00-X-Dev' : 'cgisky1980/AI00-X';
   // 正式发布走 v{version} tag；nightly 构建产物上传到 `nightly` tag 的
   // prerelease，需通过 UPDATER_RELEASE_TAG 覆盖，否则 latest.json 的下载
   // URL 指向不存在的 release，客户端自动更新会 404。

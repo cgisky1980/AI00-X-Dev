@@ -67,7 +67,8 @@ async fn latest(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>,
                 }
                 let tag = format!("v{v}");
                 if !u.download_url.as_str().starts_with(&format!(
-                    "https://github.com/cgisky1980/AI00-X/releases/download/{tag}/"
+                    "https://github.com/{}/releases/download/{tag}/",
+                    crate::channels::REPOSITORY
                 )) {
                     return None;
                 }

@@ -150,3 +150,8 @@ src/web-ui/src/app/member-chat/community/__*.cjs
 
 # Local release console
 /tools/publisher/
+/tools/avatar-action-studio/
+/packages/aa-avatar-packs/scripts/build-action-preview.ts
+/packages/aa-avatar-packs/scripts/check-action-preview.ts
+/test/
+/patches/llama-cpp/

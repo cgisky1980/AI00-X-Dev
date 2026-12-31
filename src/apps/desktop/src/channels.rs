@@ -4,8 +4,13 @@ use std::{path::Path, time::Duration};
 use tokio::io::AsyncWriteExt;
 
 pub const BETA: bool = option_env!("AI00_BETA").is_some();
+pub const REPOSITORY: &str = if BETA {
+    "cgisky1980/AI00-X-Dev"
+} else {
+    "cgisky1980/AI00-X"
+};
 pub const RELEASE_BASE: &str = if BETA {
-    "https://github.com/cgisky1980/AI00-X/releases/download/desktop-beta"
+    "https://github.com/cgisky1980/AI00-X-Dev/releases/download/desktop-beta"
 } else {
     "https://github.com/cgisky1980/AI00-X/releases/latest/download"
 };
@@ -29,7 +34,7 @@ pub fn accepts(meta: &Value) -> bool {
 }
 fn sources(channel: &str) -> Vec<String> {
     vec![
-        format!("https://github.com/cgisky1980/AI00-X/releases/download/{channel}"),
+        format!("https://github.com/{REPOSITORY}/releases/download/{channel}"),
         format!("{}/{channel}", MIRRORS[0]),
         format!("{}/{channel}", MIRRORS[1]),
     ]
@@ -193,6 +198,9 @@ mod channel_tests {
             assert_eq!(accepts(&serde_json::json!({"channel":marker})), allowed);
         }
         assert_eq!(accepts(&serde_json::json!({})), !BETA);
+        assert_eq!(REPOSITORY.ends_with("-Dev"), BETA);
+        assert!(RELEASE_BASE.starts_with(&format!("https://github.com/{REPOSITORY}/")));
+        assert!(sources("engine")[0].starts_with(&format!("https://github.com/{REPOSITORY}/")));
         assert_eq!(RELEASE_BASE.contains("desktop-beta"), BETA);
         assert!(MIRRORS.iter().all(|base| base.ends_with("/beta") == BETA));
     }
