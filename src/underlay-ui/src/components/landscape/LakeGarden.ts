@@ -4,7 +4,7 @@ import type { ParkBench } from './ParkBench';
 import type { FlowerSystem } from './FlowerSystem';
 import type { GrassSystem } from './GrassSystem';
 import type { VineSystem } from './VineSystem';
-import { meadowRandom } from './seasons';
+import { meadowRandom, meadow as palette } from './seasons';
 import { GrassContact, compress } from './GrassContact';
 import benchUrl from './lake/bench.webp';
 import lamp from './lake/lamp.webp';
@@ -59,7 +59,23 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const plants: Sprite[] = [];
     const lights: Sprite[] = [];
-    const tufts: { sprite: Sprite; scale: number; pressure: number }[] = [];
+    // Transparent, tapered blades pivot at a single root. Soil never moves with them.
+    const bladeCanvas = document.createElement('canvas');
+    bladeCanvas.width = 32;
+    bladeCanvas.height = 96;
+    const pen = bladeCanvas.getContext('2d')!;
+    const green = palette.summer;
+    const fill = pen.createLinearGradient(0, 96, 0, 0);
+    fill.addColorStop(0, green.shade);
+    fill.addColorStop(.55, green.blades[0]);
+    fill.addColorStop(1, green.blades[2]);
+    pen.fillStyle = fill;
+    pen.moveTo(7, 96);
+    pen.quadraticCurveTo(3, 42, 31, 0);
+    pen.quadraticCurveTo(16, 42, 24, 96);
+    pen.fill();
+    const blade = Texture.from(bladeCanvas, true);
+    const tufts: { sprite: Sprite; lean: number; pressure: number }[] = [];
     const halo = document.createElement('canvas');
     halo.width = halo.height = 64;
     const brush = halo.getContext('2d')!;
@@ -113,7 +129,9 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
             back.addChild(sprite);
         }
         function place(layer: Container, url: string, x: number, height: number, depth = 6) {
-            const sprite = new Sprite(textures.get(url));
+            const texture = textures.get(url);
+            if (!texture) throw new Error('Missing garden artwork: ' + url);
+            const sprite = new Sprite(texture);
             sprite.anchor.set(.5, 1);
             sprite.scale.set(height / sprite.texture.height);
             sprite.position.set(x, heightAt(x) + depth);
@@ -130,10 +148,19 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
             plants.push(place(front, near, x + 202 + random() * 65, 52 + random() * 19, 18));
             plants.push(place(front, daisy, x + 122, 35 + random() * 13, 14));
         }
-        for (let x = 0; x < width + 18; x += 18) {
-            const sprite = place(front, meadow, x, 30 + random() * 13, 20);
-            sprite.width = 39 + random() * 18;
-            tufts.push({ sprite, scale: sprite.scale.y, pressure: 0 });
+        const blades = new Container({ label: 'foreground-blades' });
+        front.addChildAt(blades, 0);
+        for (let x = 0; x < width; x += 1 + random() * 2) {
+            const sprite = new Sprite(blade);
+            sprite.anchor.set(.5, 1);
+            sprite.position.set(x, heightAt(x) + 15 + random() * 3);
+            sprite.height = 13 + random() * 16 + 5 * Math.sin(x / 29);
+            sprite.width = 5 + random() * 6;
+            const lean = (random() - .5) * .85;
+            if (lean < 0) sprite.scale.x *= -1;
+            sprite.alpha = .65 + random() * .35;
+            blades.addChild(sprite);
+            tufts.push({ sprite, lean, pressure: 0 });
         }
         const post = place(back, lamp, width * .776, 265);
         const lantern = new Sprite(glow);
@@ -168,10 +195,10 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
         const t = still ? 0 : performance.now() / 1000;
         for (const tuft of tufts) {
             const s = tuft.sprite;
-            const load = GrassContact.pressure(s.x, s.y - 16);
+            const load = GrassContact.bend(s.x, s.y - 14);
             tuft.pressure = still ? 0 : compress(tuft.pressure, load, app.ticker.deltaMS / 1000);
-            s.scale.y = tuft.scale * (1 - tuft.pressure * .42);
-            s.skew.x = .065 * Math.sin(t * 2 - s.x * .018) + tuft.pressure * .46;
+            s.rotation = tuft.lean * (1 - Math.abs(tuft.pressure)) + tuft.pressure * 1.23
+                + .08 * Math.sin(t * 2 - s.x * .018);
         }
         for (const p of plants) p.skew.x = .05 * Math.sin(t * 1.7 - p.x * .008);
         lights.forEach((light, i) => {
@@ -182,8 +209,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
     layout();
     update();
     const soilTexture = Texture.from(art.soil, true);
-    const lawnTexture = Texture.from(art.lawn, true);
-    vines.setSummerArt({ soil: soilTexture, lawn: lawnTexture, flowers: [textures.get(daisy)!, textures.get(poppy)!] });
+    vines.setSummerArt({ soil: soilTexture, blade, flowers: [textures.get(daisy)!, textures.get(poppy)!] });
     original(false);
     app.stage.addChild(back, seat, front);
     app.renderer.on('resize', layout);
@@ -194,8 +220,8 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
         original(true);
         vines.setSummerArt();
         soilTexture.destroy(true);
-        lawnTexture.destroy(true);
         clearBank();
+        blade.destroy(true);
         chair.texture.destroy(false);
         for (const { leg } of legs) leg.texture.destroy(false);
         for (const layer of [back, seat, front]) layer.destroy({ children: true });

@@ -1,4 +1,4 @@
-/** Screen-space feet shared by the lawn and the smaller widget platforms. */
+/** Screen-space contacts for the desktop lawn. */
 const feet = new Set<GrassContact>();
 
 export class GrassContact {
@@ -15,17 +15,19 @@ export class GrassContact {
         feet.delete(this);
     }
 
-    static pressure(x: number, y: number) {
+    static bend(x: number, y: number) {
         let pressure = 0;
         for (const foot of feet) {
-            if (Math.abs(y - foot.y) > 8) continue;
-            pressure = Math.max(pressure, 1 - Math.abs(x - foot.x) / 31);
+            if (Math.abs(y - foot.y) > 12) continue;
+            const dx = x - foot.x;
+            const strength = Math.min(1, (36 - Math.abs(dx)) / 22);
+            if (strength > Math.abs(pressure)) pressure = dx < 0 ? -strength : strength;
         }
         return pressure;
     }
 }
 
 export function compress(current: number, target: number, seconds: number) {
-    const rate = target > current ? 22 : 5;
+    const rate = Math.abs(target) >= Math.abs(current) ? 22 : 5;
     return current + (target - current) * (1 - Math.exp(-rate * seconds));
 }
