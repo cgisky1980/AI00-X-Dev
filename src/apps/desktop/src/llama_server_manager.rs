@@ -421,7 +421,7 @@ struct LlamaServerManager {
     child: tokio::sync::Mutex<Option<Child>>,
     /// 当前加载的 GGUF 路径（模型切换判定）。
     model_path: std::sync::Mutex<Option<String>>,
-    observed: AtomicU64,
+    observed: std::sync::Mutex<crate::vram_planner::Cursor>,
     plan: std::sync::Mutex<Option<(crate::vram_planner::Plan, crate::vram_planner::Meter)>>,
     port: AtomicU16,
     /// 最近一次使用时间（ms since epoch；空闲退出判定）。
@@ -456,7 +456,7 @@ fn init_manager(
             display_name,
             child: tokio::sync::Mutex::new(None),
             model_path: std::sync::Mutex::new(None),
-            observed: AtomicU64::new(0),
+            observed: Default::default(),
             plan: std::sync::Mutex::new(None),
             port: AtomicU16::new(0),
             last_used_ms: AtomicU64::new(0),
@@ -513,19 +513,9 @@ async fn confirmed_idle(m: &LlamaServerManager) -> bool {
     let Ok(stats) = res.json::<serde_json::Value>().await else {
         return false;
     };
-    if let Some(last) = stats["recent"].as_array().and_then(|r| r.last()) {
-        let n = stats["requests"].as_u64().unwrap_or_default();
-        if m.observed.swap(n, Ordering::Relaxed) != n {
-            if let Ok(plan) = m.plan.lock() {
-                if let Some((_, meter)) = plan.as_ref() {
-                    meter.request(
-                        (last["prefill_ms"].as_f64().unwrap_or_default()
-                            + last["decode_ms"].as_f64().unwrap_or_default())
-                            as u64,
-                        last["completion_tokens"].as_u64().unwrap_or_default(),
-                    );
-                }
-            }
+    if let (Ok(mut cursor), Ok(slot)) = (m.observed.lock(), m.plan.lock()) {
+        if let Some((plan, meter)) = slot.as_ref() {
+            cursor.observe(&stats, plan, meter);
         }
     }
     idle_stats(&stats)
@@ -538,12 +528,21 @@ fn idle_stats(stats: &serde_json::Value) -> bool {
 fn spawn_idle_monitor(m: &'static LlamaServerManager) {
     tokio::spawn(async move {
         loop {
-            tokio::time::sleep(Duration::from_secs(30)).await;
+            tokio::time::sleep(Duration::from_secs(5)).await;
             let Ok(_guard) = m.ensure_lock.try_lock() else {
                 continue;
             };
-            let running = m.child.lock().await.is_some();
-            if !running {
+            let running = m.child.lock().await.as_mut().map(|c| c.try_wait());
+            if matches!(running, Some(Ok(Some(_)))) {
+                if let Ok(slot) = m.plan.lock() {
+                    if let Some((plan, _)) = slot.as_ref() {
+                        plan.block_trial();
+                    }
+                }
+                stop_internal(m).await;
+                continue;
+            }
+            if running.is_none() {
                 continue;
             }
             let last = m.last_used_ms.load(Ordering::SeqCst);
@@ -554,6 +553,9 @@ fn spawn_idle_monitor(m: &'static LlamaServerManager) {
                 0 => last != 0 && idle_secs >= 30, // 用后尽快卸（下一轮询）
                 ka => last != 0 && idle_secs >= ka as u64,
             };
+            if !expired && idle_secs > 35 {
+                continue;
+            }
             if !confirmed_idle(m).await {
                 m.last_used_ms.store(now_ms(), Ordering::SeqCst);
                 continue;
@@ -587,15 +589,14 @@ pub(crate) fn running_plan(path: &Path) -> Option<crate::vram_planner::Plan> {
 async fn stop_internal(m: &LlamaServerManager) {
     let was_running = m.child.lock().await.is_some();
     if let Some(mut child) = m.child.lock().await.take() {
-        let change = crate::vram_planner::Change::start();
-        let before = crate::vram_monitor::query_vram(None);
+        if let Ok(slot) = m.plan.lock() {
+            if let Some((_, meter)) = slot.as_ref() {
+                meter.unregister(m.engine_id);
+            }
+        }
         let _ = child.kill().await;
         if let Ok(mut slot) = m.plan.lock() {
-            if let Some((_, meter)) = slot.take() {
-                if change.isolated() {
-                    meter.release(before);
-                }
-            }
+            slot.take();
         }
     }
     let old_path = m.model_path.lock().ok().and_then(|mut guard| guard.take());
@@ -739,12 +740,20 @@ pub async fn ensure_llama_server(gguf_path: &str) -> Result<String, String> {
     register_with_vram_manager();
     let overrides = crate::gguf_context::overrides_map().await;
     let setting = overrides.get(&crate::gguf_context::path_key(Path::new(gguf_path)));
-    let result = match ensure_once(gguf_path, setting, false).await {
+    let mut initial = ensure_once(gguf_path, setting, false, false).await;
+    if initial
+        .as_ref()
+        .is_err_and(|e| e.starts_with("Trial startup:"))
+    {
+        log::warn!("[planner] optional acceleration unavailable, restoring baseline GPU settings");
+        initial = ensure_once(gguf_path, setting, false, true).await;
+    }
+    let result = match initial {
         Ok(url) => Ok(url),
         Err(first_err) => {
             if setting.is_none() && first_err.starts_with("GPU startup:") {
                 log::warn!("[planner] {first_err}, retrying on CPU");
-                ensure_once(gguf_path, setting, true).await
+                ensure_once(gguf_path, setting, true, true).await
             } else {
                 Err(first_err)
             }
@@ -763,6 +772,7 @@ async fn ensure_once(
     gguf_path: &str,
     setting: Option<&ai00_x_core::service::config::GgufOverride>,
     force_cpu: bool,
+    baseline: bool,
 ) -> Result<String, String> {
     let m = manager_for_path(gguf_path);
     let _guard = m.ensure_lock.lock().await;
@@ -811,7 +821,7 @@ async fn ensure_once(
     // 上下文：自动（按显卡总显存分档）或每模型手动覆盖；元数据不可读时回退 0。
     let custom = crate::gguf_context::options(setting, &launch.meta);
     let automatic = custom.is_none();
-    let opts = custom.clone().unwrap_or_default();
+    let mut opts = custom.clone().unwrap_or_default();
     let file_bytes = crate::gguf_context::weights_bytes(Path::new(gguf_path));
     // 多模态投影权重（mmproj）与主模型一起驻留显存，预算/估算都要计入。
     let mmproj = find_mmproj(Path::new(gguf_path));
@@ -820,7 +830,6 @@ async fn ensure_once(
         .and_then(|p| std::fs::metadata(p).ok())
         .map(|md| md.len())
         .unwrap_or(0);
-    let change = crate::vram_planner::Change::start();
     let snapshot = crate::vram_planner::Snapshot::read();
     let mut plan = crate::vram_planner::plan(
         &snapshot,
@@ -830,6 +839,13 @@ async fn ensure_once(
         mmproj_bytes,
         custom.as_ref(),
     );
+    if baseline {
+        plan.reset_tuning();
+    }
+    if automatic {
+        opts.mtp = plan.mode == crate::vram_planner::Mode::Mtp;
+        opts.kvmem = plan.mode == crate::vram_planner::Mode::Kvmem;
+    }
     if force_cpu {
         plan.gpu = false;
         plan.estimate_mb = 0;
@@ -852,7 +868,7 @@ async fn ensure_once(
             ));
         }
     }
-    let meter = snapshot.begin(&plan.profile, gpu);
+    let mut meter = snapshot.begin(&plan.profile, gpu);
     log::info!("[ai00-engine] auto={automatic} plan={plan:?}");
     let port = pick_free_port()?;
     let mut cmd = process_manager::create_tokio_command(exe.to_string_lossy().as_ref());
@@ -948,6 +964,10 @@ async fn ensure_once(
 
     // 早期退出检测（端口冲突/参数错误等）：进程已死则立即报错
     if child.id().is_none() {
+        if plan.mode != crate::vram_planner::Mode::Plain {
+            plan.block_trial();
+            return Err("Trial startup: engine exited".into());
+        }
         return Err("ai00-engine exited immediately (see app log)".into());
     }
 
@@ -977,12 +997,19 @@ async fn ensure_once(
     if let Err(e) = wait_ready(port, engine_timeout_secs, &mut child).await {
         meter.failed();
         let _ = child.kill().await;
+        if plan.mode != crate::vram_planner::Mode::Plain {
+            plan.block_trial();
+            return Err(format!("Trial startup: {e}"));
+        }
         return Err(if gpu { format!("GPU startup: {e}") } else { e });
     }
 
-    meter.ready(&change);
-    meter.register(m.engine_id, plan.expert_mb);
-    m.observed.store(0, Ordering::Relaxed);
+    let pid = child.id().ok_or("engine exited before registration")?;
+    meter.ready(pid);
+    meter.register(m.engine_id, plan.expert_mb, pid);
+    if let Ok(mut cursor) = m.observed.lock() {
+        *cursor = Default::default();
+    }
     if let Ok(mut active) = m.plan.lock() {
         *active = Some((plan, meter));
     }

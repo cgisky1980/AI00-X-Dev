@@ -15,18 +15,16 @@ unsafe impl Send for Sampler {}
 
 impl Sampler {
     pub(super) fn new() -> Option<Self> {
+        Self::open(w!(r"\GPU Engine(*)\Utilization Percentage"))
+    }
+    fn open(path: PCWSTR) -> Option<Self> {
         let mut sampler = Self {
             query: PDH_HQUERY::default(),
             counter: PDH_HCOUNTER::default(),
         };
         unsafe {
             if PdhOpenQueryW(PCWSTR::null(), 0, &mut sampler.query) != 0
-                || PdhAddEnglishCounterW(
-                    sampler.query,
-                    w!(r"\GPU Engine(*)\Utilization Percentage"),
-                    0,
-                    &mut sampler.counter,
-                ) != 0
+                || PdhAddEnglishCounterW(sampler.query, path, 0, &mut sampler.counter) != 0
             {
                 return None;
             }
@@ -37,6 +35,20 @@ impl Sampler {
     }
 
     pub(super) fn sample(&mut self) -> Option<f32> {
+        let mut engines = HashMap::<String, f64>::new();
+        for (name, usage) in self.values()? {
+            if let Some((_, engine)) = name.split_once("_luid_") {
+                let engine = engine.split('#').next().unwrap_or(engine);
+                *engines.entry(engine.to_owned()).or_default() += usage;
+            }
+        }
+        engines
+            .into_values()
+            .reduce(f64::max)
+            .map(|usage| usage.min(100.0) as f32)
+    }
+
+    fn values(&mut self) -> Option<Vec<(String, f64)>> {
         unsafe {
             if PdhCollectQueryData(self.query) != 0 {
                 return None;
@@ -69,7 +81,7 @@ impl Sampler {
                 return None;
             }
 
-            let mut engines = HashMap::<String, f64>::new();
+            let mut values = Vec::new();
             for item in buffer.iter().take(count as usize) {
                 if item.FmtValue.CStatus > 1 || item.szName.is_null() {
                     continue;
@@ -77,21 +89,12 @@ impl Sampler {
                 let Ok(name) = item.szName.to_string() else {
                     continue;
                 };
-                let Some((_, engine)) = name.split_once("_luid_") else {
-                    continue;
-                };
-                let engine = engine.split('#').next().unwrap_or(engine);
                 let usage = item.FmtValue.Anonymous.doubleValue;
                 if usage.is_finite() && usage >= 0.0 {
-                    *engines.entry(engine.to_owned()).or_default() += usage;
+                    values.push((name, usage));
                 }
             }
-            // Sum processes on the same engine, then report the busiest engine
-            // across adapters, like the Windows Task Manager summary.
-            engines
-                .into_values()
-                .reduce(f64::max)
-                .map(|usage| usage.min(100.0) as f32)
+            Some(values)
         }
     }
 }
@@ -101,5 +104,49 @@ impl Drop for Sampler {
         if !self.query.0.is_null() {
             unsafe { PdhCloseQuery(self.query) };
         }
+    }
+}
+
+pub(crate) fn process_memory() -> HashMap<u32, u64> {
+    static QUERY: std::sync::Mutex<Option<Sampler>> = std::sync::Mutex::new(None);
+    let Ok(mut query) = QUERY.lock() else {
+        return HashMap::new();
+    };
+    if query.is_none() {
+        *query = Sampler::open(w!(r"\GPU Process Memory(*)\Dedicated Usage"));
+    }
+    let Some(values) = query.as_mut().and_then(Sampler::values) else {
+        *query = None;
+        return HashMap::new();
+    };
+    by_pid(values)
+}
+fn by_pid(values: Vec<(String, f64)>) -> HashMap<u32, u64> {
+    let mut usage = HashMap::<u32, u64>::new();
+    for (name, bytes) in values {
+        let Some(pid) = name
+            .strip_prefix("pid_")
+            .and_then(|v| v.split_once("_luid_"))
+            .and_then(|(p, _)| p.parse().ok())
+        else {
+            continue;
+        };
+        let total = usage.entry(pid).or_default();
+        *total = total.saturating_add(bytes as u64);
+    }
+    usage
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn unrelated_processes_do_not_inflate_engine_usage() {
+        let usage = super::by_pid(vec![
+            ("pid_12_luid_a_phys_0".into(), 10.),
+            ("pid_12_luid_b_phys_0".into(), 2.),
+            ("pid_123_luid_a_phys_0".into(), 999.),
+            ("_Total".into(), 1011.),
+        ]);
+        assert_eq!(usage.get(&12), Some(&12));
+        assert_eq!(usage.len(), 2);
     }
 }

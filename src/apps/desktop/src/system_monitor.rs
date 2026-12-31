@@ -8,7 +8,7 @@ use tokio::time::{interval, Duration};
 
 #[cfg(target_os = "windows")]
 #[path = "system_monitor_gpu.rs"]
-mod windows_gpu;
+pub(crate) mod windows_gpu;
 
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -89,11 +89,13 @@ pub fn spawn_system_monitor(app: AppHandle) {
             // GPU stats: DXGI/NVML/sysfs/Metal (vendor-agnostic); the
             // nvidia-smi subprocess fallback can block, so run off-thread.
             let gpu_hint = None;
-            let gpu_mem =
-                tokio::task::spawn_blocking(move || crate::vram_monitor::query_vram(gpu_hint))
-                    .await
-                    .ok()
-                    .flatten();
+            let gpu_mem = tokio::task::spawn_blocking(move || {
+                crate::vram_planner::sample_processes();
+                crate::vram_monitor::query_vram(gpu_hint)
+            })
+            .await
+            .ok()
+            .flatten();
             #[cfg(target_os = "windows")]
             let gpu_util = {
                 let (sampler, usage) = tokio::task::spawn_blocking(move || {

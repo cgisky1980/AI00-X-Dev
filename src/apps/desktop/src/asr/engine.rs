@@ -11,8 +11,12 @@ pub struct AsrEngine {
 impl AsrEngine {
     pub fn load(model_dir: &Path, use_gpu: bool) -> Result<Self, String> {
         let _guard = crate::vram_planner::VOICE_LOAD.blocking_lock();
-        let (native, meter) =
-            crate::vram_planner::asr(model_dir, use_gpu, |gpu| NativeAsr::load(model_dir, gpu))?;
+        let (native, meter) = crate::vram_planner::asr(model_dir, use_gpu, |gpu| {
+            NativeAsr::load(model_dir, gpu).map(|engine| {
+                let pid = engine.pid();
+                (engine, pid)
+            })
+        })?;
         Ok(Self { native, meter })
     }
 

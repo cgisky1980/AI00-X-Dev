@@ -257,11 +257,9 @@ impl NativeTts {
 
 impl Drop for NativeTts {
     fn drop(&mut self) {
-        let change = crate::vram_planner::Change::start();
-        let before = crate::vram_planner::Snapshot::read();
+        crate::vram_planner::release("tts", self.child.id());
         let _ = self.child.kill();
         let _ = self.child.wait();
-        crate::vram_planner::unloaded("tts", before, change);
     }
 }
 
@@ -340,12 +338,16 @@ impl TtsEngine {
     pub async fn new(model_dir: impl AsRef<Path>, quant: &str) -> Result<Self, String> {
         let model_dir = model_dir.as_ref();
         let _guard = crate::vram_planner::VOICE_LOAD.lock().await;
-        let (native, meter) =
-            crate::vram_planner::tts(model_dir, quant, || NativeTts::start(model_dir, quant))
-                .map_err(|e| {
-                    log::error!("[TTS] native ai00-engine TTS unavailable: {e}");
-                    format!("native ai00-engine TTS unavailable: {e}")
-                })?;
+        let (native, meter) = crate::vram_planner::tts(model_dir, quant, || {
+            NativeTts::start(model_dir, quant).map(|engine| {
+                let pid = engine.child.id();
+                (engine, pid)
+            })
+        })
+        .map_err(|e| {
+            log::error!("[TTS] native ai00-engine TTS unavailable: {e}");
+            format!("native ai00-engine TTS unavailable: {e}")
+        })?;
         drop(_guard);
         let mut engine = Self {
             speakers: HashMap::new(),

@@ -1,4 +1,5 @@
 //! Admission control for independent engine processes. Never store user inputs.
+mod tuning;
 use crate::{gguf_context as ctx, gguf_meta::LlmMeta, vram_monitor::GpuMemoryInfo};
 use ai00_x_core::service::config::GgufLoadOptions;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,7 @@ use std::{
     },
     time::Instant,
 };
+pub use tuning::{Cursor, Mode};
 
 pub const MIB: u64 = 1024 * 1024;
 // Legacy estimates only until this device has observations.
@@ -50,6 +52,7 @@ static TTS_GPU: AtomicBool = AtomicBool::new(false);
 #[derive(Default, Serialize, Deserialize, Clone)]
 #[serde(default)]
 struct Sample {
+    comparisons: Option<tuning::Comparisons>,
     updated: u64,
     profile: String,
     retry_after: u64,
@@ -67,7 +70,7 @@ struct Sample {
 fn file() -> PathBuf {
     ai00_x_core::infrastructure::app_paths::path_manager::get_path_manager_arc()
         .user_data_dir()
-        .join("inference-costs-v1.json")
+        .join("inference-costs-v2.json")
 }
 static HISTORY: LazyLock<Mutex<BTreeMap<String, Sample>>> = LazyLock::new(|| {
     let records = std::fs::read(file())
@@ -153,12 +156,19 @@ fn gpu_flag(id: &str) -> &'static AtomicBool {
         &TTS_GPU
     }
 }
-static ACTIVE: LazyLock<Mutex<BTreeMap<String, String>>> = LazyLock::new(Default::default);
+#[derive(Clone, PartialEq)]
+struct Resident {
+    born: Option<u64>,
+    key: String,
+    pid: u32,
+    gpu: bool,
+}
+static ACTIVE: LazyLock<Mutex<BTreeMap<String, Resident>>> = LazyLock::new(Default::default);
 pub fn cost(id: &str, fallback: u64) -> (u64, u64) {
     let key = ACTIVE
         .lock()
         .ok()
-        .and_then(|a| a.get(id).cloned())
+        .and_then(|a| a.get(id).map(|v| v.key.clone()))
         .unwrap_or_default();
     let sample = history(&key);
     (sample.footprint(fallback), sample.load_ms)
@@ -220,49 +230,94 @@ impl Snapshot {
     }
     pub fn begin(&self, id: &str, gpu: bool) -> Meter {
         Meter {
-            epoch: CHANGES.lock().map_or(0, |s| s.0),
+            pid: 0,
+            born: None,
             key: format!("{}/{id}/{}", self.hardware, if gpu { "gpu" } else { "cpu" }),
             gpu,
             start: Instant::now(),
-            free: self.mem.map(|m| m.free_bytes),
         }
     }
 }
 
-// A card delta is ambiguous when two managed engines change residency together.
-static CHANGES: Mutex<(u64, usize)> = Mutex::new((0, 0));
-pub struct Change(u64);
-impl Change {
-    pub fn start() -> Self {
-        let mut state = CHANGES.lock().unwrap_or_else(|e| e.into_inner());
-        state.0 = state.0.wrapping_add(1);
-        state.1 += 1;
-        Self(if state.1 == 1 { state.0 } else { 0 })
-    }
-    pub fn isolated(&self) -> bool {
-        self.0 != 0 && CHANGES.lock().is_ok_and(|s| s.0 == self.0)
-    }
+fn process_start(pid: u32) -> Option<u64> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let pid = Pid::from_u32(pid);
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    sys.process(pid).map(|p| p.start_time()).filter(|&v| v != 0)
 }
-impl Drop for Change {
-    fn drop(&mut self) {
-        if let Ok(mut state) = CHANGES.lock() {
-            state.1 = state.1.saturating_sub(1);
+fn same_process(pid: u32, born: Option<u64>) -> bool {
+    born.is_some() && process_start(pid) == born
+}
+pub fn sample_processes() {
+    let Ok(active) = ACTIVE.lock().map(|a| a.clone()) else {
+        return;
+    };
+    if !active.values().any(|v| v.gpu) {
+        return;
+    }
+    let usage = crate::vram_monitor::process_memory();
+    for (id, v) in active {
+        if !v.gpu {
+            continue;
         }
+        let Some(bytes) = usage.get(&v.pid) else {
+            continue;
+        };
+        if !same_process(v.pid, v.born) || !ACTIVE.lock().is_ok_and(|a| a.get(&id) == Some(&v)) {
+            continue;
+        }
+        let mb = bytes.div_ceil(MIB);
+        if mb == 0 || mb <= history(&v.key).peak_mb {
+            continue;
+        }
+        update(&v.key, |s| {
+            if s.ready_mb == 0 {
+                s.ready_mb = mb;
+            }
+            s.peak_mb = s.peak_mb.max(mb);
+        });
     }
 }
+
 pub struct Meter {
-    epoch: u64,
+    born: Option<u64>,
+    pid: u32,
     key: String,
     gpu: bool,
     start: Instant,
-    free: Option<u64>,
 }
 impl Meter {
-    pub fn register(&self, id: &str, expert: u64) {
+    pub fn unregister(&self, id: &str) {
+        release(id, self.pid);
+    }
+    pub fn register(&self, id: &str, expert: u64, pid: u32) {
         if let Ok(mut a) = ACTIVE.lock() {
-            a.insert(id.to_string(), self.key.clone());
+            a.insert(
+                id.to_string(),
+                Resident {
+                    born: self.born,
+                    key: self.key.clone(),
+                    pid,
+                    gpu: self.gpu,
+                },
+            );
         }
         update(&self.key, |s| s.expert_mb = expert);
+    }
+    fn current_mb(&self) -> u64 {
+        if !self.gpu || !same_process(self.pid, self.born) {
+            return 0;
+        }
+        crate::vram_monitor::process_memory()
+            .get(&self.pid)
+            .copied()
+            .unwrap_or_default()
+            .div_ceil(MIB)
     }
     pub fn request(&self, elapsed: u64, tokens: u64) {
         update(&self.key, |s| {
@@ -275,15 +330,11 @@ impl Meter {
         update(&self.key, |s| s.retry_after = now() + 300);
     }
 
-    pub fn ready(&self, change: &Change) -> u64 {
+    pub fn ready(&mut self, pid: u32) {
+        self.pid = pid;
+        self.born = process_start(pid);
         let elapsed = self.start.elapsed().as_millis() as u64;
-        let delta = if self.gpu && change.isolated() {
-            self.free
-                .zip(crate::vram_monitor::query_vram(None))
-                .map_or(0, |(b, m)| b.saturating_sub(m.free_bytes) / MIB)
-        } else {
-            0
-        };
+        let delta = self.current_mb();
         update(&self.key, |s| {
             s.peak_mb = s.peak_mb.saturating_mul(3) / 4;
             s.loads = s.loads.saturating_add(1);
@@ -299,21 +350,10 @@ impl Meter {
             elapsed,
             delta
         );
-        delta
     }
     pub fn call(&self, start: Instant, units: usize) {
         let elapsed = start.elapsed();
-        let usage = if self.gpu && CHANGES.lock().is_ok_and(|s| s.0 == self.epoch && s.1 == 0) {
-            self.free
-                .zip(crate::vram_monitor::query_vram(None))
-                .map_or(0, |(b, m)| b.saturating_sub(m.free_bytes) / MIB)
-        } else {
-            0
-        };
         update(&self.key, |s| {
-            if usage <= s.ready_mb.saturating_mul(2) {
-                s.peak_mb = s.peak_mb.max(usage);
-            }
             s.calls = s.calls.saturating_add(1);
             s.last_ms = elapsed.as_millis() as u64;
             s.last_units = units as u64;
@@ -322,16 +362,25 @@ impl Meter {
             }
         });
     }
-    pub fn release(&self, before: Option<GpuMemoryInfo>) {
-        if self.gpu {
-            if let Some((a, b)) = before.zip(crate::vram_monitor::query_vram(None)) {
-                update(&self.key, |s| {
-                    s.reclaimed_mb = smooth(
-                        s.reclaimed_mb,
-                        b.free_bytes.saturating_sub(a.free_bytes) / MIB,
-                    )
-                });
-            }
+}
+
+pub fn release(id: &str, pid: u32) {
+    let Some(resident) = ACTIVE.lock().ok().and_then(|mut a| {
+        if a.get(id)?.pid != pid {
+            return None;
+        }
+        a.remove(id)
+    }) else {
+        return;
+    };
+    if matches!(id, "asr" | "tts") {
+        gpu_flag(id).store(false, Ordering::SeqCst);
+    }
+    if resident.gpu && same_process(pid, resident.born) {
+        if let Some(bytes) = crate::vram_monitor::process_memory().get(&pid) {
+            update(&resident.key, |s| {
+                s.reclaimed_mb = smooth(s.reclaimed_mb, bytes.div_ceil(MIB))
+            });
         }
     }
 }
@@ -349,7 +398,7 @@ fn voice_profile(id: &str, dir: &std::path::Path, quant: &str) -> String {
 pub fn tts<T>(
     dir: &std::path::Path,
     quant: &str,
-    start: impl FnOnce() -> Result<T, String>,
+    start: impl FnOnce() -> Result<(T, u32), String>,
 ) -> Result<(T, Meter), String> {
     let profile = voice_profile("tts", dir, quant);
     let snapshot = Snapshot::read();
@@ -360,14 +409,10 @@ pub fn tts<T>(
     );
     crate::vram_manager::ensure_capacity(need, None)
         .map_err(|e| format!("TTS requires GPU: {e}"))?;
-    let change = Change::start();
     let mut meter = Snapshot::read().begin(&profile, true);
-    if !change.isolated() {
-        meter.free = None;
-    }
-    let engine = start()?;
-    meter.ready(&change);
-    meter.register("tts", 0);
+    let (engine, pid) = start()?;
+    meter.ready(pid);
+    meter.register("tts", 0, pid);
     TTS_GPU.store(true, Ordering::SeqCst);
     Ok((engine, meter))
 }
@@ -375,20 +420,16 @@ pub fn tts<T>(
 pub fn asr<T>(
     dir: &std::path::Path,
     allow_gpu: bool,
-    mut start: impl FnMut(bool) -> Result<T, String>,
+    mut start: impl FnMut(bool) -> Result<(T, u32), String>,
 ) -> Result<(T, Meter), String> {
     let id = "asr";
     let profile = voice_profile(id, dir, "");
-    let change = Change::start();
     let snapshot = Snapshot::read();
     let gpu = allow_gpu
         && snapshot.asr_fits(on_gpu("tts"))
         && voice_cost(&snapshot.hardware, id).retry_after <= now();
     let mut meter = snapshot.begin(&profile, gpu);
-    if !change.isolated() {
-        meter.free = None;
-    }
-    let engine = match start(gpu) {
+    let (engine, pid) = match start(gpu) {
         Ok(e) => e,
         Err(e) if gpu => {
             log::warn!("[planner] {id} GPU load failed: {e}, retry on CPU");
@@ -398,22 +439,19 @@ pub fn asr<T>(
         }
         Err(e) => return Err(e),
     };
-    meter.ready(&change);
-    meter.register(id, 0);
+    meter.ready(pid);
+    meter.register(id, 0, pid);
     gpu_flag(id).store(meter.gpu, Ordering::SeqCst);
     Ok((engine, meter))
-}
-pub fn unloaded(id: &str, before: Snapshot, change: Change) {
-    if gpu_flag(id).swap(false, Ordering::SeqCst) && change.isolated() {
-        before
-            .begin(&voice_key(&before.hardware, id), true)
-            .release(before.mem);
-    }
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
+    #[serde(skip)]
+    comparison: Option<String>,
+    pub mode: Mode,
+    pub testing: bool,
     #[serde(skip)]
     pub profile: String,
     pub learned: bool,
@@ -444,15 +482,18 @@ pub fn plan(
     .saturating_add(projector);
     let profile = format!("gguf-{}-{weight}-{projector}-{custom:?}", stamp(path));
     let past = history(&format!("{}/{profile}/gpu", snapshot.hardware));
-    let learned = past.ready_mb > 0 || past.reclaimed_mb > 0;
+    let learned = past.ready_mb > 0;
     let base = if !learned {
         base
     } else if moe {
-        past.footprint(base)
+        past.ready_mb
+            .saturating_mul(MIB)
             .saturating_sub(past.expert_mb.saturating_mul(MIB))
             .max(weight / 8)
     } else {
-        past.footprint(base).max(weight)
+        past.ready_mb
+            .saturating_mul(MIB)
+            .max(weight.saturating_add(projector))
     };
     let trained = ctx::trained_context(meta);
     let ceiling = trained;
@@ -492,7 +533,10 @@ pub fn plan(
     } else {
         "fits"
     };
-    Plan {
+    let mut result = Plan {
+        comparison: None,
+        mode: Mode::Plain,
+        testing: false,
         profile,
         learned,
         gpu,
@@ -503,6 +547,31 @@ pub fn plan(
         asr_mb: snapshot.asr / MIB,
         tts_mb: snapshot.tts / MIB,
         reason,
+    };
+    if gpu && custom.is_none() && projector == 0 && meta.architecture != "rwkv7" {
+        let key = format!(
+            "{}/compare/{}/{context}/{}",
+            snapshot.hardware,
+            result.profile,
+            expert_mb / 512
+        );
+        result.tune(
+            key,
+            meta.has_mtp && meta.architecture != "spark2_5",
+            context > 32768,
+        );
+    }
+    result
+}
+impl Plan {
+    pub fn reset_tuning(&mut self) {
+        if self.mode != Mode::Plain {
+            self.profile
+                .truncate(self.profile.rfind('-').unwrap_or(self.profile.len()));
+        }
+        self.mode = Mode::Plain;
+        self.testing = false;
+        self.comparison = None;
     }
 }
 fn pending_voice(asr: u64, tts: u64, a: bool, t: bool) -> u64 {
@@ -529,13 +598,20 @@ mod tests {
         }
     }
     #[test]
-    fn simultaneous_loads_are_not_attributed_to_one_model() {
-        let first = Change::start();
-        assert!(first.isolated());
-        let second = Change::start();
-        assert!(!first.isolated() && !second.isolated());
-        drop(second);
-        assert!(!first.isolated());
+    fn reused_or_unknown_pid_is_rejected() {
+        let pid = std::process::id();
+        let born = process_start(pid);
+        assert!(same_process(pid, born));
+        assert!(!same_process(pid, None));
+        assert!(!same_process(pid, Some(1)));
+    }
+    #[test]
+    fn missing_counter_keeps_estimate() {
+        let sample = Sample {
+            loads: 1,
+            ..Default::default()
+        };
+        assert_eq!(sample.footprint(ASR), ASR);
     }
     #[test]
     fn observations_replace_cold_cost_in_both_directions() {

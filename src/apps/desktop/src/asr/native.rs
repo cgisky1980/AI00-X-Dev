@@ -65,6 +65,9 @@ fn http(
 }
 
 impl NativeAsr {
+    pub(super) fn pid(&self) -> u32 {
+        self.child.id()
+    }
     pub fn load(model_dir: &Path, use_gpu: bool) -> Result<Self, String> {
         let exe = crate::llama_server_manager::find_engine_exe()
             .ok_or_else(|| "ai00-engine executable not found".to_string())?;
@@ -150,11 +153,9 @@ impl NativeAsr {
 
 impl Drop for NativeAsr {
     fn drop(&mut self) {
-        let change = crate::vram_planner::Change::start();
-        let before = crate::vram_planner::Snapshot::read();
+        crate::vram_planner::release("asr", self.child.id());
         let _ = self.child.kill();
         let _ = self.child.wait();
-        crate::vram_planner::unloaded("asr", before, change);
     }
 }
 

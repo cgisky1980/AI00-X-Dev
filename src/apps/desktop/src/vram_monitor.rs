@@ -42,6 +42,40 @@ fn vendor_name(vendor_id: u32) -> String {
     }
 }
 
+/// Only attributed bytes can train a model. Missing counters are not zero usage.
+pub(crate) fn process_memory() -> std::collections::HashMap<u32, u64> {
+    #[cfg(windows)]
+    {
+        crate::system_monitor::windows_gpu::process_memory()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use nvml_wrapper::enums::device::UsedGpuMemory;
+        static NVML: std::sync::OnceLock<Option<nvml_wrapper::Nvml>> = std::sync::OnceLock::new();
+        let mut result = std::collections::HashMap::<u32, u64>::new();
+        if let Some(nvml) = NVML.get_or_init(|| nvml_wrapper::Nvml::init().ok()) {
+            for index in 0..nvml.device_count().unwrap_or_default() {
+                if let Ok(processes) = nvml
+                    .device_by_index(index)
+                    .and_then(|d| d.running_compute_processes())
+                {
+                    for process in processes {
+                        if let UsedGpuMemory::Used(bytes) = process.used_gpu_memory {
+                            let value = result.entry(process.pid).or_default();
+                            *value = value.saturating_add(bytes);
+                        }
+                    }
+                }
+            }
+        }
+        result
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        std::collections::HashMap::new()
+    }
+}
+
 /// Stable default adapter for engine accounting.
 pub fn primary(gpus: &[GpuInfo]) -> Option<&GpuInfo> {
     // Keep a stable adapter across load/release. Free-memory order changes under load.

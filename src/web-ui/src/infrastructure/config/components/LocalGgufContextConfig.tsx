@@ -23,7 +23,16 @@ interface GgufContextRow {
   recurrent: boolean;
   hasMtp: boolean;
   running: boolean;
-  plan: {gpu: boolean; budgetMb: number; asrMb: number; ttsMb: number; learned: boolean; expertMb: number};
+  plan: {
+    gpu: boolean;
+    budgetMb: number;
+    asrMb: number;
+    ttsMb: number;
+    learned: boolean;
+    expertMb: number;
+    mode: 'plain' | 'mtp' | 'kvmem';
+    testing: boolean;
+  };
   ggufPath: string;
   display: string;
   trainedContext: number;
@@ -159,6 +168,13 @@ export const LocalGgufContextConfig: React.FC<{path?: string}> = ({path}) => {
         const description = [
           label(row.running ? 'running' : 'preview'), plan.gpu ? 'GPU' : 'CPU', meta,
           label(plan.learned ? 'learned' : 'estimate'),
+          !custom && plan.gpu && !row.recurrent && (
+            plan.mode === 'plain'
+              ? label('baseline')
+              : t(plan.testing ? 'localGgufContext.testing' : 'localGgufContext.selected', {
+                  mode: plan.mode === 'mtp' ? 'MTP' : 'KVMem',
+                })
+          ),
           t('localGgufContext.reserve', {asr: plan.asrMb, tts: plan.ttsMb, budget: plan.budgetMb}),
           row.moe && `${label('expert')} ${plan.expertMb} MiB`,
           row.overBudget && label('overBudget'),
