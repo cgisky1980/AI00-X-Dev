@@ -2,7 +2,7 @@
 
 适用于开发者和执行任务的 Agent。下文命令以 Windows PowerShell、当前目录为 `client/` 为准。先读 [客户端规范](../AGENTS.md)。更新机制和兼容边界见 [分级在线更新方案](online-update-plan.md)。
 
-客户端源码仅在 `cgisky1980/AI00-X-Dev` 的 `develop` 分支维护。代码推送自动生成 Windows Beta 预发布，序号按第一父链提交数。正式版经授权由本机控制台将同一提交的签名产物发布到 `cgisky1980/AI00-X`，开发仓库记录版本标签。先验收 Beta，禁止将 Beta 清单同步到正式镜像。 纯 Markdown 和 docs 变更不触发 Beta。
+客户端源码仅在 `cgisky1980/AI00-X-Dev` 的 `develop` 分支维护。Windows Beta 预发布不逐次推送打包：提交信息含 `[beta]` 或 `[build]` 时显式构建，或距 `desktop-beta` 通道当前版本累计新增 ≥10 个第一父链提交时自动构建（其余推送只跑 CI）。Beta 序号按第一父链提交数。正式版经授权由本机控制台将同一提交的签名产物发布到 `cgisky1980/AI00-X`，开发仓库记录版本标签。先验收 Beta，禁止将 Beta 清单同步到正式镜像。纯 Markdown 和 docs 变更不触发打包。
 
 ## 1. 先选发布单元
 
@@ -95,7 +95,7 @@ git rev-parse origin/develop
 
 1. 使用已登录的 gh，确认对 AI00-X-Dev 的 Actions、标签和 AI00-X 的 Releases 有相应权限。执行 `git fetch origin --tags`，在 develop 核对本地与远端 SHA。控制台默认比较已合入的最高正式版本标签。
 2. 在客户端目录执行 `pnpm --dir tools/publisher run build` 和 `pnpm --dir tools/publisher run start`。仅验证时选择「五平台验证」，或执行 `gh workflow run desktop-package.yml --ref develop -f mode=build -f expected_sha=$(git rev-parse HEAD)`。记录运行 ID，确认同一提交的 CI 与五平台验证通过。
-3. Windows Beta 在开发仓库发布，更新入口为 desktop-beta。等待上传完成再推进 develop，旧提交无法更新通道。手动补发选择「发布 Windows Beta」，先检查同版本是否已存在。
+3. Windows Beta 在开发仓库发布，更新入口为 `desktop-beta`。推送默认只跑 CI：提交信息含 `[beta]`/`[build]` 立即打包，或距当前 Beta 通道累计 ≥10 个第一父链提交自动打包；也可 `gh workflow run desktop-package.yml --ref develop -f mode=beta` 手动触发。构建期间 develop 可继续推进：发布校验构建提交仍在 develop 历史中且版本号高于当前通道，旧提交不会覆盖更新的 Beta。手动补发选择「发布 Windows Beta」，先检查同版本是否已存在。
 4. 验收 Beta 并取得正式授权后，选择「签名正式候选」，确认递增的三段版本号。mode=stable 仅生成五平台签名构件。保持 develop 提交不变。
 5. 选择「生成正式草稿」，本机从成功的同提交工作流下载指定版本，检查通道、清单、更新地址及签名文件，上传至 AI00-X 的 main 对应草稿，回读附件大小与 SHA-256。审核说明时保留源码提交链接。
 6. 获得公开授权后勾选确认，选择「公开已审核草稿」。复核附件后在开发仓库记录源码标签，再将正式仓库草稿设为 Latest。若中途失败，先核对两仓库的标签、草稿和公开状态，不移动标签。已创建同 SHA 标签时可用原版本重试未公开草稿。成功后同步标签并复核正式更新入口。

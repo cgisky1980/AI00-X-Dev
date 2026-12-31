@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-package-${{ github.event_name == 'push' && 'beta' || inputs.mode }}
+  # push 只串行轻量门禁（不阻塞在打包后）；真正的打包/发布在 package / upload-release-assets 上各自串行
+  group: desktop-package-${{ github.event_name == 'push' && 'gate' || inputs.mode }}
   cancel-in-progress: false
 
 jobs:
@@ -35,10 +36,19 @@ jobs:
       checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
       mode: ${{ steps.meta.outputs.mode }}
       platforms: ${{ steps.meta.outputs.platforms }}
+      build: ${{ steps.gate.outputs.build || 'true' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - id: gate
+        name: Beta build gate (push only)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: node scripts/ci/beta-build-gate.mjs
       - id: meta
         env:
           MODE: ${{ github.ref_name == 'develop' && github.event_name == 'push' && 'beta' || inputs.mode || 'build' }}
@@ -68,6 +78,10 @@ jobs:
     name: Package (${{ matrix.platform.name }})
     runs-on: ${{ matrix.platform.os }}
     needs: prepare
+    if: success() && needs.prepare.outputs.build == 'true'
+    concurrency:
+      group: desktop-package-build-${{ needs.prepare.outputs.mode }}-${{ matrix.platform.name }}
+      cancel-in-progress: false
     env:
       RELEASE_TARGET: ${{ matrix.platform.target }}
       NODE_OPTIONS: --max-old-space-size=6144
@@ -292,6 +306,10 @@ jobs:
 
   upload-release-assets:
     needs: [prepare, package]
+    if: success() && needs.prepare.outputs.build == 'true'
+    concurrency:
+      group: desktop-package-publish-${{ needs.prepare.outputs.mode }}
+      cancel-in-progress: false
     env:
       BETA_WINDOWS_ONLY: ${{ needs.prepare.outputs.mode == 'beta' }}
     runs-on: ubuntu-latest
@@ -353,7 +371,9 @@ jobs:
           [[ "$GITHUB_REPOSITORY" == cgisky1980/AI00-X-Dev ]]
           if [[ "$MODE" == beta ]]; then
             [[ "$GITHUB_REF" == refs/heads/develop && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
-            [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)" == "$SHA" ]]
+            # 构建期间 develop 可继续推进：只要求构建提交仍在 develop 历史中
+            git fetch --no-tags origin develop
+            git merge-base --is-ancestor "$SHA" FETCH_HEAD
             if gh release view "$TAG" >/dev/null 2>&1; then
               echo "Beta tag already exists for this commit. Verify the existing release before retrying."
               exit 1
