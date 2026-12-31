@@ -4,6 +4,7 @@ import { NameTag } from '../avatar/NameTag';
 import { SpeechBubbleSystem } from '../avatar/SpeechBubbleSystem';
 import { AVATAR_GROUND_SINK, AVATAR_HEAD_ROOM, type AvatarRenderTarget } from '../avatar/InstalledAvatarView';
 import { LAWN_FOOT_INSET } from '../../components/landscape/GroundSystem';
+import { GrassContact } from '../../components/landscape/GrassContact';
 import type { ActiveVisitor, AvatarActivity, VisitorPhase } from './types';
 import type { ParkBench } from '../../components/landscape/ParkBench';
 import { BenchVisit } from '../avatar/BenchVisit';
@@ -172,12 +173,15 @@ export class VisitorAvatar {
         });
     }
 
+    private readonly contact = new GrassContact();
+
     private tick = (): void => {
         if (this.isDestroyed) return;
         const deltaMS = this.app.ticker.deltaMS;
         this.target.update(deltaMS);
         const visit = this.benchVisit;
         if (visit && visit.phase !== 'walking') {
+            this.contact.lift();
             const seat = visit.seat.layout();
             const position = visit.position(deltaMS, seat.lawnY + AVATAR_GROUND_SINK + LAWN_FOOT_INSET);
             if (this.benchVisit === visit) {
@@ -199,6 +203,7 @@ export class VisitorAvatar {
         }
         if (this.groundY) {
             this.setPosition(this.visitor.x, this.groundY(this.visitor.x));
+            this.contact.place(this.visitor.x, this.visitor.y - AVATAR_GROUND_SINK - LAWN_FOOT_INSET);
             if (this.moveTarget) this.moveTarget.y = this.groundY(this.moveTarget.x);
         }
         if (!this.moveTarget) return;
@@ -238,6 +243,7 @@ export class VisitorAvatar {
     };
 
     destroy(): void {
+        this.contact.lift();
         this.benchVisit?.release();
         this.standing?.destroy();
         if (this.isDestroyed) return;

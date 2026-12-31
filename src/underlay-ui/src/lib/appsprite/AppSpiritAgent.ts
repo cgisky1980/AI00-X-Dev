@@ -1,4 +1,5 @@
 import type { AppSpirit } from './AppSpineLayer';
+import { GrassContact } from '../../components/landscape/GrassContact';
 import type { Platform } from '../physics/PhysicsSystem';
 import { clamp, crossedPlatform, findHop, foothold, GRAVITY, type Hop } from './platformMotion';
 
@@ -15,6 +16,7 @@ const groundActions = ['Confused', 'Throwing', 'Roll'] as const;
 const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
 
 export class AppSpiritAgent {
+    private readonly contact = new GrassContact();
     private x: number;
     private y: number;
     private facing: 1 | -1;
@@ -55,11 +57,13 @@ export class AppSpiritAgent {
     }
 
     destroy(): void {
+        this.contact.lift();
         this.destroyed = true;
     }
 
     grab(): void {
         this.phase = 'held';
+        this.contact.lift();
         this.departure = undefined;
         this.support = undefined;
         this.leavingPlatform = undefined;
@@ -129,6 +133,8 @@ export class AppSpiritAgent {
             }
         }
 
+        if (this.phase === 'air' || this.support?.type === 'bench') this.contact.lift();
+        else this.contact.place(this.x, this.y);
         this.spirit.root.position.set(this.x, this.y);
         this.spirit.updateIconFollow();
     }

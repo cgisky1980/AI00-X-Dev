@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js';
+import { GrassContact } from '../../components/landscape/GrassContact';
 import Matter from 'matter-js';
 import type { PhysicsSystem } from '../physics/PhysicsSystem';
 import type { GardenManager } from '../world/GardenManager';
@@ -17,6 +18,7 @@ export const AVATAR_SCALE = 0.6;
  * 只负责 Matter 物理、行为循环和头顶 UI；渲染、朝向和动作由 target 驱动。
  */
 export class UserAvatar {
+  private readonly contact = new GrassContact();
   private readonly container = new PIXI.Container();
   private physicsBody: Matter.Body | null = null;
   private behaviorController: AvatarBehaviorController | null = null;
@@ -90,6 +92,7 @@ export class UserAvatar {
     } else if (visit.phase === 'walking') {
       if (this.benchTargetX !== visit.seat.layout().x) this.approachBench(visit);
     } else {
+      this.contact.lift();
       const position = visit.position(deltaMS, visit.seat.layout().lawnY + AVATAR_GROUND_SINK + LAWN_FOOT_INSET);
       this.target.alignPose(position.x, position.y);
       this.container.zIndex = position.y;
@@ -146,6 +149,7 @@ export class UserAvatar {
     );
     // target.view 的原点就是脚底；再下沉几像素抵消美术鞋底与包围盒底边的视觉间隙。
     const footY = position.y + (this.physicsBody.circleRadius ?? 40 * AVATAR_SCALE);
+    this.contact.place(position.x, footY);
     const lawnGap = this.physicsSystem.getGroundTopScreenY(position.x) - footY;
     const lawnInset = Math.max(0, LAWN_FOOT_INSET - Math.max(0, lawnGap));
     const plantedY = footY + AVATAR_GROUND_SINK + lawnInset;
@@ -186,6 +190,7 @@ export class UserAvatar {
     }
     if (this.container.parent) this.container.parent.removeChild(this.container);
     this.target.destroy();
+    this.contact.lift();
     this.container.destroy({ children: true });
   }
 

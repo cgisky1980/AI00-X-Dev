@@ -1,5 +1,5 @@
 import * as PIXI from 'pixi.js';
-import { Spine } from '@esotericsoftware/spine-pixi-v8';
+import { RegionAttachment, Spine } from '@esotericsoftware/spine-pixi-v8';
 
 /**
  * 应用精灵渲染层：复用花园的 PIXI Application，不创建第二个 canvas / ticker。
@@ -254,9 +254,14 @@ export class AppSpineLayer {
         const baseScale = height / Math.max(bounds.height, 1);
         const centerX = (bounds.minX + bounds.maxX) / 2;
         spine.scale.set(baseScale);
-        // root 原点对齐「脚底中心」：本地包围盒 y 轴向上为负，maxY 才是脚底
+        // Preserve the original scale, but exclude the painted shadow from foot placement.
+        const shadow = spine.skeleton.findSlot('Shadow');
+        shadow?.setAttachment(null);
+        const feet = ['Leg_F', 'Leg_B'].map(name => spine.skeleton.findSlot(name));
+        const corners = new Float32Array(8);
+        const setupY = -bounds.maxY * baseScale;
         spine.x = -centerX * baseScale;
-        spine.y = -bounds.maxY * baseScale;
+        spine.y = setupY;
 
         const root = new PIXI.Container();
         root.label = 'app-spirit';
@@ -507,6 +512,24 @@ export class AppSpineLayer {
             },
         };
 
+        spine.afterUpdateWorldTransforms = () => {
+            if (destroyed) return;
+            shadow?.setAttachment(null);
+            const name = spine.state.getCurrent(0)?.animation?.name;
+            spine.y = setupY;
+            if (name === 'Idle' || name === 'Walk' || name === 'Confused' || name === 'Throwing') {
+                let sole = -Infinity;
+                for (const slot of feet) {
+                    const shoe = slot?.getAttachment();
+                    if (!slot || !(shoe instanceof RegionAttachment)) continue;
+                    shoe.computeWorldVertices(slot, corners, 0, 2);
+                    sole = Math.max(sole, corners[1], corners[3], corners[5], corners[7]);
+                }
+                // The shoe quad includes transparent corners. Nest the painted sole in the grass.
+                if (Number.isFinite(sole)) spine.y = 5 - sole * baseScale;
+            }
+            spirit.updateIconFollow();
+        };
         this.spirits.add(spirit);
         return spirit;
     }

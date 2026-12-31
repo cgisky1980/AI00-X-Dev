@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js';
+import { GrassContact, compress } from './GrassContact';
 import { meadow } from './seasons';
 import { Platform } from '../../lib/physics/PhysicsSystem';
 import { GRASS_ROOT, hasGrassPlatform, SOIL_TOP } from '../../lib/physics/grassPlatform';
@@ -39,6 +40,7 @@ function createRng(str: string) {
 }
 
 interface FlowerInstance {
+    blade?: { scale: number; pressure: number };
     sprite: PIXI.Sprite;
     swaySpeed: number;
     swayOffset: number;
@@ -55,6 +57,8 @@ export class VineSystem {
         this.refresh();
     }
     private container: PIXI.Container;
+    private readonly foreground = new PIXI.Container({ label: 'platform-flowers', zIndex: 20 });
+    private readonly nearFlowers = new WeakMap<PIXI.Container, PIXI.Container>();
     private platformGraphics: Map<string, PIXI.Container> = new Map();
     private grassTexture: PIXI.Texture | null = null;
     private flowerTextures: PIXI.Texture[] = [];
@@ -73,7 +77,7 @@ export class VineSystem {
     }
 
     public async setup(app: PIXI.Application) {
-        app.stage.addChild(this.container);
+        app.stage.addChild(this.container, this.foreground);
         await this.rebuildTextures();
     }
 
@@ -94,7 +98,10 @@ export class VineSystem {
         this.flowerTextures = await loadFlowerTextures(this.currentSeason);
     }
 
+    private lastTime = 0;
     public update(time: number) {
+        const seconds = Math.min(.1, Math.max(0, time - this.lastTime) / 3);
+        this.lastTime = time;
         if (this.motion.matches || document.hidden) time = 0;
         // Wind animation
         const wind = Math.sin(time * 2) * 0.1; // Gentle sway
@@ -110,6 +117,13 @@ export class VineSystem {
                 for (const flower of flowers) {
                     const flowerWind = Math.sin(time * flower.swaySpeed + flower.swayOffset);
                     flower.sprite.rotation = flowerWind * 0.1;
+                    if (flower.blade) {
+                        const blade = flower.blade;
+                        const load = GrassContact.pressure(container.x + flower.sprite.x, container.y);
+                        blade.pressure = time ? compress(blade.pressure, load, seconds) : 0;
+                        flower.sprite.scale.y = blade.scale * (1 - blade.pressure * .58);
+                        flower.sprite.rotation += blade.pressure * .45;
+                    }
                 }
             }
         }
@@ -155,6 +169,7 @@ export class VineSystem {
                     }
                 } else {
                     existing.position.set(platform.x, platform.y);
+                    this.nearFlowers.get(existing)?.position.copyFrom(existing.position);
                 }
             }
         });
@@ -256,19 +271,46 @@ export class VineSystem {
             earth.tileScale.set(85 / art.soil.width, 38 / art.soil.height);
             container.addChild(earth);
             earth.mask = soil;
-            const grass = new PIXI.TilingSprite({ texture: art.lawn, width: 2 * span, height: PLATFORM_GRASS_HEIGHT });
-            grass.label = 'grass';
-            grass.tileScale.set(80 / art.lawn.width, PLATFORM_GRASS_HEIGHT / art.lawn.height);
-            grass.pivot.set(span, PLATFORM_GRASS_HEIGHT);
-            grass.y = GRASS_ROOT;
-            container.addChild(grass);
-            const count = Math.min(3, Math.floor(2 * span / 72));
+            // Overlapping tufts follow a different seeded silhouette on each card.
+            const near = new PIXI.Container();
+            near.position.copyFrom(container.position);
+            this.foreground.addChild(near);
+            this.nearFlowers.set(container, near);
+            container.once('destroyed', () => near.destroy({ children: true }));
+            for (let x = -span + 10; x < span; x += 18) {
+                const blades = new PIXI.Sprite(art.lawn);
+                blades.anchor.set(.5, 1);
+                blades.position.set(x, GRASS_ROOT + 6);
+                blades.width = Math.min(34, 2 * (tip - Math.abs(x)));
+                blades.height = 10 + rng() * 6;
+                near.addChild(blades);
+                flowers.push({ sprite: blades, swaySpeed: 1.6, swayOffset: x / 80,
+                    blade: { scale: blades.scale.y, pressure: 0 } });
+            }
+            const crest = (rng() < .5 ? -1 : 1) * (.28 + rng() * .32) * span;
+            const start = rng() * Math.PI;
+            for (let x = -tip + 2; x < tip - 2;) {
+                const edge = Math.min(1, (tip - Math.abs(x)) / 36);
+                const width = Math.min(42 + rng() * 44, (tip - x) * 2, (x + tip) * 2);
+                const tuft = new PIXI.Sprite(art.lawn);
+                tuft.anchor.set(.5, 1);
+                tuft.position.set(x, GRASS_ROOT + 2 + rng() * 3);
+                tuft.width = width;
+                tuft.height = 6 + edge * (8 + rng() * 8 + 7 * Math.cos(x / 35 + start));
+                if (rng() < .5) tuft.scale.x *= -1;
+                container.addChild(tuft);
+                flowers.push({ sprite: tuft, swaySpeed: 1.4, swayOffset: x / 80,
+                    blade: { scale: tuft.scale.y, pressure: 0 } });
+                x += Math.max(2, width * .42);
+            }
+            const count = Math.min(4, Math.floor(2 * span / 62));
             for (let i = 0; i < count; i++) {
-                const sprite = new PIXI.Sprite(art.flowers[i % art.flowers.length]);
+                const sprite = new PIXI.Sprite(art.flowers[Math.floor(rng() * art.flowers.length)]);
                 sprite.anchor.set(.5, 1);
-                sprite.scale.set((28 + rng() * 11) / sprite.texture.height);
-                sprite.position.set(-span + 2 * span * (i + 1) / (count + 1), GRASS_ROOT);
-                container.addChild(sprite);
+                const x = i === 0 ? crest : i === 1 ? -crest * 1.5 : crest + (i === 2 ? 34 : -36);
+                sprite.scale.set((i === 0 ? 40 : 19 + rng() * 15) / sprite.texture.height);
+                sprite.position.set(x, GRASS_ROOT + 4);
+                (i === 0 ? container : near).addChild(sprite);
                 flowers.push({ sprite, swaySpeed: 2 + rng(), swayOffset: rng() * Math.PI * 2 });
             }
             return container;
