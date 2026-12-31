@@ -30,7 +30,7 @@ export interface BackgroundConfig {
   monitors?: Record<number, BackgroundSlot>;
 }
 
-/** Default background config — built-in "墨汐" animated ink wallpaper (local, first-frame ready) */
+/** Built-in valley and waterfall wallpapers use local assets. */
 export const DEFAULT_BACKGROUND_CONFIG: BackgroundConfig = {
   mode: 'single',
   default: {

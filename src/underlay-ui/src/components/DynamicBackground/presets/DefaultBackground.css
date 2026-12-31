@@ -10,63 +10,70 @@
   height: 100%;
 }
 
-.valley-clouds {
-  animation: valley-drift 68s ease-in-out infinite alternate;
+.valley-haze {
+  animation: valley-drift 106s ease-in-out infinite alternate;
 }
 
 .valley-fog {
-  animation: valley-drift 17s ease-in-out infinite alternate;
+  animation-duration: 54s;
+  animation-direction: alternate-reverse;
 }
 
 .valley-jet {
-  animation: valley-fall linear infinite;
+  opacity: .27;
+  animation: valley-flow linear infinite;
 }
 
-.valley-current {
-  animation: valley-stream 2.1s linear infinite;
-}
-
-.valley-mist,
+.valley-glint,
+.valley-spray,
 .valley-ring {
   transform-box: fill-box;
   transform-origin: center;
+  opacity: 0;
 }
 
-.valley-mist {
-  animation: valley-spray 1.65s ease-out infinite;
+.valley-glint {
+  animation: valley-glimmer ease-in-out infinite;
+}
+
+.valley-spray {
+  animation: valley-spray 9s ease-out infinite;
 }
 
 .valley-ring {
-  animation: valley-ripple 2.4s ease-out infinite;
+  animation: valley-ripple 6s ease-out infinite;
+}
+
+@keyframes valley-flow {
+  to { stroke-dashoffset: -138; }
 }
 
 @keyframes valley-drift {
-  from { transform: translateX(-6%); }
+  from { transform: translateX(-5%); }
   to { transform: translateX(8%); }
 }
 
-@keyframes valley-fall {
-  to { stroke-dashoffset: -72; }
-}
-
-@keyframes valley-stream {
-  to { stroke-dashoffset: -96; }
+@keyframes valley-glimmer {
+  from { transform: translateX(-24%) scaleX(.28); }
+  46% { opacity: .42; }
+  to { transform: translateX(38%) scaleX(.74); }
 }
 
 @keyframes valley-spray {
-  from { opacity: 0; transform: translateY(50%) scale(.75); }
-  32% { opacity: 1; }
-  to { opacity: 0; transform: translateY(-44%) scale(1.18); }
+  from { transform: translateY(15%) scale(.77); }
+  35% { opacity: .65; }
+  to { transform: translate(-12%, -30%) scale(1.4); }
 }
 
 @keyframes valley-ripple {
-  from { opacity: .9; transform: scale(.64); }
-  to { opacity: 0; transform: scale(1.6, 2); }
+  from { transform: scale(.5); }
+  26% { opacity: .48; }
+  to { transform: scale(1.85, 2); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ai00-default-bg svg * {
-    animation-name: none;
+    animation: none;
   }
 }
 

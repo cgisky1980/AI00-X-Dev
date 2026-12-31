@@ -11,6 +11,7 @@ import { SeasonButton } from './SeasonButton';
 import { FlowerSystem } from './landscape/FlowerSystem';
 import { SkySystem, type SkyWeather } from './landscape/SkySystem';
 import { CelestialLayer } from './landscape/CelestialLayer';
+import { useBackground } from './DynamicBackground/BackgroundContext';
 import { VineSystem } from './landscape/VineSystem';
 import { PhysicsSystem } from '../lib/physics/PhysicsSystem';
 import { PLATFORM_DRAG_EVENT, PlatformManager, type PlatformDrag } from '../lib/physics/PlatformManager';
@@ -50,6 +51,10 @@ export const useGarden = () => {
 };
 
 export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
+    const { config, monitors } = useBackground();
+    const paintedSky = config.mode === 'per-monitor' && monitors.length && config.monitors
+        ? monitors.every(m => (config.monitors?.[m.id] ?? config.default).type === 'default')
+        : config.default.type === 'default';
     const containerRef = useRef<HTMLDivElement>(null);
     const appRef = useRef<PIXI.Application | null>(null);
 
@@ -139,6 +144,12 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
             unlistenKv?.();
         }
     }, []);
+
+    useEffect(() => {
+        const sky = skySystemRef.current;
+        if (!sky) return;
+        sky.cloudContainer.visible = sky.birdContainer.visible = !paintedSky;
+    }, [paintedSky, physicsReady]);
 
     // React to season changes
     useEffect(() => {
@@ -429,7 +440,7 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
                     pointerEvents: 'none',
                 }}
             >
-                <CelestialLayer onWeatherChange={setLocalWeather} />
+                <CelestialLayer onWeatherChange={setLocalWeather} paintedSky={paintedSky} />
             </div>
         </GardenContext.Provider>
     );
