@@ -16,6 +16,7 @@ import {
   Wrench,
   Code,
   Bot,
+  Store,
 } from 'lucide-react';
 import { Tooltip } from '@/component-library';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
@@ -184,6 +185,15 @@ const PersistentFooterActions: React.FC<PersistentFooterActionsProps> = ({ compa
                   >
                     <Puzzle size={14} />
                     <span>{t('nav.items.skills')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ai00-x-nav-panel__footer-menu-item${activeTabId === 'plugins' ? ' is-active' : ''}`}
+                    role="menuitem"
+                    onClick={() => { closeMenu(); openScene('plugins'); }}
+                  >
+                    <Store size={14} />
+                    <span>{t('scenes.pluginMarket')}</span>
                   </button>
                   <button
                     type="button"
