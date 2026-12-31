@@ -1,4 +1,4 @@
-import { Container, Rectangle, Sprite, Texture, type Application } from 'pixi.js';
+import { Container, Rectangle, Sprite, Texture, UPDATE_PRIORITY, type Application } from 'pixi.js';
 import { LAWN_FOOT_INSET, type GroundSystem } from './GroundSystem';
 import type { ParkBench } from './ParkBench';
 import type { FlowerSystem } from './FlowerSystem';
@@ -213,7 +213,8 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
     original(false);
     app.stage.addChild(back, seat, front);
     app.renderer.on('resize', layout);
-    app.ticker.add(update);
+    // Sample this frame's shoe positions after avatar ticks and before Pixi renders.
+    app.ticker.add(update, undefined, UPDATE_PRIORITY.LOW + 1);
     return () => {
         app.ticker.remove(update);
         app.renderer.off('resize', layout);

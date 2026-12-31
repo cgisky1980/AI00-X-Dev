@@ -18,7 +18,7 @@ export class GrassContact {
     }
     private readonly weight: number;
 
-    // Lock each print at touchdown. Never sweep it across the lawn with the torso.
+    // Ignore small pose jitter, but keep pressure under a sliding planted shoe.
     place(x: number, y: number, offsets: readonly (number | null)[]) {
         for (let i = 0; i < 2; i++) {
             const foot = this.soles[i];
@@ -28,11 +28,7 @@ export class GrassContact {
                 continue;
             }
             const soleX = x + offset;
-            if (feet.has(foot) && (Math.abs(foot.x - soleX) > 2 * foot.width || Math.abs(foot.y - y) > 5)) {
-                // Wait for a real lift before making another print, even if a pose slides.
-                foot.weight = 0;
-            }
-            if (!feet.has(foot)) {
+            if (!feet.has(foot) || Math.abs(foot.x - soleX) > 3 || Math.abs(foot.y - y) > 2) {
                 foot.x = soleX;
                 foot.y = y;
                 foot.weight = this.weight;
@@ -58,7 +54,6 @@ export class GrassContact {
 }
 
 export function compress(current: number, target: number, seconds: number) {
-    // Settle quickly under the sole, recover 90% over roughly one second.
-    const rate = target !== 0 ? 25 : 2.2;
-    return current + (target - current) * (1 - Math.exp(-rate * seconds));
+    // Apply contact on the rendered touchdown frame. Only recovery takes time.
+    return target !== 0 ? target : current * Math.exp(-2.2 * seconds);
 }

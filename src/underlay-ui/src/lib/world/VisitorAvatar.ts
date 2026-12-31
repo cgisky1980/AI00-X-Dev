@@ -203,10 +203,18 @@ export class VisitorAvatar {
         }
         if (this.groundY) {
             this.setPosition(this.visitor.x, this.groundY(this.visitor.x));
-            this.contact.place(this.visitor.x, this.visitor.y - AVATAR_GROUND_SINK - LAWN_FOOT_INSET,
-                this.target.groundedShoes());
             if (this.moveTarget) this.moveTarget.y = this.groundY(this.moveTarget.x);
         }
+        this.advanceMovement(visit);
+        if (this.groundY && (!visit || visit.phase === 'walking')) {
+            this.contact.place(this.visitor.x, this.visitor.y - AVATAR_GROUND_SINK - LAWN_FOOT_INSET,
+                this.target.groundedShoes());
+        } else {
+            this.contact.lift();
+        }
+    };
+
+    private advanceMovement(visit: VisitorAvatar['benchVisit']): void {
         if (!this.moveTarget) return;
 
         const dx = this.moveTarget.x - this.visitor.x;
@@ -241,7 +249,7 @@ export class VisitorAvatar {
                 this.target.setDirection(direction);
             }
         }
-    };
+    }
 
     destroy(): void {
         this.contact.lift();
