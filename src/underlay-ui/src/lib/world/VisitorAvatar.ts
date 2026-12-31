@@ -203,7 +203,8 @@ export class VisitorAvatar {
         }
         if (this.groundY) {
             this.setPosition(this.visitor.x, this.groundY(this.visitor.x));
-            this.contact.place(this.visitor.x, this.visitor.y - AVATAR_GROUND_SINK - LAWN_FOOT_INSET);
+            this.contact.place(this.visitor.x, this.visitor.y - AVATAR_GROUND_SINK - LAWN_FOOT_INSET,
+                this.target.groundedShoes());
             if (this.moveTarget) this.moveTarget.y = this.groundY(this.moveTarget.x);
         }
         if (!this.moveTarget) return;

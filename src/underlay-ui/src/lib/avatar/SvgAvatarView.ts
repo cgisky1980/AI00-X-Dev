@@ -17,6 +17,8 @@ export class SvgAvatarView implements AvatarRenderTarget {
   private cache = new Map<string, Texture>();
   private action = 'Idle';
   private elapsed = 0;
+  private readonly soles: (number | null)[] = [null, null];
+  groundedShoes() { return this.soles; }
   private speed = 1;
   private pending = false;
   private disposed = false;
@@ -65,6 +67,17 @@ export class SvgAvatarView implements AvatarRenderTarget {
     }
     this.sprite.texture=texture;
     this.sprite.scale.set(this.height/166);
+    // Use the displayed frame (including asynchronous rasterization), not wall time.
+    const phase = time / ms * 2 * Math.PI;
+    const stride = action === 'walk' ? 1 : action === 'run' ? 1.5 : 0;
+    const side = this.direction === 'L' || this.direction === 'R';
+    for (let i = 0; i < 2; i++) {
+      const sign = i ? 1 : -1;
+      const step = sign * Math.sin(phase) * stride / 1.5;
+      const ankle = side ? -step * (action === 'run' ? 34 : 39) : sign * 29;
+      this.soles[i] = action === 'jump' || action === 'sit' || sign * Math.cos(phase) * stride > .12
+        ? null : ankle * (this.direction === 'R' ? -1 : 1) * this.sprite.scale.x / 2;
+    }
     if(this.cache.size>96) {
       const first=this.cache.keys().next().value!;
       this.cache.get(first)?.destroy(true);

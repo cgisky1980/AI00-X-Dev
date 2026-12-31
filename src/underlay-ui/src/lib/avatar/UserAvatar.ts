@@ -149,8 +149,9 @@ export class UserAvatar {
     );
     // target.view 的原点就是脚底；再下沉几像素抵消美术鞋底与包围盒底边的视觉间隙。
     const footY = position.y + (this.physicsBody.circleRadius ?? 40 * AVATAR_SCALE);
-    this.contact.place(position.x, footY);
     const lawnGap = this.physicsSystem.getGroundTopScreenY(position.x) - footY;
+    if (Math.abs(lawnGap) < 2) this.contact.place(position.x, footY, this.target.groundedShoes());
+    else this.contact.lift();
     const lawnInset = Math.max(0, LAWN_FOOT_INSET - Math.max(0, lawnGap));
     const plantedY = footY + AVATAR_GROUND_SINK + lawnInset;
     this.target.alignPose(position.x, plantedY);

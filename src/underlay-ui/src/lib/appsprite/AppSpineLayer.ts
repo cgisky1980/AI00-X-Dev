@@ -38,6 +38,7 @@ export interface AppSpiritOptions {
 }
 
 export interface AppSpirit {
+    readonly groundedShoes: readonly (number | null)[];
     readonly spine: Spine;
     readonly root: PIXI.Container;
     setIcon(iconBase64: string | undefined): void;
@@ -259,6 +260,8 @@ export class AppSpineLayer {
         shadow?.setAttachment(null);
         const feet = ['Leg_F', 'Leg_B'].map(name => spine.skeleton.findSlot(name));
         const corners = new Float32Array(8);
+        const groundedShoes: (number | null)[] = [null, null];
+        const shoeBottom = [-Infinity, -Infinity];
         const setupY = -bounds.maxY * baseScale;
         spine.x = -centerX * baseScale;
         spine.y = setupY;
@@ -335,6 +338,7 @@ export class AppSpineLayer {
         const HEAD_SLOT = 'Head';
 
         const spirit: AppSpirit = {
+            groundedShoes,
             spine,
             root,
             setIcon(icon) {
@@ -517,13 +521,19 @@ export class AppSpineLayer {
             shadow?.setAttachment(null);
             const name = spine.state.getCurrent(0)?.animation?.name;
             spine.y = setupY;
+            groundedShoes.fill(null);
             if (name === 'Idle' || name === 'Walk' || name === 'Confused' || name === 'Throwing') {
                 let sole = -Infinity;
-                for (const slot of feet) {
+                for (const [index, slot] of feet.entries()) {
                     const shoe = slot?.getAttachment();
                     if (!slot || !(shoe instanceof RegionAttachment)) continue;
                     shoe.computeWorldVertices(slot, corners, 0, 2);
-                    sole = Math.max(sole, corners[1], corners[3], corners[5], corners[7]);
+                    shoeBottom[index] = Math.max(corners[1], corners[3], corners[5], corners[7]);
+                    groundedShoes[index] = spine.x + (corners[0] + corners[4]) * .5 * spine.scale.x;
+                    sole = Math.max(sole, shoeBottom[index]);
+                }
+                for (let i = 0; i < feet.length; i++) {
+                    if ((sole - shoeBottom[i]) * baseScale > 1.5) groundedShoes[i] = null;
                 }
                 // The shoe quad includes transparent corners. Nest the painted sole in the grass.
                 if (Number.isFinite(sole)) spine.y = 5 - sole * baseScale;

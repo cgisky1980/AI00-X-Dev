@@ -76,6 +76,7 @@ export function AppSpiritGrid() {
                         spirit.setRank(rankIndex + 1);
                         const agent = new AppSpiritAgent(spirit, {
                             getGroundY: groundY,
+                            groundInset: GROUND_SINK + LAWN_FOOT_INSET,
                                 getPlatforms: () => {
                                     const { platformManager, bench } = stateRef.current;
                                     const grass = platformManager?.getGrassPlatforms() ?? [];

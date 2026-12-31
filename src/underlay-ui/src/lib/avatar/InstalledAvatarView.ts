@@ -23,6 +23,7 @@ function toRuntimeDirection(direction: Direction): Direction {
 }
 
 export interface AvatarRenderTarget {
+  groundedShoes(): readonly (number | null)[];
   readonly view: PIXI.Container;
   /** 角色内容在屏幕上的实际高度（像素，脚底到头顶） */
   readonly height: number;
@@ -162,6 +163,31 @@ export class InstalledAvatarView implements AvatarRenderTarget {
   setPlaybackSpeed(speed: number): void {
     if (this.destroyed) return;
     this.session.renderer.setSpeed(speed);
+  }
+
+  private readonly soles: (number | null)[] = [null, null];
+  private readonly bottoms = [-Infinity, -Infinity];
+
+  groundedShoes() {
+    this.soles.fill(null);
+    this.bottoms.fill(-Infinity);
+    const layers = this.root.children[0];
+    if (!layers) return this.soles;
+    const center = this.view.getLocalBounds();
+    for (const mesh of layers.children) {
+      if (!mesh.visible || !mesh.label?.startsWith('Shoe')) continue;
+      const i = mesh.label.endsWith('_L') ? 0 : 1;
+      const bounds = mesh.getLocalBounds();
+      const bottom = this.root.y + bounds.maxY * this.root.scale.y;
+      if (bottom <= this.bottoms[i]) continue;
+      this.bottoms[i] = bottom;
+      this.soles[i] = this.root.x + (bounds.minX + bounds.maxX) * .5 * this.root.scale.x
+        - (center.minX + center.maxX) * .5;
+    }
+    for (let i = 0; i < 2; i++) {
+      if (center.maxY - this.bottoms[i] > 2) this.soles[i] = null;
+    }
+    return this.soles;
   }
 
   alignPose(centerX: number, feetY: number): void {

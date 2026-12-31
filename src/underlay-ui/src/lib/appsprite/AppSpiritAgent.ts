@@ -5,6 +5,7 @@ import { clamp, crossedPlatform, findHop, foothold, GRAVITY, type Hop } from './
 
 interface AgentOptions {
     getGroundY: (x: number) => number;
+    groundInset: number;
     getPlatforms: () => readonly Platform[];
     intensity?: number;
 }
@@ -16,7 +17,7 @@ const groundActions = ['Confused', 'Throwing', 'Roll'] as const;
 const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
 
 export class AppSpiritAgent {
-    private readonly contact = new GrassContact();
+    private readonly contact = new GrassContact(6, .12);
     private x: number;
     private y: number;
     private facing: 1 | -1;
@@ -133,8 +134,8 @@ export class AppSpiritAgent {
             }
         }
 
-        if (this.phase === 'air' || this.support?.type === 'bench') this.contact.lift();
-        else this.contact.place(this.x, this.y);
+        if (this.phase === 'air' || this.support) this.contact.lift();
+        else this.contact.place(this.x, this.y - this.options.groundInset, this.spirit.groundedShoes);
         this.spirit.root.position.set(this.x, this.y);
         this.spirit.updateIconFollow();
     }

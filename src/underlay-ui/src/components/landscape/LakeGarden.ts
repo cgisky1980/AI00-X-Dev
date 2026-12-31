@@ -195,7 +195,7 @@ export function mountLakeGarden(app: Application, ground: GroundSystem, bench: P
         const t = still ? 0 : performance.now() / 1000;
         for (const tuft of tufts) {
             const s = tuft.sprite;
-            const load = GrassContact.bend(s.x, s.y - 14);
+            const load = GrassContact.bend(s.x, s.y - 16);
             tuft.pressure = still ? 0 : compress(tuft.pressure, load, app.ticker.deltaMS / 1000);
             s.rotation = tuft.lean * (1 - Math.abs(tuft.pressure)) + tuft.pressure * 1.23
                 + .08 * Math.sin(t * 2 - s.x * .018);
