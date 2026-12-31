@@ -17,7 +17,7 @@ const groundActions = ['Confused', 'Throwing', 'Roll'] as const;
 const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
 
 export class AppSpiritAgent {
-    private readonly contact = new GrassContact(6, .12);
+    private readonly contact = new GrassContact(6, .6);
     private x: number;
     private y: number;
     private facing: 1 | -1;

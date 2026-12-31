@@ -11,9 +11,12 @@ const feet = new Set<Footprint>();
 export class GrassContact {
     private readonly soles: Footprint[];
 
-    constructor(width = 11, private readonly weight = .76) {
+    constructor(width = 11, relativeWeight = 1) {
+        const weight = .76 * relativeWeight;
+        this.weight = weight;
         this.soles = [0, 1].map(() => ({ x: 0, y: 0, width, weight }));
     }
+    private readonly weight: number;
 
     // Lock each print at touchdown. Never sweep it across the lawn with the torso.
     place(x: number, y: number, offsets: readonly (number | null)[]) {
