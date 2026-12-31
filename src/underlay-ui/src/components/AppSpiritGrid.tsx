@@ -65,13 +65,12 @@ export function AppSpiritGrid() {
                         continue;
                     }
                     try {
-                        const spirit = await curLayer.createSpirit({ height: SPIRIT_HEIGHT, action: 'Idle' });
+                        const spirit = await curLayer.createSpirit({ height: SPIRIT_HEIGHT, action: 'Idle', appKey: app.key });
                         if (cancelled) {
                             spirit.destroy();
                             break;
                         }
                         spirit.setIcon(app.icon);
-                        spirit.randomizeOutfit();
                         spirit.setIntensity(app.intensity);
                         spirit.setRank(rankIndex + 1);
                         const agent = new AppSpiritAgent(spirit, {

@@ -1,5 +1,5 @@
 import * as PIXI from 'pixi.js';
-import { RegionAttachment, Spine } from '@esotericsoftware/spine-pixi-v8';
+import { RegionAttachment, Skin, Spine, type TextureAtlas } from '@esotericsoftware/spine-pixi-v8';
 
 /**
  * 应用精灵渲染层：复用花园的 PIXI Application，不创建第二个 canvas / ticker。
@@ -11,6 +11,7 @@ import { RegionAttachment, Spine } from '@esotericsoftware/spine-pixi-v8';
 
 const SKELETON_ALIAS = 'app-spirit-skeleton';
 const ATLAS_ALIAS = 'app-spirit-atlas';
+const BODY_ATLAS = 'app-spirit-bodies';
 const SKELETON_URL = '/underlay/pet/skeleton/Characters.json';
 const ATLAS_URL = '/underlay/pet/skeleton/Characters.atlas';
 
@@ -29,6 +30,7 @@ const RANK_BADGE_HEIGHT = 15;
 const RANK_BADGE_GAP = 5;
 
 export interface AppSpiritOptions {
+    appKey?: string;
     /** 显示尺寸（屏幕像素高度） */
     height?: number;
     /** 初始动作，默认 Idle */
@@ -47,8 +49,7 @@ export interface AppSpirit {
     setFacing(direction: 1 | -1): void;
     /** 每帧调用：让图标头跟随 Head 骨骼位置与轻微摆动 */
     updateIconFollow(): void;
-    /** 随机服装：身体配色 + 外套随机（帽子/围巾不戴） */
-    randomizeOutfit(): void;
+    readonly bodyStyle: string;
     /** 降落伞：开/收伞（Umbrella 槽） */
     setParachute(open: boolean): void;
     /** 图标头部排名（今日使用榜 No.1-10）；null 隐藏徽章 */
@@ -65,7 +66,8 @@ function ensureAssets(): Promise<void> {
         assetsReady = (async () => {
             PIXI.Assets.add({ alias: SKELETON_ALIAS, src: SKELETON_URL });
             PIXI.Assets.add({ alias: ATLAS_ALIAS, src: ATLAS_URL });
-            await PIXI.Assets.load([SKELETON_ALIAS, ATLAS_ALIAS]);
+            PIXI.Assets.add({ alias: BODY_ATLAS, src: '/underlay/pet/skeleton/SpiritBodies.atlas' });
+            await PIXI.Assets.load([SKELETON_ALIAS, ATLAS_ALIAS, BODY_ATLAS]);
         })().catch((err) => {
             assetsReady = null; // 失败可重试
             throw err;
@@ -126,33 +128,29 @@ function roundedRect(
     ctx.closePath();
 }
 
-/**
- * 素材内置外观款式（全部来自 Characters.atlas，不做运行时染色）：
- * - 身体：16 套配色变体（Base + C02..C15）
- * - 外套：2 件（Base/Cloth 红、C15/Cloth 粉）
- * - 帽子 / 围巾：按需求不再佩戴
- */
-const BODY_VARIANTS = [
-    'Base', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C08',
-    'C09', 'C10', 'C11', 'C12', 'C13', 'C14', 'C15',
+const BODY_STYLES = [
+    'citrus', 'orca', 'sprout', 'berry', 'ice', 'honey',
+    'moon', 'panda', 'coral', 'lagoon', 'chestnut', 'peach',
 ];
-const CLOTH_VARIANTS = ['Base/Cloth', 'C15/Cloth'];
 
-/** RegionAttachment 的最小结构（避免直接依赖 spine-core 类型） */
-interface RegionAttachmentLike {
-    x: number;
-    y: number;
-    rotation: number;
-    scaleX: number;
-    scaleY: number;
-    width: number;
-    height: number;
-    region: unknown;
-    updateRegion(): void;
-}
-
-interface AtlasLike {
-    findRegion(name: string): { originalWidth?: number; originalHeight?: number } | null;
+function applyBody(spine: Spine, style: string) {
+    const atlas = PIXI.Assets.get<TextureAtlas>(BODY_ATLAS);
+    const skeleton = spine.skeleton;
+    const skin = new Skin(style);
+    // Preserve the original attachment keys so animation timelines can swap limbs.
+    for (const part of ['Body', 'Hand_F', 'Hand_B', 'Leg_F', 'Leg_B', 'Hand_B2', 'Leg_F2']) {
+        const slot = skeleton.findSlot(part.replace(/2$/, ''))!;
+        const key = 'Base/' + part;
+        const original = skeleton.data.defaultSkin?.getAttachment(slot.data.index, key);
+        const region = atlas.findRegion(style + '/' + part);
+        if (!(original instanceof RegionAttachment) || !region) throw new Error('Missing spirit part: ' + part);
+        const attachment = original.copy() as RegionAttachment;
+        attachment.region = region;
+        attachment.updateRegion();
+        skin.setAttachment(slot.data.index, key, attachment);
+    }
+    skeleton.setSkin(skin);
+    for (const name of ['Cloth', 'Hat', 'Scarf']) skeleton.findSlot(name)?.setAttachment(null);
 }
 
 /**
@@ -263,6 +261,13 @@ export class AppSpineLayer {
         const groundedShoes: (number | null)[] = [null, null];
         const shoeBottom = [-Infinity, -Infinity];
         const setupY = -bounds.maxY * baseScale;
+        const used = new Set(Array.from(this.spirits, s => s.bodyStyle));
+        let hash = 0;
+        for (const letter of options.appKey ?? '') hash = (Math.imul(hash, 31) + letter.charCodeAt(0)) >>> 0;
+        const preferred = hash % BODY_STYLES.length;
+        const bodyStyle = BODY_STYLES.map((_, i) => BODY_STYLES[(preferred + i) % BODY_STYLES.length])
+            .find(style => !used.has(style)) ?? BODY_STYLES[preferred];
+        applyBody(spine, bodyStyle);
         spine.x = -centerX * baseScale;
         spine.y = setupY;
 
@@ -338,6 +343,7 @@ export class AppSpineLayer {
         const HEAD_SLOT = 'Head';
 
         const spirit: AppSpirit = {
+            bodyStyle,
             groundedShoes,
             spine,
             root,
@@ -406,60 +412,6 @@ export class AppSpineLayer {
                 );
                 placeRankBadge();
             },
-            randomizeOutfit() {
-                if (destroyed) return;
-                // 帽子 / 围巾按需求不再佩戴
-                spine.skeleton.findSlot('Hat')?.setAttachment(null);
-                spine.skeleton.findSlot('Scarf')?.setAttachment(null);
-                // 清掉历史运行时染色，完全使用图集原色
-                for (const name of ['Body', 'Cloth']) {
-                    spine.skeleton.findSlot(name)?.color.set(1, 1, 1, 1);
-                }
-
-                const atlas = PIXI.Assets.get(ATLAS_ALIAS) as AtlasLike | undefined;
-                const data = spine.skeleton.data;
-                const bodyIndex = data.findSlot('Body')?.index;
-                const baseBody = bodyIndex !== undefined
-                    ? (data.defaultSkin?.getAttachment(bodyIndex, 'Base/Body') as
-                        | (RegionAttachmentLike & { constructor: new (name: string, path: string) => RegionAttachmentLike })
-                        | null)
-                    : null;
-                if (!atlas || !baseBody) return;
-                const RegionAttachmentCtor = baseBody.constructor;
-
-                /** 用图集 region 生成对应 slot 的附件；服装沿用它原本的局部变换 */
-                const attach = (slotName: string, regionName: string, baseAttachmentName: string) => {
-                    const slot = spine.skeleton.findSlot(slotName);
-                    const slotIndex = data.findSlot(slotName)?.index;
-                    if (!slot || slotIndex === undefined) return;
-                    const region = atlas.findRegion(regionName);
-                    if (!region) return;
-                    const base = data.defaultSkin?.getAttachment(slotIndex, baseAttachmentName) as RegionAttachmentLike | null;
-                    if (!base) return;
-                    const att = new RegionAttachmentCtor(regionName, regionName) as RegionAttachmentLike;
-                    att.x = base.x;
-                    att.y = base.y;
-                    att.rotation = base.rotation;
-                    att.scaleX = base.scaleX;
-                    att.scaleY = base.scaleY;
-                    att.width = base.width;
-                    att.height = base.height;
-                    att.region = region;
-                    att.updateRegion();
-                    slot.setAttachment(att as unknown as Parameters<typeof slot.setAttachment>[0]);
-                };
-
-                const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
-
-                // 身体：内置配色变体随机一套
-                attach('Body', `${pick(BODY_VARIANTS)}/Body`, 'Base/Body');
-                // 外套：两件随机 / 不穿
-                if (Math.random() < 0.82) {
-                    attach('Cloth', pick(CLOTH_VARIANTS), 'Base/Cloth');
-                } else {
-                    spine.skeleton.findSlot('Cloth')?.setAttachment(null);
-                }
-            },
             setParachute(open) {
                 if (destroyed) return;
                 spine.skeleton.setAttachment('Umbrella', open ? 'Extra/Umbrella' : '');
@@ -519,6 +471,7 @@ export class AppSpineLayer {
         spine.afterUpdateWorldTransforms = () => {
             if (destroyed) return;
             shadow?.setAttachment(null);
+            if (iconSprite) spine.skeleton.findSlot('Eye1')?.setAttachment(null);
             const name = spine.state.getCurrent(0)?.animation?.name;
             spine.y = setupY;
             groundedShoes.fill(null);
