@@ -394,7 +394,20 @@ fn voice_profile(id: &str, dir: &std::path::Path, quant: &str) -> String {
     profile
 }
 
-// The TTS launcher deliberately has no CPU device argument or CPU retry.
+/// CPU-resident voice engines (mili-tts): no GPU capacity check and no VRAM reservation.
+pub fn tts_local<T>(
+    dir: &std::path::Path,
+    quant: &str,
+    start: impl FnOnce() -> Result<(T, u32), String>,
+) -> Result<(T, Meter), String> {
+    let profile = voice_profile("tts", dir, quant);
+    let mut meter = Snapshot::read().begin(&profile, false);
+    let (engine, pid) = start()?;
+    meter.ready(pid);
+    Ok((engine, meter))
+}
+
+// The TTS launcher deliberately has no device argument or fallback.
 pub fn tts<T>(
     dir: &std::path::Path,
     quant: &str,

@@ -248,137 +248,47 @@
     },
     "tts": {
       "models": {
-        "qwen3_assets": {
-          "name": "qwen3_assets.gguf",
-          "size": 406374528,
-          "hash": "sha256:57bd3102826753051790750e7ac03439b04827e6cb24d1d28d6b1124e765bce3",
-          "url": "tts/gguf_q4_k_m/qwen3_assets.gguf",
+        "mili_trunk": {
+          "name": "mili-tts-zh-en-v0.3.0-trunk-pn1p0-q8_0.gguf",
+          "size": 5067648,
+          "hash": "sha256:7d906c8c849f80d1bec8a5b61e368c3bcbd0ac3d2d1cdcf8dfcf5fe550d3b5a6",
+          "url": "tts/mili/mili-tts-zh-en-v0.3.0-trunk-pn1p0-q8_0.gguf",
           "required": true,
           "legacy_key": null,
           "download_urls": {}
         },
-        "qwen3_tts_predictor": {
-          "name": "qwen3_tts_predictor.gguf",
-          "size": 151124320,
-          "hash": "sha256:42c89bdea05c42afa5ea8f5d97ece0d7e62114416ab4262c8524531688c890c0",
-          "url": "tts/gguf_q4_k_m/qwen3_tts_predictor.gguf",
+        "mili_suqing": {
+          "name": "mili-tts-zh-en-v0.3.0-suqing-pn1p0-q8_0.film.gguf",
+          "size": 128992,
+          "hash": "sha256:0bda8bbb64a0ef5a8d24eca13f08332145273f5da3faa57625a42e9263547c08",
+          "url": "tts/mili/mili-tts-zh-en-v0.3.0-suqing-pn1p0-q8_0.film.gguf",
           "required": true,
           "legacy_key": null,
           "download_urls": {}
         },
-        "qwen3_tts_talker": {
-          "name": "qwen3_tts_talker.gguf",
-          "size": 854988000,
-          "hash": "sha256:d3d765be5e9e1da8d502651544b99c245c69f73e7e080927831a8db90891aeec",
-          "url": "tts/gguf_q4_k_m/qwen3_tts_talker.gguf",
+        "mili_linxi": {
+          "name": "mili-tts-zh-en-v0.3.0-linxi-pn1p0-q8_0.film.gguf",
+          "size": 128992,
+          "hash": "sha256:7165b0314f631c36df56e6b89367e212087c939e13638d444d749d0fd1bae85b",
+          "url": "tts/mili/mili-tts-zh-en-v0.3.0-linxi-pn1p0-q8_0.film.gguf",
           "required": true,
           "legacy_key": null,
           "download_urls": {}
         },
-        "aiden": {
-          "name": "aiden.json",
-          "size": 34801,
-          "hash": "sha256:8d0fd5776770b65b70343aa0da90fa6396c572e3a8c8fc6ef274abe5fcce9ae5",
-          "url": "tts/preset_speakers/aiden.json",
+        "mili_luchuan": {
+          "name": "mili-tts-zh-en-v0.3.0-luchuan-pn1p0-q8_0.film.gguf",
+          "size": 128992,
+          "hash": "sha256:6e58988e787758a763e47332b47d80ca2c78d8492eabbaed4d6e4835bc118df6",
+          "url": "tts/mili/mili-tts-zh-en-v0.3.0-luchuan-pn1p0-q8_0.film.gguf",
           "required": true,
           "legacy_key": null,
           "download_urls": {}
         },
-        "dylan": {
-          "name": "dylan.json",
-          "size": 34891,
-          "hash": "sha256:79792811dd2c55be7ca59da9c529cac838a0b98c7e00cd5f2333592b0ea92ac1",
-          "url": "tts/preset_speakers/dylan.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "eric": {
-          "name": "eric.json",
-          "size": 34778,
-          "hash": "sha256:b14c5345edb4a5f7cffd72f2c12c8446852199c1733d3b2f25aa983753c67f47",
-          "url": "tts/preset_speakers/eric.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "index": {
-          "name": "index.json",
-          "size": 829,
-          "hash": "sha256:e3414dfcca8b72236b5d871956582aba97516ca0db7f3c27e475964428746e75",
-          "url": "tts/preset_speakers/index.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "ono_anna": {
-          "name": "ono_anna.json",
-          "size": 34838,
-          "hash": "sha256:15d9af99bc148e404a151baf7ea434526822ffb280b4094fda0f14acafda378d",
-          "url": "tts/preset_speakers/ono_anna.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "ryan": {
-          "name": "ryan.json",
-          "size": 34802,
-          "hash": "sha256:9c87c5e8132105cbac8ae589c2b072340201304add3eea133339cb967d8a8c52",
-          "url": "tts/preset_speakers/ryan.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "serena": {
-          "name": "serena.json",
-          "size": 34911,
-          "hash": "sha256:cf0b1efd55475d40bcc474dbe1547e224a485b87214855364065731082e24e1f",
-          "url": "tts/preset_speakers/serena.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "sohee": {
-          "name": "sohee.json",
-          "size": 34804,
-          "hash": "sha256:442f97f60cc0affd23953067a67a3d370b340a217ca899207e75f398fc72d8bf",
-          "url": "tts/preset_speakers/sohee.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "uncle_fu": {
-          "name": "uncle_fu.json",
-          "size": 34818,
-          "hash": "sha256:29fdad8631355619130a76a771970436c68de650d59149e40ba0f8294ddb3690",
-          "url": "tts/preset_speakers/uncle_fu.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "vivian": {
-          "name": "vivian.json",
-          "size": 34862,
-          "hash": "sha256:fbb63526a45172a28aebdb6cb6639ceaf9b22a9839fde1bacdef12a3c15498d0",
-          "url": "tts/preset_speakers/vivian.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "tokenizer": {
-          "name": "tokenizer.json",
-          "size": 11423986,
-          "hash": "sha256:09267689b8362020b9763b65dd5be7e086b31e28d72e02837a9e781de9a91bc7",
-          "url": "tts/tokenizer/tokenizer.json",
-          "required": true,
-          "legacy_key": null,
-          "download_urls": {}
-        },
-        "qwen3_tts_mtmd_decoder": {
-          "name": "mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf",
-          "size": 446422912,
-          "hash": "sha256:6fd65188839bcd6ecc91b277ad471e22a0edfada4699a0fe82f1165c18cfcce2",
-          "url": "tts/mtmd/mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf",
+        "mili_yomi": {
+          "name": "mili-yomi-zh-q8_0.gguf",
+          "size": 3003648,
+          "hash": "sha256:3b0047ca00e52fbb7b19c74f8d8ccabff23720aa92dfbd1479df695614a54003",
+          "url": "tts/mili/mili-yomi-zh-q8_0.gguf",
           "required": true,
           "legacy_key": null,
           "download_urls": {}

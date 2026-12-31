@@ -69,7 +69,11 @@ import { syncWindowCliOverrides, type WindowCliAppInfo } from '../../../tools/is
 import type { SpeakerInfo } from '../../../tools/vrm/types';
 import './IslandAssistantConfig.scss';
 
-const FALLBACK_SPEAKERS: SpeakerInfo[] = [{ id: 'female_youth/0024', name: '0024', gender: 'female', age: 'youth' }];
+const FALLBACK_SPEAKERS: SpeakerInfo[] = [
+  { id: 'female_youth/suqing', name: '苏晴', gender: 'female', age: 'youth', description: 'mili-tts 双语音色' },
+  { id: 'female_youth/linxi', name: '林溪', gender: 'female', age: 'youth', description: 'mili-tts 双语音色' },
+  { id: 'male_youth/luchuan', name: '陆川', gender: 'male', age: 'youth', description: 'mili-tts 双语音色' },
+];
 
 type VoiceAgeKey = 'child' | 'youth' | 'mid' | 'old';
 

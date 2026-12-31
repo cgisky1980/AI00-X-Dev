@@ -237,10 +237,15 @@ pub async fn check_model_updates() -> Result<CheckResult, String> {
 
     let checker = ModelChecker::new();
     let tts = models_dir.join("tts");
-    let (updates, voices) = tokio::join!(
-        checker.check_updates(None),
-        crate::tts::ensure_presets(&tts)
-    );
+    // mili-tts 使用自带 3 音色，不再下载 Qwen preset_speakers 包；旧版 Qwen 安装保留兼容。
+    let need_presets = !crate::tts::mili_present(&tts) && crate::tts::legacy_qwen_present(&tts);
+    let (updates, voices) = tokio::join!(checker.check_updates(None), async {
+        if need_presets {
+            crate::tts::ensure_presets(&tts).await
+        } else {
+            Ok(())
+        }
+    });
     if let Err(e) = voices {
         log::warn!("[TTS] Preset setup failed, will retry at first use: {e}");
     }
@@ -1067,11 +1072,15 @@ pub fn get_speakers(
 
     // TTS 引擎尚未初始化（懒加载）时，直接从 preset_speakers 目录扫描元数据，
     // 设置页打开即可看到完整音色列表，无需先合成一次语音。
-    let list = crate::tts::scan_preset_speakers(
-        runtime::get_models_dir()
-            .join("tts")
-            .join("preset_speakers"),
-    );
+    let tts_root = runtime::get_models_dir().join("tts");
+    if crate::tts::mili_present(&tts_root) {
+        let list = crate::tts::mili_speakers();
+        if let Ok(mut speakers) = state.speakers.write() {
+            *speakers = list.clone();
+        }
+        return list;
+    }
+    let list = crate::tts::scan_preset_speakers(tts_root.join("preset_speakers"));
     if !list.is_empty() {
         if let Ok(mut speakers) = state.speakers.write() {
             *speakers = list.clone();

@@ -4,6 +4,9 @@ use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceFile {
+    /// In-memory voice id (map key / mili engine voice id). Not stored in preset JSON files.
+    #[serde(skip)]
+    pub id: Option<String>,
     #[serde(default)]
     pub ref_text: String,
     #[serde(default)]
@@ -23,6 +26,7 @@ pub struct VoiceFile {
 impl VoiceFile {
     pub fn new(ref_text: String, audio_codes: Vec<i64>, speaker_embedding: Vec<f32>) -> Self {
         Self {
+            id: None,
             ref_text,
             audio_codes,
             speaker_embedding,

@@ -29,6 +29,13 @@ export interface IslandPersonaConfig {
   templates: IslandPersonaTemplates
 }
 
+const MILI_DEFAULT_SPEAKER = 'female_youth/suqing'
+const MILI_SPEAKERS = new Set([
+  MILI_DEFAULT_SPEAKER,
+  'female_youth/linxi',
+  'male_youth/luchuan',
+])
+
 export const DEFAULT_ISLAND_PERSONA: IslandPersonaConfig = {
   name: '灵',
   address: '你',
@@ -36,8 +43,8 @@ export const DEFAULT_ISLAND_PERSONA: IslandPersonaConfig = {
   detail: '简短',
   customPersona: '',
   speak: true,
-  // preset_speakers 默认音色（speakers_cloned 的「云静姝」）。
-  speaker: 'female_youth/0024',
+  // mili-tts 双语默认音色（苏晴）。
+  speaker: MILI_DEFAULT_SPEAKER,
   templates: {
     chat: chatStateRules.defaultTemplate,
     question: '忠实原题朗读，不改写、不扩写选项。',
@@ -49,28 +56,35 @@ export const DEFAULT_ISLAND_PERSONA: IslandPersonaConfig = {
 const KEY = 'ai00-x:island-persona'
 const EVENT = 'ai00-x:island-persona-changed'
 
-/** 旧内置音色 id（已随 preset_speakers 换库移除）迁移到新的默认音色。 */
+/** 旧内置音色 id（preset_speakers / Qwen 时代）迁移到 mili 默认音色。 */
 const LEGACY_SPEAKERS: Record<string, string> = {
-  'female/0024': 'female_youth/0024',
-  Serena: 'female_youth/0024',
-  serena: 'female_youth/0024',
-  vivian: 'female_youth/0024',
-  aiden: 'female_youth/0024',
-  dylan: 'female_youth/0024',
-  eric: 'female_youth/0024',
-  ono_anna: 'female_youth/0024',
-  ryan: 'female_youth/0024',
-  sohee: 'female_youth/0024',
-  uncle_fu: 'female_youth/0024',
+  'female_youth/0024': MILI_DEFAULT_SPEAKER,
+  'female/0024': MILI_DEFAULT_SPEAKER,
+  Serena: MILI_DEFAULT_SPEAKER,
+  serena: MILI_DEFAULT_SPEAKER,
+  vivian: MILI_DEFAULT_SPEAKER,
+  aiden: MILI_DEFAULT_SPEAKER,
+  dylan: MILI_DEFAULT_SPEAKER,
+  eric: MILI_DEFAULT_SPEAKER,
+  ono_anna: MILI_DEFAULT_SPEAKER,
+  ryan: MILI_DEFAULT_SPEAKER,
+  sohee: MILI_DEFAULT_SPEAKER,
+  uncle_fu: MILI_DEFAULT_SPEAKER,
 }
 
 function migrateSpeaker(id: string): string {
+  if (!id) return MILI_DEFAULT_SPEAKER
+  if (MILI_SPEAKERS.has(id)) return id
   const legacy = LEGACY_SPEAKERS[id];
   if (legacy) return legacy;
   // 少年/青年合并：旧的 *_teens/xxxx 迁移到 *_youth/xxxx。
   const [dir, stem] = id.split('/');
-  if (dir?.endsWith('_teens') && stem) return `${dir.slice(0, -'_teens'.length)}_youth/${stem}`;
-  return id;
+  if (dir?.endsWith('_teens') && stem) {
+    const migrated = `${dir.slice(0, -'_teens'.length)}_youth/${stem}`
+    if (MILI_SPEAKERS.has(migrated)) return migrated
+  }
+  // 其余旧 preset/cloned 音色在 mili 3 个内置音色里不存在，迁移到默认音色。
+  return MILI_DEFAULT_SPEAKER
 }
 
 function normalize(raw: unknown): IslandPersonaConfig {

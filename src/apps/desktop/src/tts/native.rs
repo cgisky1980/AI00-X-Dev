@@ -3,13 +3,103 @@
 
 use super::types::{normalize_text, AudioSample, SamplerConfig, SpeakerInfo};
 use super::voice_file::VoiceFile;
-use serde_json::json;
+use serde_json::{json, Value as Json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
+
+const MILI_DESC: &str = "mili-tts 双语音色 · Apache-2.0";
+const DEFAULT_SPEAKER_ID: &str = "female_youth/0024";
+const MILI_DEFAULT_UI_ID: &str = "female_youth/suqing";
+
+/// `<model_dir>/mili/` with a trunk GGUF switches TTS to the mili-tts engine (CPU, bilingual trunk + FiLM voices).
+pub fn mili_present(model_dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(model_dir.join("mili")) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        path.is_file() && name.ends_with(".gguf") && name.contains("trunk")
+    })
+}
+
+/// Legacy Qwen3-TTS models kept for old installs (`<model_dir>/gguf_*/qwen3_tts_talker.gguf`).
+pub fn legacy_qwen_present(model_dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(model_dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        path.is_dir() && path.join("qwen3_tts_talker.gguf").is_file()
+    })
+}
+
+/// UI id (gender_age/stem, consumed by the voice picker), display name, gender, age for built-in mili voices.
+fn mili_voice_meta(id: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
+    match id {
+        "suqing" => Some(("female_youth/suqing", "苏晴", "female", "youth")),
+        "linxi" => Some(("female_youth/linxi", "林溪", "female", "youth")),
+        "luchuan" => Some(("male_youth/luchuan", "陆川", "male", "youth")),
+        _ => None,
+    }
+}
+
+/// Static three-voice list used before the engine is lazily initialized (settings page / picker).
+pub fn mili_speakers() -> Vec<SpeakerInfo> {
+    ["suqing", "linxi", "luchuan"]
+        .into_iter()
+        .filter_map(|id| {
+            let (ui_id, name, gender, age) = mili_voice_meta(id)?;
+            Some(SpeakerInfo {
+                id: ui_id.to_string(),
+                name: Some(name.to_string()),
+                gender: Some(gender.to_string()),
+                age: Some(age.to_string()),
+                description: Some(MILI_DESC.to_string()),
+            })
+        })
+        .collect()
+}
+
+fn fetch_voices(port: u16) -> Result<Vec<Json>, String> {
+    let mut sock = TcpStream::connect_timeout(
+        &format!("127.0.0.1:{port}").parse().unwrap(),
+        Duration::from_secs(3),
+    )
+    .map_err(|e| format!("connect mili voices: {e}"))?;
+    let _ = sock.set_read_timeout(Some(Duration::from_secs(5)));
+    let req =
+        format!("GET /v1/voices HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    sock.write_all(req.as_bytes())
+        .map_err(|e| format!("mili voices request: {e}"))?;
+    let mut buf = Vec::new();
+    sock.read_to_end(&mut buf)
+        .map_err(|e| format!("mili voices response: {e}"))?;
+    let text = String::from_utf8_lossy(&buf);
+    let body = text
+        .split_once("\r\n\r\n")
+        .map(|(_, body)| body)
+        .unwrap_or(text.as_ref());
+    let value: Json =
+        serde_json::from_str(body).map_err(|e| format!("parse mili /v1/voices: {e}"))?;
+    let voices = value
+        .get("voices")
+        .and_then(Json::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if voices.is_empty() {
+        return Err("mili-tts returned no voices".to_string());
+    }
+    Ok(voices)
+}
 
 // The engine can silently fall back even with --gpu. Health alone only
 // indicates the HTTP server is ready, so require both placement reports.
@@ -77,7 +167,7 @@ fn parse_pcm(bytes: &[u8]) -> Vec<f32> {
 }
 
 impl NativeTts {
-    fn start(model_dir: &Path, quant: &str) -> Result<Self, String> {
+    fn start(model_dir: &Path, quant: &str, mili: bool) -> Result<Self, String> {
         let exe = crate::llama_server_manager::find_engine_exe()
             .ok_or_else(|| "ai00-engine executable not found".to_string())?;
         let port = pick_port()?;
@@ -86,21 +176,30 @@ impl NativeTts {
             "q5km" => "q5_k_m",
             other => other,
         };
-        log::info!(
-            "[TTS] starting native ai00-engine: {} tts --model-dir {} --quant {} (GPU only)",
-            exe.display(),
-            model_dir.display(),
-            quant_dir
-        );
+        if mili {
+            log::info!(
+                "[TTS] starting native ai00-engine: {} tts --model-dir {} (mili-tts, CPU)",
+                exe.display(),
+                model_dir.display()
+            );
+        } else {
+            log::info!(
+                "[TTS] starting native ai00-engine: {} tts --model-dir {} --quant {} (GPU only)",
+                exe.display(),
+                model_dir.display(),
+                quant_dir
+            );
+        }
         let mut cmd = Command::new(&exe);
         cmd.arg("tts")
             .arg("--model-dir")
             .arg(model_dir)
-            .arg("--quant")
-            .arg(quant_dir)
             .arg("--addr")
             .arg(format!("127.0.0.1:{port}"));
-        cmd.arg("--gpu");
+        if !mili {
+            cmd.arg("--quant").arg(quant_dir);
+            cmd.arg("--gpu");
+        }
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
@@ -117,7 +216,11 @@ impl NativeTts {
         let stderr = child.stderr.take().expect("piped TTS stderr");
         std::thread::spawn(move || {
             let mut reader = BufReader::new(stderr);
-            let _ = tx.send(gpu_ready(&mut reader));
+            if mili {
+                let _ = tx.send(true);
+            } else {
+                let _ = tx.send(gpu_ready(&mut reader));
+            }
             // Drain remaining diagnostics so the engine never blocks on a full pipe.
             let _ = std::io::copy(&mut reader, &mut std::io::sink());
         });
@@ -132,7 +235,7 @@ impl NativeTts {
                 return Err("ai00-engine tts not ready after 240s".to_string());
             }
             if health(port) {
-                if rx.recv_timeout(Duration::from_secs(2)) != Ok(true) {
+                if !mili && rx.recv_timeout(Duration::from_secs(2)) != Ok(true) {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err("TTS requires GPU for talker, predictor and code2wav. GPU placement not confirmed.".into());
@@ -265,6 +368,8 @@ impl Drop for NativeTts {
 
 pub struct TtsEngine {
     speakers: HashMap<String, VoiceFile>,
+    default_voice_id: String,
+    mili: bool,
     model_dir: PathBuf,
     max_steps: usize,
     sampler_config: SamplerConfig,
@@ -321,13 +426,14 @@ pub(crate) async fn ensure_presets(model_dir: &Path) -> Result<(), String> {
 fn select_voice<'a>(
     voices: &'a HashMap<String, VoiceFile>,
     id: &str,
+    default_id: &str,
 ) -> Result<&'a VoiceFile, String> {
     voices
         .get(id)
         .or_else(|| voices.values().find(|v| v.name.as_deref() == Some(id)))
-        .or_else(|| voices.get("female_youth/0024"))
+        .or_else(|| voices.get(default_id))
         .or_else(|| voices.values().next())
-        .ok_or_else(|| "TTS: no usable voice in preset_speakers".to_string())
+        .ok_or_else(|| "TTS: no usable voice (mili preset_speakers missing?)".to_string())
 }
 
 #[cfg(test)]
@@ -337,26 +443,82 @@ mod speaker_tests;
 impl TtsEngine {
     pub async fn new(model_dir: impl AsRef<Path>, quant: &str) -> Result<Self, String> {
         let model_dir = model_dir.as_ref();
+        let mili = mili_present(model_dir);
         let _guard = crate::vram_planner::VOICE_LOAD.lock().await;
-        let (native, meter) = crate::vram_planner::tts(model_dir, quant, || {
-            NativeTts::start(model_dir, quant).map(|engine| {
-                let pid = engine.child.id();
-                (engine, pid)
+        let (native, meter) = if mili {
+            crate::vram_planner::tts_local(model_dir, "mili", || {
+                NativeTts::start(model_dir, "mili", true).map(|engine| {
+                    let pid = engine.child.id();
+                    (engine, pid)
+                })
             })
-        })
-        .map_err(|e| {
-            log::error!("[TTS] native ai00-engine TTS unavailable: {e}");
-            format!("native ai00-engine TTS unavailable: {e}")
-        })?;
+            .map_err(|e| {
+                log::error!("[TTS] mili-tts sidecar unavailable: {e}");
+                format!("mili-tts sidecar unavailable: {e}")
+            })?
+        } else {
+            crate::vram_planner::tts(model_dir, quant, || {
+                NativeTts::start(model_dir, quant, false).map(|engine| {
+                    let pid = engine.child.id();
+                    (engine, pid)
+                })
+            })
+            .map_err(|e| {
+                log::error!("[TTS] native ai00-engine TTS unavailable: {e}");
+                format!("native ai00-engine TTS unavailable: {e}")
+            })?
+        };
         drop(_guard);
         let mut engine = Self {
             speakers: HashMap::new(),
+            default_voice_id: DEFAULT_SPEAKER_ID.to_string(),
+            mili,
             model_dir: model_dir.to_path_buf(),
             max_steps: 512,
             sampler_config: SamplerConfig::default(),
             native,
             meter,
         };
+        if mili {
+            for raw in fetch_voices(engine.native.port)? {
+                let real_id = raw["id"].as_str().unwrap_or("").trim().to_ascii_lowercase();
+                if real_id.is_empty() {
+                    continue;
+                }
+                let engine_name = raw["name"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_string);
+                let (ui_id, meta_name, gender, age) = match mili_voice_meta(&real_id) {
+                    Some((ui_id, name, gender, age)) => (
+                        ui_id.to_string(),
+                        Some(name.to_string()),
+                        Some(gender.to_string()),
+                        Some(age.to_string()),
+                    ),
+                    None => (real_id.clone(), None, None, None),
+                };
+                let mut voice = VoiceFile::new(String::new(), Vec::new(), Vec::new());
+                voice.id = Some(real_id.clone());
+                voice.name = Some(engine_name.or(meta_name).unwrap_or_else(|| real_id.clone()));
+                voice.gender = gender;
+                voice.age = age;
+                voice.description = Some(MILI_DESC.to_string());
+                if raw["default"].as_bool() == Some(true) || ui_id == MILI_DEFAULT_UI_ID {
+                    engine.default_voice_id = ui_id.clone();
+                }
+                engine.speakers.insert(ui_id, voice);
+            }
+            if engine.speakers.is_empty() {
+                return Err("mili-tts returned no voices".to_string());
+            }
+            if !engine.speakers.contains_key(&engine.default_voice_id) {
+                engine.default_voice_id =
+                    engine.speakers.keys().next().cloned().unwrap_or_default();
+            }
+            return Ok(engine);
+        }
         let speakers_dir = model_dir.join("preset_speakers");
         let speakers_dir = if speakers_dir.exists() {
             speakers_dir
@@ -408,6 +570,9 @@ impl TtsEngine {
     }
 
     pub fn delete_speaker(&mut self, speaker_id: &str) -> Result<(), String> {
+        if self.mili {
+            return Err("mili-tts 内置音色不支持删除".to_string());
+        }
         let speakers_dir = self.model_dir.join("preset_speakers");
         let path = if speaker_id.contains('/') {
             let parts: Vec<&str> = speaker_id.splitn(2, '/').collect();
@@ -431,6 +596,9 @@ impl TtsEngine {
         gender: Option<String>,
         age: Option<String>,
     ) -> Result<String, String> {
+        if self.mili {
+            return Err("mili-tts 内置音色不支持修改".to_string());
+        }
         let speakers_dir = self.model_dir.join("preset_speakers");
         let voice = self
             .speakers
@@ -504,23 +672,25 @@ impl TtsEngine {
                     let sub_entry = sub_entry.map_err(|e| e.to_string())?;
                     let sub_path = sub_entry.path();
                     if sub_path.extension().and_then(|s| s.to_str()) == Some("json") {
-                        if let Ok(voice) = VoiceFile::load(&sub_path) {
+                        if let Ok(mut voice) = VoiceFile::load(&sub_path) {
                             let stem = sub_path
                                 .file_stem()
                                 .and_then(|s| s.to_str())
                                 .unwrap_or("unknown");
-                            self.speakers
-                                .insert(format!("{}/{}", dir_name, stem), voice);
+                            let id = format!("{}/{}", dir_name, stem);
+                            voice.id = Some(id.clone());
+                            self.speakers.insert(id, voice);
                         }
                     }
                 }
             } else if path.extension().and_then(|s| s.to_str()) == Some("json") {
-                if let Ok(voice) = VoiceFile::load(&path) {
+                if let Ok(mut voice) = VoiceFile::load(&path) {
                     let id = path
                         .file_stem()
                         .and_then(|s| s.to_str())
                         .unwrap_or("unknown")
                         .to_string();
+                    voice.id = Some(id.clone());
                     self.speakers.insert(id, voice);
                 }
             }
@@ -529,7 +699,7 @@ impl TtsEngine {
     }
 
     pub fn get_speaker(&self, id_or_name: &str) -> Result<&VoiceFile, String> {
-        select_voice(&self.speakers, id_or_name)
+        select_voice(&self.speakers, id_or_name, &self.default_voice_id)
     }
 
     pub fn generate_with_voice(
@@ -553,26 +723,38 @@ impl TtsEngine {
             return Err("Text is empty or contains only punctuation".to_string());
         }
         let cfg = &self.sampler_config;
-        let req = json!({
-            "text": normalized,
-            "instruct": instruct,
-            "voice": {
-                "ref_text": voice.ref_text,
-                "audio_codes": voice.audio_codes,
-                "speaker_embedding": voice.speaker_embedding,
-            },
-            "seed": cfg.seed,
-            "sub_seed": cfg.sub_seed,
-            "temperature": cfg.temperature,
-            "top_k": cfg.top_k.max(0) as usize,
-            "top_p": cfg.top_p,
-            "min_p": cfg.min_p,
-            "repeat_penalty": cfg.repeat_penalty,
-            "frequency_penalty": cfg.frequency_penalty,
-            "presence_penalty": cfg.presence_penalty,
-            "penalty_last_n": cfg.penalty_last_n as i32,
-            "stream": stream_tx.is_some(),
-        });
+        let req = if self.mili {
+            let speaker = voice
+                .id
+                .as_deref()
+                .ok_or_else(|| "mili voice id missing".to_string())?;
+            json!({
+                "text": normalized,
+                "speaker": speaker,
+                "stream": stream_tx.is_some(),
+            })
+        } else {
+            json!({
+                "text": normalized,
+                "instruct": instruct,
+                "voice": {
+                    "ref_text": voice.ref_text,
+                    "audio_codes": voice.audio_codes,
+                    "speaker_embedding": voice.speaker_embedding,
+                },
+                "seed": cfg.seed,
+                "sub_seed": cfg.sub_seed,
+                "temperature": cfg.temperature,
+                "top_k": cfg.top_k.max(0) as usize,
+                "top_p": cfg.top_p,
+                "min_p": cfg.min_p,
+                "repeat_penalty": cfg.repeat_penalty,
+                "frequency_penalty": cfg.frequency_penalty,
+                "presence_penalty": cfg.presence_penalty,
+                "penalty_last_n": cfg.penalty_last_n as i32,
+                "stream": stream_tx.is_some(),
+            })
+        };
         let mut cb = |samples: Vec<f32>| {
             if let Some(tx) = &stream_tx {
                 let _ = tx.send(samples);
