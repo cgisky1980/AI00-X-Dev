@@ -14,10 +14,7 @@ const clockFormat = new Intl.DateTimeFormat('en-US', {
     hour12: true,
 });
 
-export function CelestialLayer({ onWeatherChange, paintedSky }: {
-    onWeatherChange: (weather?: SkyWeather) => void;
-    paintedSky?: boolean;
-}) {
+export function CelestialLayer({ onWeatherChange }: { onWeatherChange: (weather?: SkyWeather) => void }) {
     const [now, setNow] = useState(() => new Date());
     const bodyRef = useRef<HTMLDivElement>(null);
     const [showWeather, setShowWeather] = useState(false);
@@ -109,8 +106,8 @@ export function CelestialLayer({ onWeatherChange, paintedSky }: {
         <div className="garden-celestial-layer" style={{
             left: primaryBounds?.left,
             width: primaryBounds?.width,
-            bottom: paintedSky ? '68%' : `min(${GroundSystem.SURFACE_OFFSET_FROM_BOTTOM}px, 50%)`,
-            top: paintedSky ? '19%' : `max(19%, calc(100% - ${CLOUD_BAND_TOP_FROM_BOTTOM}px - var(--spacing-8)))`,
+            bottom: `min(${GroundSystem.SURFACE_OFFSET_FROM_BOTTOM}px, 50%)`,
+            top: `max(19%, calc(100% - ${CLOUD_BAND_TOP_FROM_BOTTOM}px - var(--spacing-8)))`,
         }}>
             <div ref={bodyRef} className={`garden-celestial-body ${isDay ? 'garden-sun' : 'garden-moon'}`}
                 data-weather-align={x < 30 ? 'left' : x > 70 ? 'right' : 'center'} style={{

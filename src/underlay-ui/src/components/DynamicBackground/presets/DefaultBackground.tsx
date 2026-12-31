@@ -23,14 +23,20 @@ const ripples = Array.from({ length: 86 }, () => ({
   duration: 5 + random() * 8, delay: -random() * 14,
 }));
 
-// Each strand follows the painted lip, accelerates down the rock and dissolves in spray.
+// Shorter glints gather just below the distant bank, above the foreground grass.
+const riverRipples = [...ripples, ...Array.from({ length: 32 }, () => ({
+  x: random() * 1580, depth: .025 + random() * .36, width: 8 + random() * 36,
+  duration: 4 + random() * 4, delay: -random() * 8,
+}))];
+
+// Follow the painted lip and narrow the outer strands inside the rock edges.
 function Cascade() {
   return (
     <g>
       {Array.from({ length: 18 }, (_, i) => {
-        const offset = (i - 9) * 3;
+        const offset = (i - 8.5) * 2;
         return (
-          <path key={i} d={`M${1351 + offset} ${313 - offset * .23} Q${1316 + offset} 383 ${1307 + offset * 1.25} 524 T${1305 + offset * 1.58} 734`}
+          <path key={i} d={`M${1356 + offset} ${319 - offset * .23} C${1328 + offset * 1.4} 383 ${1321 + offset * 1.65} 524 ${1314 + offset * 1.85} 734`}
             fill="none" stroke="white" strokeLinecap="round" strokeWidth={1.6 + i % 4}
             strokeDasharray={`${22 + i % 5 * 9} ${116 - i % 5 * 9}`}
             className="valley-jet" style={{ animationDuration: `${1.1 + i % 7 * .14}s`, animationDelay: `-${i * .31}s` }} />
@@ -86,11 +92,11 @@ export function DefaultBackground({ style, cliff = false }: { style: CSSProperti
           <image href={mist} x={cliff ? 230 : 105} y={cliff ? 481 : 432} width="670" height="134"
             opacity=".42" className="valley-haze valley-fog" />
           {cliff && <Cascade />}
-          {ripples.map(({ x, depth, width, duration, delay }, i) => {
+          {(cliff ? ripples : riverRipples).map(({ x, depth, width, duration, delay }, i) => {
             const y = shore + depth * (900 - shore);
             return <path key={i} d={`M${x} ${y} q${width * .45} -1 ${width} 0`} stroke="white"
-              strokeWidth={.7 + depth * 1.6} fill="none" strokeLinecap="round" className="valley-glint"
-              style={{ animationDuration: `${duration}s`, animationDelay: `${delay}s` }} />;
+              strokeWidth={(cliff ? .7 : .95) + depth * 1.6} fill="none" strokeLinecap="round" className="valley-glint"
+              style={{ animationDuration: `${cliff ? duration : duration * .88}s`, animationDelay: `${delay}s` }} />;
           })}
         </g>
       </svg>

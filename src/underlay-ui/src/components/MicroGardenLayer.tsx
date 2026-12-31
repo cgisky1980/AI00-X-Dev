@@ -440,7 +440,7 @@ export const MicroGardenLayer: React.FC<{ children?: React.ReactNode }> = ({ chi
                     pointerEvents: 'none',
                 }}
             >
-                <CelestialLayer onWeatherChange={setLocalWeather} paintedSky={paintedSky} />
+                <CelestialLayer onWeatherChange={setLocalWeather} />
             </div>
         </GardenContext.Provider>
     );
