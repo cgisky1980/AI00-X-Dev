@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Trash2, RefreshCw, Plus, Github, FolderOpen } from 'lucide-react';
+import { Trash2, RefreshCw, Plus, Github, FolderOpen, Store } from 'lucide-react';
 import { Button, IconButton, Input, Switch, ConfirmDialog } from '@/component-library';
 import { ConfigPageHeader, ConfigPageLayout, ConfigPageContent, ConfigPageSection, ConfigCollectionItem } from './common';
 import { useNotification } from '@/shared/notification-system';
 import { createLogger } from '@/shared/utils/logger';
+import { useSceneStore } from '@/app/stores/sceneStore';
 import { isModuleHook, type PluginInfo } from '@ai00-x/shared';
 import './PluginsConfig.scss';
 
@@ -15,6 +16,7 @@ const log = createLogger('PluginsConfig');
 const PluginsConfig: React.FC = () => {
   const { t } = useTranslation('settings/plugins');
   const notification = useNotification();
+  const openScene = useSceneStore((s) => s.openScene);
 
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -173,6 +175,12 @@ const PluginsConfig: React.FC = () => {
       <ConfigPageHeader
         title={t('title')}
         subtitle={t('subtitle')}
+        extra={(
+          <Button variant="secondary" size="small" onClick={() => openScene('plugins')}>
+            <Store size={14} />
+            {t('marketButton')}
+          </Button>
+        )}
       />
 
       <ConfigPageContent>

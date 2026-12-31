@@ -1,6 +1,7 @@
 {
   "title": "Plugins",
   "subtitle": "Manage desktop plugins: install, enable/disable and uninstall (live effect)",
+  "marketButton": "Open Plugin Market",
   "install": {
     "title": "Install Plugin",
     "description": "Install plugins from a local .a00pkg package or from GitHub.",

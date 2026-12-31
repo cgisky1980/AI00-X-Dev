@@ -2,7 +2,8 @@
 //!
 //! 安全边界：
 //! - 宿主按构建渠道选择受信公钥（`AI00_PLUGIN_MARKET_TRUST_KEYS_*` 编译期或
-//!   `AI00_PLUGIN_MARKET_TRUST_KEYS` 运行期覆盖；未配置则 fail closed）。
+//!   `AI00_PLUGIN_MARKET_TRUST_KEYS` 运行期覆盖，发行默认内嵌 `market-1` 公钥；
+//!   配置非法或为空列表时 fail closed）。
 //! - 页面只传插件 ID + 精确版本；下载地址由宿主用受信服务器重新解析得到，
 //!   不接受页面透传 URL，也不回源作者 GitHub 仓库。
 //! - 校验签名清单、渠道授权、有效期、摘要、长度与本地/远端撤销记录后，
@@ -147,6 +148,9 @@ fn canonical_unsigned(value: &Value) -> String {
     out
 }
 
+/// 生产发行默认受信公钥（`market-1`，公钥非机密）；可用编译期环境变量覆盖或轮换。
+const DEFAULT_MARKET_TRUST_KEYS: &str = r#"[{"keyId":"market-1","publicKey":"db0d839c03f166f35f32af858016cc8c2a3589305045fc79cad15ee2d32d47e7"}]"#;
+
 fn trusted_keys() -> Result<Vec<(String, VerifyingKey)>, String> {
     let embedded = if channels::BETA {
         option_env!("AI00_PLUGIN_MARKET_TRUST_KEYS_BETA")
@@ -157,9 +161,7 @@ fn trusted_keys() -> Result<Vec<(String, VerifyingKey)>, String> {
         .ok()
         .filter(|v| !v.trim().is_empty())
         .or_else(|| embedded.map(ToString::to_string))
-        .ok_or_else(|| {
-            "未配置受信市场公钥（AI00_PLUGIN_MARKET_TRUST_KEYS），已拒绝市场安装".to_string()
-        })?;
+        .unwrap_or_else(|| DEFAULT_MARKET_TRUST_KEYS.to_string());
     let entries: Vec<TrustedKeyEntry> =
         serde_json::from_str(&raw).map_err(|e| format!("受信市场公钥配置非法: {e}"))?;
     let mut keys = Vec::new();
