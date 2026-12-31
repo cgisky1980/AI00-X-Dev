@@ -1337,6 +1337,7 @@ pub async fn gguf_builtin_download(key: String) -> Result<String, String> {
         name: entry.key.to_string(),
         key: entry.key.to_string(),
         url: entry.file_rel.to_string(),
+        size: 0,
         download_url: primary,
         available_hosts: [("hf".to_string(), fallback), ("ms".to_string(), ms_url)]
             .into_iter()

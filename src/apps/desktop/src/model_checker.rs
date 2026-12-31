@@ -65,6 +65,8 @@ pub struct ModelUpdateInfo {
     pub name: String,
     pub key: String,
     pub url: String,
+    #[serde(default)]
+    pub size: u64,
     pub download_url: String,
     #[serde(default)]
     pub available_hosts: HashMap<String, String>,
@@ -112,6 +114,14 @@ fn gui_matches(path: &std::path::Path, info: &ModelInfo) -> bool {
     let mut hash = Sha256::new();
     std::io::copy(&mut file, &mut hash).ok() == Some(info.size)
         && format!("sha256:{:x}", hash.finalize()).eq_ignore_ascii_case(&info.hash)
+}
+
+/// Qwen3-TTS 模型（可选引擎）：启动时不自动下载，仅在用户选择 Qwen3-TTS 时按需下载。
+fn is_optional_tts_model(info: &ModelInfo) -> bool {
+    info.url.starts_with("tts/gguf_")
+        || info.url.starts_with("tts/tokenizer/")
+        || info.url.starts_with("tts/mtmd/")
+        || info.url.starts_with("tts/preset_speakers/")
 }
 
 pub struct ModelChecker {
@@ -219,8 +229,8 @@ impl ModelChecker {
                 {
                     continue;
                 }
-                // 新音色包由 tts::ensure_presets 单独校验安装，跳过旧清单的逐个音色。
-                if remote_info.url.starts_with("tts/preset_speakers/") {
+                // Qwen3-TTS 为可选引擎，启动检查时跳过；仅保留已标记必下的模型（如 mili）。
+                if !remote_info.required || is_optional_tts_model(remote_info) {
                     continue;
                 }
                 let local_path = models_dir.join(&remote_info.url);
@@ -290,6 +300,7 @@ impl ModelChecker {
                         name: model_name.clone(),
                         key: model_name.clone(),
                         url: remote_info.url.clone(),
+                        size: remote_info.size,
                         download_url,
                         available_hosts,
                         local_hash: cached_hash,
@@ -300,6 +311,80 @@ impl ModelChecker {
             }
         }
 
+        Ok(CheckResult {
+            has_update: !updates.is_empty(),
+            updates,
+        })
+    }
+
+    /// 检查可选的 Qwen3-TTS 模型差异（由设置页按需触发下载）。
+    pub async fn check_optional_tts_updates(&self) -> Result<CheckResult, String> {
+        let has_qwen_models = |manifest: &UnifiedManifest| {
+            manifest.components.get("tts").is_some_and(|component| {
+                component.models.values().any(|info| {
+                    is_optional_tts_model(info) && !info.url.starts_with("tts/preset_speakers/")
+                })
+            })
+        };
+        let remote_manifest = match self.fetch_remote_manifest(None).await {
+            Ok(manifest) if has_qwen_models(&manifest) => manifest,
+            _ => Self::load_cached_manifest()
+                .filter(has_qwen_models)
+                .ok_or_else(|| "模型清单暂无 Qwen3-TTS 可选模型".to_string())?,
+        };
+        let cached_manifest = Self::load_cached_manifest();
+        let models_dir = super::runtime::get_models_dir();
+        let mut updates = Vec::new();
+        if let Some(component) = remote_manifest.components.get("tts") {
+            for (model_name, remote_info) in &component.models {
+                if !is_optional_tts_model(remote_info)
+                    || remote_info.url.starts_with("tts/preset_speakers/")
+                {
+                    continue;
+                }
+                let local_path = models_dir.join(&remote_info.url);
+                let cached_hash = cached_manifest.as_ref().and_then(|cm| {
+                    cm.components
+                        .get("tts")
+                        .and_then(|c| c.models.get(model_name))
+                        .map(|m| m.hash.clone())
+                });
+                let needs_update = if !local_path.exists() {
+                    true
+                } else {
+                    let local_size = std::fs::metadata(&local_path).map(|m| m.len()).unwrap_or(0);
+                    if remote_info.size > 0 && local_size != remote_info.size {
+                        true
+                    } else if let Some(ref cached) = cached_hash {
+                        cached != &remote_info.hash
+                    } else {
+                        true
+                    }
+                };
+                if needs_update {
+                    let available_hosts = build_available_hosts(&remote_manifest, remote_info);
+                    let download_url = choose_download_url(
+                        &available_hosts,
+                        &remote_manifest,
+                        remote_info,
+                        &self.host_speeds,
+                    )
+                    .await?;
+                    updates.push(ModelUpdateInfo {
+                        component: "tts".to_string(),
+                        name: model_name.clone(),
+                        key: model_name.clone(),
+                        url: remote_info.url.clone(),
+                        size: remote_info.size,
+                        download_url,
+                        available_hosts,
+                        local_hash: cached_hash,
+                        remote_hash: remote_info.hash.clone(),
+                        needs_update,
+                    });
+                }
+            }
+        }
         Ok(CheckResult {
             has_update: !updates.is_empty(),
             updates,

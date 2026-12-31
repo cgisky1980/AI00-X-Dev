@@ -56,35 +56,19 @@ export const DEFAULT_ISLAND_PERSONA: IslandPersonaConfig = {
 const KEY = 'ai00-x:island-persona'
 const EVENT = 'ai00-x:island-persona-changed'
 
-/** 旧内置音色 id（preset_speakers / Qwen 时代）迁移到 mili 默认音色。 */
-const LEGACY_SPEAKERS: Record<string, string> = {
-  'female_youth/0024': MILI_DEFAULT_SPEAKER,
-  'female/0024': MILI_DEFAULT_SPEAKER,
-  Serena: MILI_DEFAULT_SPEAKER,
-  serena: MILI_DEFAULT_SPEAKER,
-  vivian: MILI_DEFAULT_SPEAKER,
-  aiden: MILI_DEFAULT_SPEAKER,
-  dylan: MILI_DEFAULT_SPEAKER,
-  eric: MILI_DEFAULT_SPEAKER,
-  ono_anna: MILI_DEFAULT_SPEAKER,
-  ryan: MILI_DEFAULT_SPEAKER,
-  sohee: MILI_DEFAULT_SPEAKER,
-  uncle_fu: MILI_DEFAULT_SPEAKER,
-}
-
+/** 旧音色 id 迁移：仅做能确定的新旧映射，其余原样保留（Qwen3-TTS 可选引擎下可能是有效音色）。 */
 function migrateSpeaker(id: string): string {
   if (!id) return MILI_DEFAULT_SPEAKER
   if (MILI_SPEAKERS.has(id)) return id
-  const legacy = LEGACY_SPEAKERS[id];
-  if (legacy) return legacy;
-  // 少年/青年合并：旧的 *_teens/xxxx 迁移到 *_youth/xxxx。
+  // 少年/青年合并：旧的 *_teens/xxxx 迁移到 *_youth/xxxx（mili 内置音色）。
   const [dir, stem] = id.split('/');
   if (dir?.endsWith('_teens') && stem) {
     const migrated = `${dir.slice(0, -'_teens'.length)}_youth/${stem}`
     if (MILI_SPEAKERS.has(migrated)) return migrated
   }
-  // 其余旧 preset/cloned 音色在 mili 3 个内置音色里不存在，迁移到默认音色。
-  return MILI_DEFAULT_SPEAKER
+  // 其余 id 保留：mili 模式下后端 select_voice 会回退到默认音色；
+  // 切到 Qwen3-TTS 引擎时这些 preset_speakers id 仍然有效。
+  return id
 }
 
 function normalize(raw: unknown): IslandPersonaConfig {

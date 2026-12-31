@@ -70,6 +70,10 @@ LFS_THRESHOLD = 50 * 1024 * 1024
 MANIFEST_EXCLUDE_COMPONENTS = {"acestep", "resources"}
 MANIFEST_EXCLUDE_FILES = {"asr/qwen3-forced-aligner-0.6b-q8_0.gguf"}
 
+# Qwen3-TTS 为可选引擎（默认引擎是 mili-tts）：这些路径始终标记 required=false，
+# 客户端启动时不自动下载，只在设置里选择 Qwen3-TTS 时按需下载。
+OPTIONAL_TTS_PREFIXES = ("tts/gguf_", "tts/tokenizer/", "tts/mtmd/", "tts/preset_speakers/")
+
 # Installer resource zips uploaded under resources/ (see --resources-dir).
 RESOURCE_FILES = {"main.zip", "office.zip", "underlay.zip", "sounds.zip"}
 
@@ -434,6 +438,8 @@ def build_manifest(local_dir: Path, files: dict[str, int], prev: dict,
                 "url": path,
                 "required": bool(old.get("required", True)) if old else True,
             }
+        if path.startswith(OPTIONAL_TTS_PREFIXES):
+            entry["required"] = False
         comp["models"][key] = entry
         if path == GUI_MODEL:
             comp["version"] = "3.0.0"

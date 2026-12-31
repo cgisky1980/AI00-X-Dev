@@ -490,6 +490,9 @@ pub struct VrmSettingsConfig {
     pub vrm: Option<VrmDisplayConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tts_voice_id: Option<String>,
+    /// TTS 引擎选择："mili"（默认，CPU，中英双语）或 "qwen"（可选，Qwen3-TTS，需下载）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tts_engine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_persona_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

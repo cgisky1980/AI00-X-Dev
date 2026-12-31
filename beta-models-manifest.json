@@ -292,6 +292,51 @@
           "required": true,
           "legacy_key": null,
           "download_urls": {}
+        },
+        "qwen3_assets": {
+          "name": "qwen3_assets.gguf",
+          "size": 406374528,
+          "hash": "sha256:57bd3102826753051790750e7ac03439b04827e6cb24d1d28d6b1124e765bce3",
+          "url": "tts/gguf_q4_k_m/qwen3_assets.gguf",
+          "required": false,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "qwen3_tts_predictor": {
+          "name": "qwen3_tts_predictor.gguf",
+          "size": 151124320,
+          "hash": "sha256:42c89bdea05c42afa5ea8f5d97ece0d7e62114416ab4262c8524531688c890c0",
+          "url": "tts/gguf_q4_k_m/qwen3_tts_predictor.gguf",
+          "required": false,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "qwen3_tts_talker": {
+          "name": "qwen3_tts_talker.gguf",
+          "size": 854988000,
+          "hash": "sha256:d3d765be5e9e1da8d502651544b99c245c69f73e7e080927831a8db90891aeec",
+          "url": "tts/gguf_q4_k_m/qwen3_tts_talker.gguf",
+          "required": false,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tokenizer": {
+          "name": "tokenizer.json",
+          "size": 11423986,
+          "hash": "sha256:09267689b8362020b9763b65dd5be7e086b31e28d72e02837a9e781de9a91bc7",
+          "url": "tts/tokenizer/tokenizer.json",
+          "required": false,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "qwen3_tts_mtmd_decoder": {
+          "name": "mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf",
+          "size": 446422912,
+          "hash": "sha256:6fd65188839bcd6ecc91b277ad471e22a0edfada4699a0fe82f1165c18cfcce2",
+          "url": "tts/mtmd/mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf",
+          "required": false,
+          "legacy_key": null,
+          "download_urls": {}
         }
       }
     },

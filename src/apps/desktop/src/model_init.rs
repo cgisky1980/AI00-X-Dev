@@ -553,14 +553,28 @@ fn start_asr_worker(model_path: std::path::PathBuf) -> Result<(), String> {
 }
 
 /// Stored init params for TTS re-initialization after idle timeout
-static TTS_INIT_PARAMS: Lazy<Mutex<Option<(std::path::PathBuf, String)>>> =
-    Lazy::new(|| Mutex::new(None));
+type TtsInitParams = (std::path::PathBuf, String, Option<String>);
+static TTS_INIT_PARAMS: Lazy<Mutex<Option<TtsInitParams>>> = Lazy::new(|| Mutex::new(None));
+
+/// 读取配置中的 TTS 引擎偏好（"mili" 默认，或 "qwen" 可选）。
+async fn read_tts_engine_pref(app: &tauri::AppHandle) -> Option<String> {
+    let state = app.state::<crate::api::app_state::AppState>();
+    state
+        .config_service
+        .get_config::<Option<String>>(Some("vrm.tts_engine"))
+        .await
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty())
+}
 
 /// TTS worker: idle-unload policy from VRAM manager (`resolve_policy("tts")`).
 fn start_tts_worker(
     app: tauri::AppHandle,
     model_dir: std::path::PathBuf,
     quant: String,
+    engine_pref: Option<String>,
 ) -> Result<(), String> {
     let (tx, rx) = mpsc::channel::<TtsRequest>();
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
@@ -578,7 +592,7 @@ fn start_tts_worker(
     // Store init params for re-initialization after idle timeout
     {
         let mut params = TTS_INIT_PARAMS.lock().unwrap();
-        *params = Some((model_dir.clone(), quant.clone()));
+        *params = Some((model_dir.clone(), quant.clone(), engine_pref.clone()));
     }
 
     std::thread::spawn(move || {
@@ -587,7 +601,7 @@ fn start_tts_worker(
             .build()
             .unwrap();
         rt.block_on(async {
-            match crate::tts::TtsEngine::new(&model_dir, &quant).await {
+            match crate::tts::TtsEngine::new(&model_dir, &quant, engine_pref.as_deref()).await {
                 Ok(engine) => {
                     let speakers_count = {
                         let mut guard = TTS_ENGINE.lock().unwrap();
@@ -658,10 +672,12 @@ fn start_tts_worker(
                                     log::info!("[TTS Worker] Recreating engine after idle unload");
                                     // P: 避免 await_holding_lock — clone 出参数后立即 drop guard，
                                     // 否则 std::sync::MutexGuard 会跨 await 点持有，可能死锁。
-                                    let init_params: Option<(std::path::PathBuf, String)> =
+                                    let init_params: Option<TtsInitParams> =
                                         TTS_INIT_PARAMS.lock().unwrap().clone();
-                                    if let Some((md, q)) = init_params.as_ref() {
-                                        match crate::tts::TtsEngine::new(md, q).await {
+                                    if let Some((md, q, eng)) = init_params.as_ref() {
+                                        match crate::tts::TtsEngine::new(md, q, eng.as_deref())
+                                            .await
+                                        {
                                             Ok(new_engine) => {
                                                 let speakers_count = {
                                                     let mut guard = TTS_ENGINE.lock().unwrap();
@@ -907,10 +923,12 @@ pub async fn reinit_tts_engine(
     quant: String,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
+    let engine_pref = read_tts_engine_pref(&app).await;
     log::info!(
-        "[model_init] reinit_tts_engine called: model_dir={}, quant={}",
+        "[model_init] reinit_tts_engine called: model_dir={}, quant={}, engine={:?}",
         model_dir,
-        quant
+        quant,
+        engine_pref
     );
     {
         let mut guard = TTS_REQUEST_TX.lock().unwrap();
@@ -925,7 +943,7 @@ pub async fn reinit_tts_engine(
     if !model_path.exists() {
         return Err(format!("TTS model directory does not exist: {}", model_dir));
     }
-    tokio::task::spawn_blocking(move || start_tts_worker(app, model_path, quant))
+    tokio::task::spawn_blocking(move || start_tts_worker(app, model_path, quant, engine_pref))
         .await
         .map_err(|e| format!("TTS reinit task failed: {}", e))?
         .map_err(|e| format!("TTS reinit failed: {}", e))?;
@@ -1019,6 +1037,7 @@ pub async fn init_tts_engine(
     if !model_path.exists() {
         return Err(format!("TTS model directory does not exist: {}", model_dir));
     }
+    let engine_pref = read_tts_engine_pref(&app).await;
     let mut last_err = String::new();
     for attempt in 0..2 {
         if attempt > 0 {
@@ -1032,7 +1051,8 @@ pub async fn init_tts_engine(
             let mp = model_path.clone();
             let q = quant.clone();
             let app_clone = app.clone();
-            move || start_tts_worker(app_clone, mp, q)
+            let engine_pref = engine_pref.clone();
+            move || start_tts_worker(app_clone, mp, q, engine_pref)
         })
         .await
         {
@@ -1061,30 +1081,146 @@ pub async fn init_tts_engine(
     Err(format!("TTS init failed after 2 attempts: {}", last_err))
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TtsEngineStatus {
+    pub engine: String,
+    pub mili_installed: bool,
+    pub qwen_installed: bool,
+}
+
 #[tauri::command]
-pub fn get_speakers(
-    state: tauri::State<'_, crate::api::app_state::AppState>,
-) -> Vec<crate::tts::SpeakerInfo> {
-    let cached = state.speakers.read().map(|s| s.clone()).unwrap_or_default();
+pub async fn get_tts_engine_status(app: tauri::AppHandle) -> TtsEngineStatus {
+    let tts_root = runtime::get_models_dir().join("tts");
+    TtsEngineStatus {
+        engine: read_tts_engine_pref(&app)
+            .await
+            .unwrap_or_else(|| "mili".to_string()),
+        mili_installed: crate::tts::mili_present(&tts_root),
+        qwen_installed: crate::tts::legacy_qwen_present(&tts_root),
+    }
+}
+
+#[tauri::command]
+pub async fn check_tts_optional_updates() -> Result<crate::model_checker::CheckResult, String> {
+    crate::model_checker::ModelChecker::new()
+        .check_optional_tts_updates()
+        .await
+}
+
+/// 切换 TTS 引擎（mili 默认 / Qwen3-TTS 可选），保存配置并立即尝试初始化。
+#[tauri::command]
+pub async fn set_tts_engine(
+    engine: String,
+    app: tauri::AppHandle,
+) -> Result<Vec<crate::tts::SpeakerInfo>, String> {
+    let engine = engine.trim().to_ascii_lowercase();
+    if engine != "mili" && engine != "qwen" {
+        return Err(format!("未知 TTS 引擎: {engine}"));
+    }
+    let tts_root = runtime::get_models_dir().join("tts");
+    if engine == "mili" && !crate::tts::mili_present(&tts_root) {
+        return Err("mili-tts 模型未下载（缺少 tts/mili 主干）".to_string());
+    }
+    if engine == "qwen" {
+        if !crate::tts::legacy_qwen_present(&tts_root) {
+            return Err("Qwen3-TTS 模型未下载，请先下载 Qwen3-TTS 模型".to_string());
+        }
+        crate::tts::ensure_presets(&tts_root).await?;
+    }
+    let previous = read_tts_engine_pref(&app)
+        .await
+        .unwrap_or_else(|| "mili".to_string());
+    let config_service = app
+        .state::<crate::api::app_state::AppState>()
+        .config_service
+        .clone();
+    config_service
+        .set_config("vrm.tts_engine", engine.as_str())
+        .await
+        .map_err(|e| format!("save tts engine: {e}"))?;
+    // 卸载当前引擎与初始化参数，下一次合成按新引擎懒加载。
+    {
+        let mut guard = TTS_REQUEST_TX.lock().unwrap();
+        *guard = None;
+    }
+    {
+        let mut guard = TTS_ENGINE.lock().unwrap();
+        *guard = None;
+    }
+    TTS_ENGINE_INITIALIZED.store(false, Ordering::SeqCst);
+    {
+        let mut params = TTS_INIT_PARAMS.lock().unwrap();
+        *params = None;
+    }
+    let speakers = crate::tts::speakers_for_engine(&tts_root, &engine);
+    {
+        let state = app.state::<crate::api::app_state::AppState>();
+        if let Ok(mut cache) = state.speakers.write() {
+            *cache = speakers.clone();
+        };
+    }
+    let model_dir = tts_root.to_string_lossy().to_string();
+    if let Err(error) = init_tts_engine(model_dir, "q4km".to_string(), app.clone()).await {
+        // 初始化失败（例如 Qwen3-TTS 需要可用 GPU）时回退到原引擎，避免留下不可用状态。
+        if previous != engine {
+            let _ = config_service
+                .set_config("vrm.tts_engine", previous.as_str())
+                .await;
+            {
+                let mut guard = TTS_REQUEST_TX.lock().unwrap();
+                *guard = None;
+            }
+            {
+                let mut guard = TTS_ENGINE.lock().unwrap();
+                *guard = None;
+            }
+            TTS_ENGINE_INITIALIZED.store(false, Ordering::SeqCst);
+            {
+                let mut params = TTS_INIT_PARAMS.lock().unwrap();
+                *params = None;
+            }
+            let fallback = crate::tts::speakers_for_engine(&tts_root, &previous);
+            {
+                let state = app.state::<crate::api::app_state::AppState>();
+                if let Ok(mut cache) = state.speakers.write() {
+                    *cache = fallback;
+                };
+            }
+        }
+        return Err(format!("初始化 {engine} 引擎失败：{error}"));
+    }
+    let state = app.state::<crate::api::app_state::AppState>();
+    Ok(state
+        .speakers
+        .read()
+        .map(|cache| cache.clone())
+        .unwrap_or(speakers))
+}
+
+#[tauri::command]
+pub async fn get_speakers(app: tauri::AppHandle) -> Vec<crate::tts::SpeakerInfo> {
+    let cached = app
+        .state::<crate::api::app_state::AppState>()
+        .speakers
+        .read()
+        .map(|s| s.clone())
+        .unwrap_or_default();
     if !cached.is_empty() {
         return cached;
     }
 
-    // TTS 引擎尚未初始化（懒加载）时，直接从 preset_speakers 目录扫描元数据，
+    // TTS 引擎尚未初始化（懒加载）时，按当前引擎偏好返回音色元数据，
     // 设置页打开即可看到完整音色列表，无需先合成一次语音。
+    let pref = read_tts_engine_pref(&app)
+        .await
+        .unwrap_or_else(|| "mili".to_string());
     let tts_root = runtime::get_models_dir().join("tts");
-    if crate::tts::mili_present(&tts_root) {
-        let list = crate::tts::mili_speakers();
-        if let Ok(mut speakers) = state.speakers.write() {
-            *speakers = list.clone();
-        }
-        return list;
-    }
-    let list = crate::tts::scan_preset_speakers(tts_root.join("preset_speakers"));
+    let list = crate::tts::speakers_for_engine(&tts_root, &pref);
     if !list.is_empty() {
+        let state = app.state::<crate::api::app_state::AppState>();
         if let Ok(mut speakers) = state.speakers.write() {
             *speakers = list.clone();
-        }
+        };
     }
     list
 }
@@ -1100,7 +1236,9 @@ async fn ensure_tts_engine(app: &tauri::AppHandle) -> Result<(), String> {
     );
     let reinit_data = {
         let params = TTS_INIT_PARAMS.lock().unwrap();
-        params.as_ref().map(|(md, q)| (md.clone(), q.clone()))
+        params
+            .as_ref()
+            .map(|(md, q, _engine)| (md.clone(), q.clone()))
     };
     if let Some((model_dir, quant)) = reinit_data {
         init_tts_engine(model_dir.to_string_lossy().to_string(), quant, app.clone()).await

@@ -112,6 +112,13 @@ export const useInteractionStore = create<InteractionState & InteractionActions>
   reloadSpeakers: async () => {
     try {
       const speakerList = await invoke<SpeakerInfo[]>('get_speakers')
+      const ids = speakerList.map((s) => s.id)
+      const current = get().selectedSpeaker
+      if (speakerList.length > 0 && !ids.includes(current)) {
+        const fallback = ids.includes('female_youth/suqing') ? 'female_youth/suqing' : speakerList[0].id
+        set({ speakers: speakerList, selectedSpeaker: fallback })
+        return
+      }
       set({ speakers: speakerList })
     } catch (e) {
       console.error('[InteractionStore] Failed to reload speakers:', e)

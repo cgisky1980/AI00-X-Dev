@@ -52,6 +52,17 @@ fn mili_voice_meta(id: &str) -> Option<(&'static str, &'static str, &'static str
     }
 }
 
+/// Speaker list for the selected engine before the engine is lazily initialized.
+pub fn speakers_for_engine(model_dir: &Path, engine: &str) -> Vec<SpeakerInfo> {
+    if engine.trim().eq_ignore_ascii_case("qwen") {
+        super::types::scan_preset_speakers(model_dir.join("preset_speakers"))
+    } else if mili_present(model_dir) {
+        mili_speakers()
+    } else {
+        super::types::scan_preset_speakers(model_dir.join("preset_speakers"))
+    }
+}
+
 /// Static three-voice list used before the engine is lazily initialized (settings page / picker).
 pub fn mili_speakers() -> Vec<SpeakerInfo> {
     ["suqing", "linxi", "luchuan"]
@@ -441,9 +452,38 @@ fn select_voice<'a>(
 mod speaker_tests;
 
 impl TtsEngine {
-    pub async fn new(model_dir: impl AsRef<Path>, quant: &str) -> Result<Self, String> {
+    pub async fn new(
+        model_dir: impl AsRef<Path>,
+        quant: &str,
+        engine_pref: Option<&str>,
+    ) -> Result<Self, String> {
         let model_dir = model_dir.as_ref();
-        let mili = mili_present(model_dir);
+        let pref = engine_pref
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty());
+        let mili = match pref.as_deref() {
+            Some("mili") => {
+                if !mili_present(model_dir) {
+                    return Err(
+                        "mili-tts 模型未下载（缺少 tts/mili 主干），请先在 设置 → 语音模型 中下载"
+                            .to_string(),
+                    );
+                }
+                true
+            }
+            Some("qwen") => {
+                if !legacy_qwen_present(model_dir) {
+                    return Err(
+                        "Qwen3-TTS 模型未下载，请先在 设置 → 语音模型 中下载 Qwen3-TTS 模型"
+                            .to_string(),
+                    );
+                }
+                false
+            }
+            Some(other) => return Err(format!("未知 TTS 引擎: {other}")),
+            // 自动模式：优先 mili，旧安装只有 Qwen 模型时沿用 Qwen。
+            None => mili_present(model_dir),
+        };
         let _guard = crate::vram_planner::VOICE_LOAD.lock().await;
         let (native, meter) = if mili {
             crate::vram_planner::tts_local(model_dir, "mili", || {
