@@ -561,7 +561,7 @@ async fn read_tts_engine_pref(app: &tauri::AppHandle) -> Option<String> {
     let state = app.state::<crate::api::app_state::AppState>();
     state
         .config_service
-        .get_config::<Option<String>>(Some("vrm.tts_engine"))
+        .get_config::<Option<String>>(Some("tts.engine"))
         .await
         .ok()
         .flatten()
@@ -1135,7 +1135,7 @@ pub async fn set_tts_engine(
         .config_service
         .clone();
     config_service
-        .set_config("vrm.tts_engine", engine.as_str())
+        .set_config("tts.engine", engine.as_str())
         .await
         .map_err(|e| format!("save tts engine: {e}"))?;
     // 卸载当前引擎与初始化参数，下一次合成按新引擎懒加载。
@@ -1164,7 +1164,7 @@ pub async fn set_tts_engine(
         // 初始化失败（例如 Qwen3-TTS 需要可用 GPU）时回退到原引擎，避免留下不可用状态。
         if previous != engine {
             let _ = config_service
-                .set_config("vrm.tts_engine", previous.as_str())
+                .set_config("tts.engine", previous.as_str())
                 .await;
             {
                 let mut guard = TTS_REQUEST_TX.lock().unwrap();

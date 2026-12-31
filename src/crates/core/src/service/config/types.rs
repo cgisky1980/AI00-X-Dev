@@ -490,9 +490,6 @@ pub struct VrmSettingsConfig {
     pub vrm: Option<VrmDisplayConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tts_voice_id: Option<String>,
-    /// TTS 引擎选择："mili"（默认，CPU，中英双语）或 "qwen"（可选，Qwen3-TTS，需下载）。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tts_engine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_persona_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -575,6 +572,22 @@ impl VrmSettingsConfig {
     }
 }
 
+/// TTS 引擎配置（顶层字段，始终序列化，保证 `set_config("tts.engine")` 路径存在）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TtsEngineConfig {
+    /// "mili"（默认，CPU，中英双语）或 "qwen"（可选，Qwen3-TTS，需下载）。
+    pub engine: String,
+}
+
+impl Default for TtsEngineConfig {
+    fn default() -> Self {
+        Self {
+            engine: "mili".to_string(),
+        }
+    }
+}
+
 /// Global configuration structure - matches the frontend `GlobalConfig` exactly.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -585,6 +598,9 @@ pub struct GlobalConfig {
     pub terminal: TerminalConfig,
     pub workspace: WorkspaceConfig,
     pub ai: AIConfig,
+    /// TTS engine selection ("mili" default / "qwen" optional).
+    #[serde(default)]
+    pub tts: TtsEngineConfig,
     /// MCP server configuration (stored uniformly; supports both JSON and structured formats).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mcp_servers: Option<serde_json::Value>,
@@ -1845,6 +1861,7 @@ impl Default for GlobalConfig {
             terminal: TerminalConfig::default(),
             workspace: WorkspaceConfig::default(),
             ai: AIConfig::default(),
+            tts: TtsEngineConfig::default(),
             mcp_servers: None,
             themes: Some(ThemesConfig::default()),
             font: None,
