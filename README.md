@@ -93,6 +93,8 @@ Tech stack: **Rust** (Tokio, Tauri 2.0, Axum, Salvo) + **React 19 / TypeScript /
 
 ### Download and use
 
+[Windows Beta](https://github.com/cgisky1980/AI00-X-Dev/releases) · [Feedback](https://github.com/cgisky1980/AI00-X/issues/new/choose)
+
 Download the installer for your platform from [Releases](https://github.com/cgisky1980/AI00-X/releases). After installation, configure your model and start using Ai00-X.
 
 ### Build from source

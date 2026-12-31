@@ -2,7 +2,7 @@
 
 适用于开发者和执行任务的 Agent。下文命令以 Windows PowerShell、当前目录为 `client/` 为准。先读 [客户端规范](../AGENTS.md)。更新机制和兼容边界见 [分级在线更新方案](online-update-plan.md)。
 
-**日常开发使用 `develop`，正式发布使用 `master`。** 推送 develop 代码自动生成公开 Windows Beta 预发布，纯 Markdown 和 docs 目录变更除外。只要求编译时对已推送的 SHA 使用 build。未经正式发布授权不晋升 master、不更新 Latest、不同步生产镜像。
+客户端源码仅在 `cgisky1980/AI00-X-Dev` 的 `develop` 分支维护。代码推送自动生成 Windows Beta 预发布，序号按第一父链提交数。正式版经授权由本机控制台将同一提交的签名产物发布到 `cgisky1980/AI00-X`，开发仓库记录版本标签。先验收 Beta，禁止将 Beta 清单同步到正式镜像。 纯 Markdown 和 docs 变更不触发 Beta。
 
 ## 1. 先选发布单元
 
@@ -30,12 +30,12 @@ git diff --stat
 git diff --cached --stat
 git fetch origin --tags
 git log -1 --oneline
-git rev-list --left-right --count origin/master...HEAD
+git rev-list --left-right --count origin/develop...HEAD
 git tag --merged HEAD --list 'v*' --sort=-version:refname
 gh repo view --json nameWithOwner,defaultBranchRef
 ```
 
-核对客户端远端为 `cgisky1980/AI00-X`，日常代码推送 `develop`，正式版只从 `master` 发布。记录已有修改和暂存文件。不擅自建分支、worktree、移动标签、重置工作区或清理别人的文件。先看同类实现和测试，再修改。遇到失败先查原因，同一问题连续三次失败按工作区规范停下报告。
+核对客户端远端为 `cgisky1980/AI00-X-Dev`。记录已有修改和暂存文件。不擅自建分支、worktree、移动标签、重置工作区或清理别人的文件。先看同类实现和测试，再修改。遇到失败先查原因，同一问题连续三次失败按工作区规范停下报告。
 
 选择已发布稳定标签作比较基线，排除 nightly、草稿和组件预发布。以下变量需在同一个 PowerShell 会话中设置，尖括号表示需要替换的路径或编号。
 
@@ -93,51 +93,12 @@ git rev-parse origin/develop
 
 ## 5. 一键构建、草稿和公开发布
 
-本机控制台执行 `pnpm --dir tools/publisher run build` 后用 `pnpm --dir tools/publisher run start` 启动。控制台仅留本地，默认仅构建。刷新前先 `git fetch origin --tags`，对比基线默认取 `origin/master`。
-
-### 5.1 仅编译，默认选择
-
-```powershell
-git fetch origin develop
-$sha = git rev-parse HEAD
-if ((git branch --show-current) -ne 'develop' -or $sha -ne (git rev-parse origin/develop)) { throw '先核对 develop 和远端 SHA' }
-gh workflow run desktop-package.yml --ref develop -f mode=build -f expected_sha=$sha
-gh run list --workflow desktop-package.yml --commit $sha --limit 5 --json databaseId,createdAt,status,conclusion,url
-```
-
-也可从 [Desktop Package](https://github.com/cgisky1980/AI00-X/actions/workflows/desktop-package.yml) 选 master、build。云端只读取已推送内容。记录这次请求对应的运行 ID，列表可能延迟，同一提交可能有多次运行，不要立即重复触发。
-
-### 5.2 测试版与正式晋升
-
-- Beta 版本为源码下一补丁版本加 `-beta.N`。N 取 `git rev-list --first-parent --count HEAD`，从仓库根提交开始，包含文档提交，合并只计一次。使用完整历史，同 SHA 重跑不涨号，不允许强推改写计数。运行 `pnpm exec node scripts/ci/beta-version.mjs` 可预览。
-- develop 推送或手动 beta 仅发布 Windows x64。先验签和核对版本化预发布资产，再更新 `desktop-beta` 预发布入口，不占 Latest。手动 build 验证五平台，无公开发布。首次晋升前 GitHub 默认分支可能尚未列出 beta 选项，使用 develop 推送触发。已有版本标签不得覆盖。
-- Beta 安装包使用 `com.ai00-x.desktop.beta`、Ai00-X Beta 数据目录、测试服、2110 和 3220 端口。配置只在临时 runner 中生成，裸跑本地源码不等同于安装 Beta。测试时不要用同一环境变量强制两个客户端共用数据、模型或 DSH 目录。
-- 组件通道为 `engine-beta`、`dsh-beta`、`jev-beta`，独立三段版本。签名清单含 channel。Beta 的模型快照取自 `beta-models-manifest.json`，兼容的远端权重可复用。Beta 镜像命令在第 8 节参数后加 `--channel beta`，目标为 `resources/beta/`。正式版只读 stable 或旧版未标通道清单。
-- 验收后在 develop 的本地控制台选择「合并并发布正式版」。同 SHA 的 CI、五平台 build 必须成功，master 必须是 develop 的祖先。默认正式补丁号加一，可指定更高版本。确认后在隔离目录同步版本和锁文件，原子快进远端 master、develop，触发正式版本发布。随后本地执行 `git pull --ff-only origin develop`。普通 Git 合并不自动改版本。若工作流失败，先查草稿和标签，不重复晋升。
-
-### 5.3 生成正式 Release 草稿
-
-以下正式版命令切到 master 并重新核对 `$sha = git rev-parse origin/master` 后使用。不要与控制台晋升同版本并行执行。
-
-先确认没有同版本草稿、标签或并发任务。版本输入使用三段数字，不带 v，各段不超过 65535，不低于源码版本且高于已有稳定标签。下面命令沿用已核对的 `$sha`。
-
-```powershell
-$version = Read-Host '候选版本 X.Y.Z'
-git fetch origin --tags
-gh release list --limit 30
-pnpm exec node scripts/ci/release-version.mjs $version
-if ($LASTEXITCODE -ne 0) { throw '版本检查失败' }
-gh workflow run desktop-package.yml --ref master -f mode=draft -f version=$version -f expected_sha=$sha
-```
-
-工作流在 runner 内同步版本，不回写本地。完成后用 `gh release view "v$version" --json isDraft,isPrerelease,targetCommitish,assets,url` 核对。检查五平台附件、安装升级和签名后，在已授权的情况下公开这份草稿。已有草稿不要再用 publish 重建同版本。
-
-### 5.4 自动公开，以下路径只选一种
-
-- **手动触发自动发布**。没有同版本草稿时，用上节命令将 `mode=draft` 改为 `mode=publish`。工作流创建草稿，上传并比对远端附件数量、状态、大小、SHA-256，复核版本后公开成 Latest。
-- **推送版本号自动发布**。仅在明确要求正式发布时改客户端根 `package.json` 的 version，执行 `pnpm run sync-version`，审核生成差异并验证后推送 master。[Release On Version Bump](../.github/workflows/release-please.yml) 会检测版本变化并在标签不存在时调用 publish。普通推送的版本检测成功可能只代表跳过，必须核对实际 Release。
-
-已有标签重建使用 `tag_name=vX.Y.Z`、`mode=build`，不再传 version。只有明确要覆盖**现有草稿**附件时才传 `upload_to_release=true`。先确认标签指向目标提交且在 master 历史中。不要用此操作改写已公开版本。
+1. 使用已登录的 gh，确认对 AI00-X-Dev 的 Actions、标签和 AI00-X 的 Releases 有相应权限。执行 `git fetch origin --tags`，在 develop 核对本地与远端 SHA。控制台默认比较已合入的最高正式版本标签。
+2. 在客户端目录执行 `pnpm --dir tools/publisher run build` 和 `pnpm --dir tools/publisher run start`。仅验证时选择「五平台验证」，或执行 `gh workflow run desktop-package.yml --ref develop -f mode=build -f expected_sha=$(git rev-parse HEAD)`。记录运行 ID，确认同一提交的 CI 与五平台验证通过。
+3. Windows Beta 在开发仓库发布，更新入口为 desktop-beta。等待上传完成再推进 develop，旧提交无法更新通道。手动补发选择「发布 Windows Beta」，先检查同版本是否已存在。
+4. 验收 Beta 并取得正式授权后，选择「签名正式候选」，确认递增的三段版本号。mode=stable 仅生成五平台签名构件。保持 develop 提交不变。
+5. 选择「生成正式草稿」，本机从成功的同提交工作流下载指定版本，检查通道、清单、更新地址及签名文件，上传至 AI00-X 的 main 对应草稿，回读附件大小与 SHA-256。审核说明时保留源码提交链接。
+6. 获得公开授权后勾选确认，选择「公开已审核草稿」。复核附件后在开发仓库记录源码标签，再将正式仓库草稿设为 Latest。若中途失败，先核对两仓库的标签、草稿和公开状态，不移动标签。已创建同 SHA 标签时可用原版本重试未公开草稿。成功后同步标签并复核正式更新入口。
 
 ## 6. 逐平台验收与排错
 
@@ -145,7 +106,7 @@ gh workflow run desktop-package.yml --ref master -f mode=draft -f version=$versi
 $run = Read-Host '本次运行 ID'
 gh run view $run --json headSha,status,conclusion,jobs,url
 gh run watch $run --exit-status
-gh api "repos/cgisky1980/AI00-X/actions/runs/$run/artifacts" --jq '.artifacts[] | [.name,.size_in_bytes,.expired]'
+gh api "repos/cgisky1980/AI00-X-Dev/actions/runs/$run/artifacts" --jq '.artifacts[] | [.name,.size_in_bytes,.expired]'
 gh run list --commit $sha --workflow ci.yml --limit 5
 ```
 
@@ -154,7 +115,7 @@ gh run list --commit $sha --workflow ci.yml --limit 5
 | 现象 | 处理 |
 | --- | --- |
 | 任务失败 | 用 `gh run view $run --log-failed` 找最早的编译错误，按平台、文件、行号合并同源问题。不要只看最后一行退出码 |
-| 日志未就绪或任务取消 | 用 `gh api "repos/cgisky1980/AI00-X/check-runs/$job/annotations"` 查看原因，`$job` 取 jobs 中的 databaseId。未分配运行器时记录为未编译 |
+| 日志未就绪或任务取消 | 用 `gh api "repos/cgisky1980/AI00-X-Dev/check-runs/$job/annotations"` 查看原因，`$job` 取 jobs 中的 databaseId。未分配运行器时记录为未编译 |
 | 运行器容量不足、网络瞬断 | 确认 SHA 和产物范围不变后，可在仅构建运行中用 `gh run rerun $run --failed` 重试。改过代码必须对新 SHA 重新触发 |
 | 资源或验签失败 | 核对最终文件名、宿主版本、平台映射、大小、摘要和签名配对。签名后改字节或重新打包都需重签 |
 | 发布中断 | 先检查草稿、公开状态、标签及附件，禁止无条件重复发布或覆盖 Latest |
