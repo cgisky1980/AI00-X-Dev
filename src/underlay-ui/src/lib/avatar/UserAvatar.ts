@@ -7,7 +7,7 @@ import { AvatarBehaviorController } from './AvatarBehaviorController';
 import { AVATAR_GROUND_SINK, type AvatarRenderTarget } from './InstalledAvatarView';
 import { LAWN_FOOT_INSET } from '../../components/landscape/GroundSystem';
 import type { ParkBench } from '../../components/landscape/ParkBench';
-import { BenchVisit } from './BenchVisit';
+import { BenchVisit, PEOPLE_DEPTH } from './BenchVisit';
 import type { StandingSpace, StandingSpot } from '../world/StandingSpace';
 
 /** 物理圆底半径，沿用旧桌面角色的碰撞尺度。 */
@@ -38,7 +38,7 @@ export class UserAvatar {
     people?: PIXI.Container,
     standingSpace?: StandingSpace,
   ) {
-    this.container.zIndex = 10;
+    this.container.zIndex = PEOPLE_DEPTH.user;
     this.container.sortableChildren = true;
     this.container.addChild(target.view);
     (people ?? app.stage).addChild(this.container);
@@ -95,7 +95,7 @@ export class UserAvatar {
       this.contact.lift();
       const position = visit.position(deltaMS, visit.seat.layout().lawnY + AVATAR_GROUND_SINK + LAWN_FOOT_INSET);
       this.target.alignPose(position.x, position.y);
-      this.container.zIndex = position.y;
+      this.container.zIndex = PEOPLE_DEPTH.bench;
     }
     this.behaviorController?.update();
   }
@@ -155,7 +155,7 @@ export class UserAvatar {
     const lawnInset = Math.max(0, LAWN_FOOT_INSET - Math.max(0, lawnGap));
     const plantedY = footY + AVATAR_GROUND_SINK + lawnInset;
     this.target.alignPose(position.x, plantedY);
-    this.container.zIndex = plantedY;
+    this.container.zIndex = PEOPLE_DEPTH.user;
   }
 
   setPosition(x: number, y: number): void {

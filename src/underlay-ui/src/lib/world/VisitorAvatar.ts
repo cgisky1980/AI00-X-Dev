@@ -7,7 +7,7 @@ import { LAWN_FOOT_INSET } from '../../components/landscape/GroundSystem';
 import { GrassContact } from '../../components/landscape/GrassContact';
 import type { ActiveVisitor, AvatarActivity, VisitorPhase } from './types';
 import type { ParkBench } from '../../components/landscape/ParkBench';
-import { BenchVisit } from '../avatar/BenchVisit';
+import { BenchVisit, PEOPLE_DEPTH } from '../avatar/BenchVisit';
 import type { StandingSpace, StandingSpot } from './StandingSpace';
 
 const PHASE_BUBBLE: Partial<Record<VisitorPhase, string>> = {
@@ -45,7 +45,7 @@ export class VisitorAvatar {
         this.standing = standingSpace?.track(() => this.visitor.x);
         this.container = new PIXI.Container();
         this.container.position.set(visitor.x, visitor.y);
-        this.container.zIndex = 12;
+        this.container.zIndex = PEOPLE_DEPTH.visitor;
         this.container.interactive = true;
         this.container.cursor = 'pointer';
         this.container.eventMode = 'static';
@@ -187,16 +187,16 @@ export class VisitorAvatar {
             if (this.benchVisit === visit) {
                 this.setPosition(seat.x, seat.lawnY);
                 this.target.alignPose(position.x - seat.x, position.y - seat.lawnY);
-                this.container.zIndex = position.y;
+                this.container.zIndex = PEOPLE_DEPTH.bench;
                 this.nameTag.setAnchor(0, this.target.view.y + this.target.view.getLocalBounds().minY - AVATAR_HEAD_ROOM);
             }
             return;
         }
+        this.container.zIndex = PEOPLE_DEPTH.visitor;
         if (visit) {
             const { x, lawnY } = visit.seat.layout();
             this.moveTarget = { x, y: lawnY + AVATAR_GROUND_SINK + LAWN_FOOT_INSET };
         } else {
-            this.container.zIndex = this.visitor.y;
             if (!this.moveTarget && this.visitor.phase !== 'leaving' && this.standing?.needsSpace(this.visitor.x)) {
                 this.moveTo(this.visitor.x, this.visitor.y);
             }

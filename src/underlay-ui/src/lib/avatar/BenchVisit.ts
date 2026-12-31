@@ -1,6 +1,9 @@
 import type { BenchSeat } from '../../components/landscape/ParkBench';
 import type { AvatarRenderTarget } from './InstalledAvatarView';
 
+// The lawn is one path. Its height changes with terrain, not scene depth.
+export const PEOPLE_DEPTH = { bench: 9, user: 10, visitor: 12 } as const;
+
 const TRANSITION_MS = 1000;
 // In the front-facing SVG pose the soles extend just below the seat contact.
 const SEATED_FEET_BELOW_SEAT = 4;
