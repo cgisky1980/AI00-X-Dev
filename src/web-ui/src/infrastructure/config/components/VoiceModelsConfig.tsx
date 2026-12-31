@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
-import { Download, RefreshCw } from 'lucide-react';
+import { AlertCircle, AudioLines, Check, CheckCircle2, Download, RefreshCw, Sparkles } from 'lucide-react';
 import { useInteractionStore } from '@/tools/vrm/store/interactionStore';
 import {
   ConfigPageLayout,
   ConfigPageContent,
   ConfigPageHeader,
   ConfigPageSection,
-  ConfigPageRow,
 } from './common';
 import { VoiceEngineStatusSection } from './VoiceConfig';
 import './VoiceConfig.scss';
+import './VoiceModelsConfig.scss';
 
 interface TtsEngineStatus {
   engine: string;
@@ -59,6 +59,8 @@ function TtsEngineSection() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const active = status?.engine === 'qwen' ? 'qwen' : 'mili';
+
   const loadStatus = useCallback(async () => {
     try {
       setStatus(await invoke<TtsEngineStatus>('get_tts_engine_status'));
@@ -95,7 +97,9 @@ function TtsEngineSection() {
       await invoke('set_tts_engine', { engine });
       await loadStatus();
       await reloadSpeakers();
-      setMessage(t('ttsEngine.switchedTo', { engine }));
+      setMessage(t('ttsEngine.switchedTo', {
+        engine: engine === 'qwen' ? t('ttsEngine.qwenName') : t('ttsEngine.miliName'),
+      }));
     } catch (e) {
       setError(errorText(e));
       await loadStatus();
@@ -105,6 +109,7 @@ function TtsEngineSection() {
   }, [loadStatus, reloadSpeakers, t]);
 
   const handleSelectQwen = useCallback(async () => {
+    if (active === 'qwen') return;
     setMessage(null);
     setError(null);
     const missing = await checkQwenModels();
@@ -112,7 +117,7 @@ function TtsEngineSection() {
     if (missing.length === 0) {
       await switchEngine('qwen');
     }
-  }, [checkQwenModels, switchEngine]);
+  }, [active, checkQwenModels, switchEngine]);
 
   const downloadAndEnableQwen = useCallback(async () => {
     setDownloading(true);
@@ -125,6 +130,7 @@ function TtsEngineSection() {
         return;
       }
       const totalBytes = list.reduce((sum, item) => sum + item.size, 0);
+      setProgress({ done: 0, total: totalBytes, percent: 0, current: list[0]?.name ?? '' });
       let doneBytes = 0;
       for (const item of list) {
         const taskId = await invoke<string>('download_model', { modelInfo: item });
@@ -150,8 +156,8 @@ function TtsEngineSection() {
         }
         doneBytes += item.size;
       }
-      setUpdates([]);
       setProgress({ done: totalBytes, total: totalBytes, percent: 100, current: '' });
+      setUpdates([]);
       await switchEngine('qwen');
       setMessage(t('ttsEngine.downloadDone'));
     } catch (e) {
@@ -162,10 +168,23 @@ function TtsEngineSection() {
     }
   }, [checkQwenModels, switchEngine, t, updates]);
 
-  const active = status?.engine === 'qwen' ? 'qwen' : 'mili';
   const busy = switching || downloading || checking;
   const missingCount = updates?.length ?? 0;
   const missingMb = Math.ceil((updates?.reduce((sum, item) => sum + item.size, 0) ?? 0) / 1048576);
+
+  const engineTags = (items: Array<{ key: string; label: string }>, installed?: boolean) => (
+    <span className="ai00-x-tts-engine__tags">
+      {items.map((item) => (
+        <span key={item.key} className="ai00-x-tts-engine__tag">{item.label}</span>
+      ))}
+      {installed !== undefined && (
+        <span className={`ai00-x-tts-engine__tag ai00-x-tts-engine__tag--status ${installed ? 'is-installed' : ''}`}>
+          <span className="ai00-x-tts-engine__dot" aria-hidden="true" />
+          {installed ? t('ttsEngine.installed') : t('ttsEngine.notInstalled')}
+        </span>
+      )}
+    </span>
+  );
 
   return (
     <ConfigPageSection
@@ -177,110 +196,174 @@ function TtsEngineSection() {
           className="ai00-x-voice-config__refresh-btn"
           onClick={() => void loadStatus()}
           disabled={busy}
-          title={t('ttsEngine.refresh', { defaultValue: '刷新状态' })}
+          title={t('ttsEngine.refresh')}
         >
           <RefreshCw size={14} className={busy ? 'is-spinning' : ''} />
         </button>
       }
     >
-      <ConfigPageRow
-        label={t('ttsEngine.miliName')}
-        description={t('ttsEngine.miliDesc')}
-        align="center"
-      >
-        <div className="ai00-x-voice-config__engine-row">
-          <span className={`ai00-x-voice-config__status ${status?.mili_installed ? 'is-running' : 'is-stopped'}`}>
-            {status?.mili_installed ? t('ttsEngine.installed') : t('ttsEngine.notInstalled')}
-          </span>
-          {active === 'mili' ? (
-            <span className="ai00-x-voice-config__status is-running">{t('ttsEngine.active')}</span>
-          ) : (
-            <button
-              type="button"
-              className="ai00-x-voice-config__refresh-btn"
-              onClick={() => void switchEngine('mili')}
-              disabled={busy}
-              title={t('ttsEngine.useEngine')}
-            >
-              {t('ttsEngine.useEngine')}
-            </button>
-          )}
-        </div>
-      </ConfigPageRow>
-
-      <ConfigPageRow
-        label={t('ttsEngine.qwenName')}
-        description={t('ttsEngine.qwenDesc')}
-        align="center"
-      >
-        <div className="ai00-x-voice-config__engine-row">
-          <span className={`ai00-x-voice-config__status ${status?.qwen_installed ? 'is-running' : 'is-stopped'}`}>
-            {status?.qwen_installed ? t('ttsEngine.installed') : t('ttsEngine.notInstalled')}
-          </span>
-          {active === 'qwen' ? (
-            <span className="ai00-x-voice-config__status is-running">{t('ttsEngine.active')}</span>
-          ) : (
-            <button
-              type="button"
-              className="ai00-x-voice-config__refresh-btn"
-              onClick={() => void handleSelectQwen()}
-              disabled={busy}
-              title={t('ttsEngine.selectQwen')}
-            >
-              {checking ? t('ttsEngine.checking') : t('ttsEngine.selectQwen')}
-            </button>
-          )}
-        </div>
-      </ConfigPageRow>
-
-      {missingCount > 0 && (
-        <ConfigPageRow
-          label={t('ttsEngine.missingModels', { count: missingCount, mb: missingMb })}
-          align="center"
-        >
+      <div className="ai00-x-tts-engine">
+        <div className={`ai00-x-tts-engine__card ${active === 'mili' ? 'is-active' : ''}`}>
           <button
             type="button"
-            className="ai00-x-voice-config__refresh-btn"
-            onClick={() => void downloadAndEnableQwen()}
-            disabled={busy}
-            title={t('ttsEngine.downloadAndEnable')}
+            className="ai00-x-tts-engine__main"
+            onClick={() => void switchEngine('mili')}
+            disabled={busy || active === 'mili'}
+            aria-pressed={active === 'mili'}
           >
-            <Download size={14} />
-            <span>{t('ttsEngine.downloadAndEnable')}</span>
+            <span className="ai00-x-tts-engine__head">
+              <span className="ai00-x-tts-engine__icon" aria-hidden="true">
+                <AudioLines size={16} />
+              </span>
+              <span className="ai00-x-tts-engine__name">{t('ttsEngine.miliName')}</span>
+              <span className="ai00-x-tts-engine__badge">{t('ttsEngine.defaultBadge')}</span>
+              {active === 'mili' && (
+                <span className="ai00-x-tts-engine__active">
+                  <Check size={12} />
+                  {t('ttsEngine.active')}
+                </span>
+              )}
+            </span>
+            <span className="ai00-x-tts-engine__desc">{t('ttsEngine.miliDesc')}</span>
+            {engineTags(
+              [
+                { key: 'cpu', label: t('ttsEngine.miliTagCpu') },
+                { key: 'lang', label: t('ttsEngine.miliTagBilingual') },
+                { key: 'voices', label: t('ttsEngine.miliTagVoices') },
+                { key: 'size', label: t('ttsEngine.miliTagSize') },
+              ],
+              status?.mili_installed ?? false,
+            )}
           </button>
-        </ConfigPageRow>
-      )}
+          {active !== 'mili' && (
+            <div className="ai00-x-tts-engine__footer">
+              <button
+                type="button"
+                className="ai00-x-tts-engine__btn is-primary"
+                onClick={() => void switchEngine('mili')}
+                disabled={busy}
+              >
+                <span>{t('ttsEngine.enableMili')}</span>
+              </button>
+            </div>
+          )}
+        </div>
 
-      {downloading && progress && (
-        <ConfigPageRow
-          label={t('ttsEngine.downloading', {
-            name: progress.current,
-            percent: progress.percent,
-          })}
-          align="center"
-        >
-          <span className="ai00-x-voice-config__status">
-            {progress.percent}% · {Math.floor(progress.done / 1048576)}/{Math.ceil(progress.total / 1048576)} MB
-          </span>
-        </ConfigPageRow>
-      )}
+        <div className={`ai00-x-tts-engine__card ${active === 'qwen' ? 'is-active' : ''}`}>
+          <button
+            type="button"
+            className="ai00-x-tts-engine__main"
+            onClick={() => void handleSelectQwen()}
+            disabled={busy || active === 'qwen'}
+            aria-pressed={active === 'qwen'}
+          >
+            <span className="ai00-x-tts-engine__head">
+              <span className="ai00-x-tts-engine__icon" aria-hidden="true">
+                <Sparkles size={16} />
+              </span>
+              <span className="ai00-x-tts-engine__name">{t('ttsEngine.qwenName')}</span>
+              <span className="ai00-x-tts-engine__badge">{t('ttsEngine.optionalBadge')}</span>
+              {active === 'qwen' && (
+                <span className="ai00-x-tts-engine__active">
+                  <Check size={12} />
+                  {t('ttsEngine.active')}
+                </span>
+              )}
+            </span>
+            <span className="ai00-x-tts-engine__desc">{t('ttsEngine.qwenDesc')}</span>
+            {engineTags(
+              [
+                { key: 'gpu', label: t('ttsEngine.qwenTagGpu') },
+                { key: 'lang', label: t('ttsEngine.qwenTagBilingual') },
+                { key: 'voices', label: t('ttsEngine.qwenTagVoices') },
+                { key: 'size', label: t('ttsEngine.qwenTagSize') },
+              ],
+              status?.qwen_installed ?? false,
+            )}
+          </button>
 
-      {switching && (
-        <ConfigPageRow label={t('ttsEngine.switching')} align="center">
-          <RefreshCw size={14} className="is-spinning" />
-        </ConfigPageRow>
-      )}
+          {active !== 'qwen' && (
+            <div className="ai00-x-tts-engine__footer">
+              {downloading ? (
+                <div className="ai00-x-tts-engine__progress">
+                  <div className="ai00-x-tts-engine__progress-meta">
+                    <span className="ai00-x-tts-engine__progress-name">
+                      {progress?.current
+                        ? t('ttsEngine.downloading', { name: progress.current })
+                        : t('ttsEngine.downloadingIdle')}
+                    </span>
+                    <span>{progress?.percent ?? 0}%</span>
+                  </div>
+                  <div className="ai00-x-tts-engine__progress-track">
+                    <div
+                      className="ai00-x-tts-engine__progress-fill"
+                      style={{ width: `${progress?.percent ?? 0}%` }}
+                    />
+                  </div>
+                  {progress && progress.total > 0 && (
+                    <span className="ai00-x-tts-engine__progress-bytes">
+                      {t('ttsEngine.progressBytes', {
+                        done: Math.floor(progress.done / 1048576),
+                        total: Math.ceil(progress.total / 1048576),
+                      })}
+                    </span>
+                  )}
+                </div>
+              ) : updates && missingCount > 0 ? (
+                <>
+                  <span className="ai00-x-tts-engine__missing">
+                    {t('ttsEngine.missingModels', { count: missingCount, mb: missingMb })}
+                  </span>
+                  <button
+                    type="button"
+                    className="ai00-x-tts-engine__btn is-primary"
+                    onClick={() => void downloadAndEnableQwen()}
+                    disabled={busy}
+                  >
+                    <Download size={14} />
+                    <span>{t('ttsEngine.downloadAndEnable')}</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="ai00-x-tts-engine__btn"
+                  onClick={() => void (updates ? switchEngine('qwen') : handleSelectQwen())}
+                  disabled={busy}
+                >
+                  {checking && <RefreshCw size={14} className="is-spinning" />}
+                  <span>
+                    {checking
+                      ? t('ttsEngine.checking')
+                      : updates
+                        ? t('ttsEngine.enableQwen')
+                        : t('ttsEngine.selectQwen')}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
-      {message && (
-        <ConfigPageRow label={t('ttsEngine.message')} align="center">
-          <span className="ai00-x-voice-config__status is-running">{message}</span>
-        </ConfigPageRow>
-      )}
-      {error && (
-        <ConfigPageRow label={t('ttsEngine.error')} align="center">
-          <span className="ai00-x-voice-config__error-text">{error}</span>
-        </ConfigPageRow>
-      )}
+        {switching && (
+          <div className="ai00-x-tts-engine__notice is-info">
+            <RefreshCw size={14} className="is-spinning" />
+            <span>{t('ttsEngine.switching')}</span>
+          </div>
+        )}
+        {message && (
+          <div className="ai00-x-tts-engine__notice is-success">
+            <CheckCircle2 size={14} />
+            <span>{message}</span>
+          </div>
+        )}
+        {error && (
+          <div className="ai00-x-tts-engine__notice is-error">
+            <AlertCircle size={14} />
+            <span>{error}</span>
+          </div>
+        )}
+      </div>
     </ConfigPageSection>
   );
 }
