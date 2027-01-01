@@ -23,6 +23,7 @@ use chrono::{DateTime, Utc};
 use tokio::sync::{broadcast, Mutex};
 use tokio::time::interval;
 
+use crate::usage_stats::input::InputRecorder;
 use crate::usage_stats::platform::{default_detector, ForegroundApp, ForegroundDetector};
 use crate::usage_stats::storage::{ActivitySegment, UsageStatsStore};
 
@@ -36,6 +37,10 @@ const POLL_INTERVAL_SECS: u64 = 5;
 /// User is considered AFK after this many seconds of no input.
 /// Patina default is 5 minutes (300s).
 const AFK_THRESHOLD_SECS: u64 = 300;
+
+/// How often buffered input counters (keys / clicks / wheel / cursor travel)
+/// are flushed to SQLite.
+const INPUT_FLUSH_INTERVAL_SECS: u64 = 30;
 
 /// Collector state. `Active` carries the current segment's AFK flag so that
 /// AFK<->active transitions flush and start a new segment.
@@ -62,6 +67,7 @@ enum CollectorState {
 /// to gracefully stop and seal the in-flight segment.
 pub struct UsageStatsCollector {
     detector: Arc<dyn ForegroundDetector>,
+    input: InputRecorder,
     store: UsageStatsStore,
     session_id: String,
     state: Mutex<CollectorState>,
@@ -78,6 +84,7 @@ impl UsageStatsCollector {
         log::info!("usage_stats: collector created (session_id={})", session_id);
         Ok(Self {
             detector,
+            input: InputRecorder::start(),
             store,
             session_id,
             state: Mutex::new(CollectorState::Idle),
@@ -96,6 +103,7 @@ impl UsageStatsCollector {
     /// and ends the session before returning.
     pub async fn run(self: Arc<Self>) {
         let mut tick = interval(Duration::from_secs(POLL_INTERVAL_SECS));
+        let mut input_tick = interval(Duration::from_secs(INPUT_FLUSH_INTERVAL_SECS));
         let mut shutdown_rx = self.shutdown_tx.subscribe();
 
         loop {
@@ -103,6 +111,9 @@ impl UsageStatsCollector {
                 _ = shutdown_rx.recv() => {
                     log::debug!("usage_stats: shutdown signal received");
                     break;
+                }
+                _ = input_tick.tick() => {
+                    self.flush_input();
                 }
                 _ = tick.tick() => {
                     if let Err(e) = self.poll_once().await {
@@ -113,6 +124,7 @@ impl UsageStatsCollector {
         }
 
         // Seal the in-flight segment (if any) and end the session.
+        self.flush_input();
         self.flush_current().await;
         if let Err(e) = self.store.end_session(&self.session_id, "app_exit") {
             log::warn!("usage_stats: end_session error: {}", e);
@@ -236,6 +248,25 @@ impl UsageStatsCollector {
             self.insert_segment(app, started, ended, *is_afk).await;
         }
         *state = CollectorState::Stopped;
+    }
+
+    /// Persist buffered keyboard / mouse counters to SQLite. Logs warnings on
+    /// failure but never propagates (input loss is non-fatal).
+    fn flush_input(&self) {
+        let flush = self.input.drain();
+        if flush.is_empty() {
+            return;
+        }
+        for bucket in &flush.minutes {
+            if let Err(e) = self.store.add_input_minute(bucket) {
+                log::warn!("usage_stats: add_input_minute error: {}", e);
+            }
+        }
+        for bucket in &flush.key_hours {
+            if let Err(e) = self.store.add_key_hour(bucket) {
+                log::warn!("usage_stats: add_key_hour error: {}", e);
+            }
+        }
     }
 
     /// Insert a finalized segment row. Logs warnings on failure but never

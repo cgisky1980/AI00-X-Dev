@@ -64,6 +64,39 @@ export interface AppDailyItem {
   total_secs: number;
 }
 
+export interface InputDayItem {
+  date: string; // "YYYY-MM-DD"
+  keys: number;
+  clicks_left: number;
+  clicks_right: number;
+  clicks_middle: number;
+  wheel: number;
+  /** Cursor travel in 96-DPI logical pixels. */
+  mouse_px: number;
+}
+
+export interface InputSummary {
+  total_keys: number;
+  clicks_left: number;
+  clicks_right: number;
+  clicks_middle: number;
+  wheel: number;
+  mouse_px: number;
+  days: InputDayItem[];
+}
+
+export interface KeyCount {
+  vk: number;
+  count: number;
+}
+
+export interface InputHourItem {
+  /** Local hour of day (0..=23). */
+  hour: number;
+  keys: number;
+  clicks: number;
+}
+
 export interface HeatmapCell {
   day_of_week: number; // 0 = Sunday
   hour: number; // 0..=23
@@ -118,6 +151,21 @@ export const usageStatsApi = {
   /** Per-app per-day active time for an inclusive date range. */
   async appDaily(start: string, end: string): Promise<AppDailyItem[]> {
     return invoke('usage_stats_app_daily', { start, end });
+  },
+
+  /** Keyboard / mouse input totals for an inclusive date range. */
+  async inputSummary(start: string, end: string): Promise<InputSummary> {
+    return invoke('usage_stats_input_summary', { start, end });
+  },
+
+  /** Per-virtual-key counts for an inclusive date range. */
+  async keyCounts(start: string, end: string): Promise<KeyCount[]> {
+    return invoke('usage_stats_key_counts', { start, end });
+  },
+
+  /** Keys / clicks grouped by local hour-of-day for an inclusive date range. */
+  async inputHourly(start: string, end: string): Promise<InputHourItem[]> {
+    return invoke('usage_stats_input_hourly', { start, end });
   },
 
   /** 7x24 heatmap for an inclusive date range. */

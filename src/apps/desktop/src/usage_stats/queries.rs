@@ -14,6 +14,7 @@ use rusqlite::params;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use super::input::{KeyHourBucket, MinuteBucket};
 use super::storage::{parse_ts, AppRule, UsageStatsStore};
 
 // ── Query result types ──────────────────────────────────────────────────
@@ -91,6 +92,47 @@ pub struct AppDailyItem {
     /// Base64 PNG data URL extracted from the exe's icon resource.
     pub icon: Option<String>,
     pub total_secs: i64,
+}
+
+/// Input (keyboard / mouse) totals + per-day breakdown for a date range.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InputSummary {
+    pub total_keys: i64,
+    pub clicks_left: i64,
+    pub clicks_right: i64,
+    pub clicks_middle: i64,
+    pub wheel: i64,
+    /// Cursor travel in 96-DPI logical pixels.
+    pub mouse_px: f64,
+    pub days: Vec<InputDayItem>,
+}
+
+/// One day of input counters.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InputDayItem {
+    pub date: String,
+    pub keys: i64,
+    pub clicks_left: i64,
+    pub clicks_right: i64,
+    pub clicks_middle: i64,
+    pub wheel: i64,
+    pub mouse_px: f64,
+}
+
+/// Count per virtual-key code across a date range.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KeyCount {
+    pub vk: i32,
+    pub count: i64,
+}
+
+/// Keys / clicks grouped by local hour-of-day across a date range.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InputHourItem {
+    /// Local hour of day (0..=23).
+    pub hour: i32,
+    pub keys: i64,
+    pub clicks: i64,
 }
 
 /// Heatmap cell (day-of-week × hour-of-day).
@@ -403,6 +445,180 @@ impl UsageStatsStore {
                 day_of_week: r.get::<_, i64>(0)? as i32,
                 hour: r.get::<_, i64>(1)? as i32,
                 total_secs: r.get(2)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    // ── Input (keyboard / mouse) queries ────────────────────────────────
+
+    /// Upsert one flushed input-minute bucket. Counts are additive so a
+    /// minute flushed more than once merges cleanly.
+    pub fn add_input_minute(&self, bucket: &MinuteBucket) -> Result<()> {
+        let conn = self.pool_get_conn("add_input_minute")?;
+        conn.execute(
+            "INSERT INTO input_minute \
+             (minute_at, keys, clicks_left, clicks_right, clicks_middle, wheel, mouse_px) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+             ON CONFLICT(minute_at) DO UPDATE SET \
+               keys = keys + excluded.keys, \
+               clicks_left = clicks_left + excluded.clicks_left, \
+               clicks_right = clicks_right + excluded.clicks_right, \
+               clicks_middle = clicks_middle + excluded.clicks_middle, \
+               wheel = wheel + excluded.wheel, \
+               mouse_px = mouse_px + excluded.mouse_px",
+            params![
+                bucket.minute_at.to_rfc3339(),
+                bucket.keys,
+                bucket.clicks_left,
+                bucket.clicks_right,
+                bucket.clicks_middle,
+                bucket.wheel,
+                bucket.mouse_px,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Upsert one flushed key-hour bucket (per virtual-key counts).
+    pub fn add_key_hour(&self, bucket: &KeyHourBucket) -> Result<()> {
+        let conn = self.pool_get_conn("add_key_hour")?;
+        let hour_at = bucket.hour_at.to_rfc3339();
+        for (vk, count) in &bucket.counts {
+            if *count <= 0 {
+                continue;
+            }
+            conn.execute(
+                "INSERT INTO key_hour (hour_at, vk, count) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT(hour_at, vk) DO UPDATE SET count = count + excluded.count",
+                params![hour_at, i64::from(*vk), *count],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Input totals (keys / clicks / wheel / cursor travel) for a range,
+    /// with a per-local-day breakdown.
+    pub fn input_summary_for_range(
+        &self,
+        start: NaiveDate,
+        end: NaiveDate,
+    ) -> Result<InputSummary> {
+        let conn = self.pool_get_conn("input_summary_for_range")?;
+        let start_str = day_start_rfc3339(start);
+        let end_str = next_day_start_rfc3339(end);
+        let offset_secs = local_utc_offset_secs();
+        let mut stmt = conn.prepare(
+            "SELECT \
+               strftime('%Y-%m-%d', datetime(substr(minute_at, 1, 10) || ' ' || substr(minute_at, 12, 8), '+' || ?3 || ' seconds')) AS date, \
+               COALESCE(SUM(keys), 0), \
+               COALESCE(SUM(clicks_left), 0), \
+               COALESCE(SUM(clicks_right), 0), \
+               COALESCE(SUM(clicks_middle), 0), \
+               COALESCE(SUM(wheel), 0), \
+               COALESCE(SUM(mouse_px), 0.0) \
+             FROM input_minute \
+             WHERE minute_at >= ?1 AND minute_at < ?2 \
+             GROUP BY date \
+             ORDER BY date",
+        )?;
+        let rows = stmt.query_map(params![start_str, end_str, offset_secs], |r| {
+            Ok(InputDayItem {
+                date: r.get(0)?,
+                keys: r.get(1)?,
+                clicks_left: r.get(2)?,
+                clicks_right: r.get(3)?,
+                clicks_middle: r.get(4)?,
+                wheel: r.get(5)?,
+                mouse_px: r.get(6)?,
+            })
+        })?;
+        let mut days: Vec<InputDayItem> = Vec::new();
+        let mut total_keys = 0i64;
+        let mut clicks_left = 0i64;
+        let mut clicks_right = 0i64;
+        let mut clicks_middle = 0i64;
+        let mut wheel = 0i64;
+        let mut mouse_px = 0.0f64;
+        for row in rows {
+            let item = row?;
+            total_keys += item.keys;
+            clicks_left += item.clicks_left;
+            clicks_right += item.clicks_right;
+            clicks_middle += item.clicks_middle;
+            wheel += item.wheel;
+            mouse_px += item.mouse_px;
+            days.push(item);
+        }
+        Ok(InputSummary {
+            total_keys,
+            clicks_left,
+            clicks_right,
+            clicks_middle,
+            wheel,
+            mouse_px,
+            days,
+        })
+    }
+
+    /// Per-virtual-key counts across a range, ordered by count desc.
+    pub fn key_counts_for_range(
+        &self,
+        start: NaiveDate,
+        end: NaiveDate,
+    ) -> Result<Vec<KeyCount>> {
+        let conn = self.pool_get_conn("key_counts_for_range")?;
+        let start_str = day_start_rfc3339(start);
+        let end_str = next_day_start_rfc3339(end);
+        let mut stmt = conn.prepare(
+            "SELECT vk, COALESCE(SUM(count), 0) AS total \
+             FROM key_hour \
+             WHERE hour_at >= ?1 AND hour_at < ?2 \
+             GROUP BY vk \
+             ORDER BY total DESC",
+        )?;
+        let rows = stmt.query_map(params![start_str, end_str], |r| {
+            Ok(KeyCount {
+                vk: r.get::<_, i64>(0)? as i32,
+                count: r.get(1)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Keys / clicks grouped by local hour-of-day across a range.
+    pub fn input_hourly_for_range(
+        &self,
+        start: NaiveDate,
+        end: NaiveDate,
+    ) -> Result<Vec<InputHourItem>> {
+        let conn = self.pool_get_conn("input_hourly_for_range")?;
+        let start_str = day_start_rfc3339(start);
+        let end_str = next_day_start_rfc3339(end);
+        let offset_secs = local_utc_offset_secs();
+        let mut stmt = conn.prepare(
+            "SELECT \
+               CAST(strftime('%H', datetime(substr(minute_at, 1, 10) || ' ' || substr(minute_at, 12, 8), '+' || ?3 || ' seconds')) AS INTEGER) AS hour, \
+               COALESCE(SUM(keys), 0), \
+               COALESCE(SUM(clicks_left + clicks_right + clicks_middle), 0) \
+             FROM input_minute \
+             WHERE minute_at >= ?1 AND minute_at < ?2 \
+             GROUP BY hour \
+             ORDER BY hour",
+        )?;
+        let rows = stmt.query_map(params![start_str, end_str, offset_secs], |r| {
+            Ok(InputHourItem {
+                hour: r.get::<_, i64>(0)? as i32,
+                keys: r.get(1)?,
+                clicks: r.get(2)?,
             })
         })?;
         let mut out = Vec::new();

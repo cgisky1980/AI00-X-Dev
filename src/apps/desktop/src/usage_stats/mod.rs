@@ -14,6 +14,7 @@
 //! `app_rules.rs`, `aggregation.rs`, `backup.rs`, `reporter.rs`.
 
 pub mod collector;
+pub mod input;
 pub mod platform;
 pub mod queries;
 pub mod storage;

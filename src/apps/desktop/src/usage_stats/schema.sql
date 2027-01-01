@@ -72,3 +72,25 @@ CREATE TABLE IF NOT EXISTS backup_history (
     file_size INTEGER,
     segments_count INTEGER
 );
+
+-- Input statistics: keystrokes / mouse clicks / wheel / cursor distance,
+-- aggregated per local minute (counts only — never text or key order).
+CREATE TABLE IF NOT EXISTS input_minute (
+    minute_at TEXT PRIMARY KEY,
+    keys INTEGER NOT NULL DEFAULT 0,
+    clicks_left INTEGER NOT NULL DEFAULT 0,
+    clicks_right INTEGER NOT NULL DEFAULT 0,
+    clicks_middle INTEGER NOT NULL DEFAULT 0,
+    wheel INTEGER NOT NULL DEFAULT 0,
+    mouse_px REAL NOT NULL DEFAULT 0
+);
+
+-- Per virtual-key hourly counts (local hour start × virtual key code).
+CREATE TABLE IF NOT EXISTS key_hour (
+    hour_at TEXT NOT NULL,
+    vk INTEGER NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (hour_at, vk)
+);
+
+CREATE INDEX IF NOT EXISTS idx_key_hour_hour ON key_hour(hour_at);

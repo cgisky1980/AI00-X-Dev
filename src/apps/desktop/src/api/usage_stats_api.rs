@@ -9,7 +9,8 @@ use chrono::NaiveDate;
 use tauri::State;
 
 use crate::usage_stats::queries::{
-    AppDailyItem, Category, DaySummary, HeatmapCell, TimelineItem, TopAppItem, TrendItem,
+    AppDailyItem, Category, DaySummary, HeatmapCell, InputHourItem, InputSummary, KeyCount,
+    TimelineItem, TopAppItem, TrendItem,
 };
 use crate::usage_stats::storage::{AppRule, UsageStatsStore};
 
@@ -112,6 +113,53 @@ pub async fn usage_stats_heatmap(
     let end = parse_date(&end, "end")?;
     let store = store.inner().clone();
     tokio::task::spawn_blocking(move || store.hourly_heatmap_for_range(start, end))
+        .await
+        .map_err(|e| format!("join error: {}", e))?
+        .map_err(|e| e.to_string())
+}
+
+// ── Input stats (keyboard / mouse) ──────────────────────────────────────
+
+#[tauri::command]
+pub async fn usage_stats_input_summary(
+    store: State<'_, UsageStatsStore>,
+    start: String,
+    end: String,
+) -> Result<InputSummary, String> {
+    let start = parse_date(&start, "start")?;
+    let end = parse_date(&end, "end")?;
+    let store = store.inner().clone();
+    tokio::task::spawn_blocking(move || store.input_summary_for_range(start, end))
+        .await
+        .map_err(|e| format!("join error: {}", e))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn usage_stats_key_counts(
+    store: State<'_, UsageStatsStore>,
+    start: String,
+    end: String,
+) -> Result<Vec<KeyCount>, String> {
+    let start = parse_date(&start, "start")?;
+    let end = parse_date(&end, "end")?;
+    let store = store.inner().clone();
+    tokio::task::spawn_blocking(move || store.key_counts_for_range(start, end))
+        .await
+        .map_err(|e| format!("join error: {}", e))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn usage_stats_input_hourly(
+    store: State<'_, UsageStatsStore>,
+    start: String,
+    end: String,
+) -> Result<Vec<InputHourItem>, String> {
+    let start = parse_date(&start, "start")?;
+    let end = parse_date(&end, "end")?;
+    let store = store.inner().clone();
+    tokio::task::spawn_blocking(move || store.input_hourly_for_range(start, end))
         .await
         .map_err(|e| format!("join error: {}", e))?
         .map_err(|e| e.to_string())
