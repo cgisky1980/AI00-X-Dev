@@ -337,7 +337,8 @@ export function GridDesktop() {
         })
 
         // 2. Resize grid
-        grid.column(cols)
+        // DPI changes already affect the viewport. Move widgets without scaling their cell spans.
+        grid.column(cols, 'move')
         grid.opts.minRow = rows
         grid.opts.maxRow = rows
         
@@ -398,7 +399,7 @@ export function GridDesktop() {
     if (!grid) return
 
     const frame = wrapperRef.current ?? el
-    const currCols = Math.max(1, Math.round(frame.clientWidth / CELL_PX))
+    const currCols = calcGridCols(frame.clientWidth)
     const prevCols = prevColsRef.current
     if (prevCols > 0 && prevCols !== currCols) {
       const ratio = currCols / prevCols

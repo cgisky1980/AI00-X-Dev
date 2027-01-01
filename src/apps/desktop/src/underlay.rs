@@ -46,6 +46,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 #[cfg(target_os = "windows")]
 extern "system" {
     fn ScreenToClient(hWnd: HWND, lpPoint: *mut POINT) -> i32;
+    fn GetDpiForWindow(hwnd: HWND) -> u32;
 }
 
 // ---------------------------------------------------------------------------
@@ -894,6 +895,118 @@ unsafe fn embed_and_show(hwnd: HWND) {
 // ensure() — main entry point
 // ---------------------------------------------------------------------------
 
+#[cfg(target_os = "windows")]
+unsafe fn maintain_desktop_parent(uh: HWND) {
+    let (progman, ww_sel, shell_def, _raised) = desktop_handles();
+
+    // Embed into SHELLDLL_DefView (icon layer) first,
+    // fallback to WorkerW then Progman
+    let target_parent = if !shell_def.0.is_null() {
+        shell_def
+    } else if !ww_sel.0.is_null() {
+        ww_sel
+    } else {
+        progman
+    };
+
+    // Re-embed if parent changed
+    let current_parent = GetAncestor(uh, GA_PARENT);
+    if !target_parent.0.is_null() && current_parent != target_parent {
+        enforce_borderless_style(uh);
+        let _ = SetParent(uh, Some(target_parent));
+    }
+
+    // Keep underlay above SysListView32 in Z-order
+    // SetWindowPos(list, uh) puts list AFTER uh → list below uh
+    if !shell_def.0.is_null() {
+        let list = FindWindowExW(Some(shell_def), None, w!("SysListView32"), None)
+            .unwrap_or(HWND(std::ptr::null_mut()));
+        if !list.0.is_null() {
+            let _ = SetWindowPos(
+                list,
+                Some(uh),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn maintain_underlay(app: &tauri::AppHandle) {
+    use std::sync::atomic::AtomicU64;
+    static GENERATION: AtomicU64 = AtomicU64::new(0);
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut last_display = None;
+        loop {
+            sleep(std::time::Duration::from_millis(500)).await;
+            if GENERATION.load(Ordering::SeqCst) != generation
+                || UNDERLAY_SHOULD_EXIT.load(Ordering::SeqCst)
+                || UNDERLAY_OFFSCREEN.load(Ordering::SeqCst)
+            {
+                break;
+            }
+            let Some(window) = app.get_webview_window("underlays") else {
+                break;
+            };
+            let Ok(handle) = window.hwnd() else { continue };
+            let display = unsafe { (virtual_screen_rect(), GetDpiForWindow(HWND(handle.0))) };
+            let ((x, y, width, height), dpi) = display;
+            if width <= 0 || height <= 0 || dpi == 0 {
+                continue;
+            }
+            let host_changed = unsafe {
+                let hwnd = HWND(handle.0);
+                maintain_desktop_parent(hwnd);
+                let mut rect = RECT::default();
+                if GetWindowRect(hwnd, &mut rect).is_err() {
+                    continue;
+                }
+                let changed = (
+                    rect.left,
+                    rect.top,
+                    rect.right - rect.left,
+                    rect.bottom - rect.top,
+                ) != (x, y, width, height);
+                if changed {
+                    let _ = SetWindowPos(
+                        hwnd,
+                        None,
+                        x,
+                        y,
+                        width,
+                        height,
+                        SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOZORDER,
+                    );
+                }
+                changed
+            };
+            // A DPI transition can resize the embedded WebView independently of its HWND.
+            // Wry updates both its container and the WebView2 controller in set_bounds.
+            if let Some(view) = app.get_webview("underlays") {
+                let size = tauri::PhysicalSize::new(width as u32, height as u32);
+                let target = tauri::Rect {
+                    position: tauri::PhysicalPosition::new(0, 0).into(),
+                    size: size.into(),
+                };
+                // Even with unchanged pixels, a DPI change invalidates WebView2's
+                // layout. Pass physical bounds once; WebView2 converts to CSS pixels.
+                let needs_resize = host_changed
+                    || last_display != Some(display)
+                    || view.bounds().is_ok_and(|b| b.size != target.size);
+                if needs_resize && view.set_bounds(target).is_ok() {
+                    last_display = Some(display);
+                }
+            }
+        }
+    });
+}
+
 pub fn ensure(app: &tauri::AppHandle) {
     // Store AppHandle pointer for subclass callback (Windows raw input)
     #[cfg(target_os = "windows")]
@@ -937,6 +1050,8 @@ pub fn ensure(app: &tauri::AppHandle) {
             UNDERLAY_OFFSCREEN.store(false, Ordering::SeqCst);
             UNDERLAY_SHOULD_EXIT.store(false, Ordering::SeqCst);
             OVERLAY_SHOWN.store(true, Ordering::SeqCst);
+            #[cfg(target_os = "windows")]
+            maintain_underlay(app);
             return;
         }
     }
@@ -954,6 +1069,8 @@ pub fn ensure(app: &tauri::AppHandle) {
 
     if let Some(_u) = app.get_webview_window("underlays") {
         OVERLAY_SHOWN.store(true, Ordering::SeqCst);
+        #[cfg(target_os = "windows")]
+        maintain_underlay(app);
         let app2 = app.clone();
         tauri::async_runtime::spawn(async move {
             sleep(std::time::Duration::from_millis(50)).await;
@@ -1093,102 +1210,6 @@ pub fn ensure(app: &tauri::AppHandle) {
                     }
                 });
 
-                // Keepalive loop — maintain SetParent + z-order + on-screen position
-                // (Windows-only; WebviewWindow::hwnd and HWND don't exist elsewhere)
-                #[cfg(target_os = "windows")]
-                {
-                    let app_keep = app2.clone();
-                    tauri::async_runtime::spawn(async move {
-                        loop {
-                            if UNDERLAY_SHOULD_EXIT.load(Ordering::SeqCst) {
-                                break;
-                            }
-                            sleep(std::time::Duration::from_millis(500)).await;
-                            if let Some(wv) = app_keep.get_webview_window("underlays") {
-                                if let Ok(hh) = wv.hwnd() {
-                                    let uh = HWND(hh.0);
-                                    unsafe {
-                                        let (progman, ww_sel, shell_def, _raised) =
-                                            desktop_handles();
-
-                                        // Embed into SHELLDLL_DefView (icon layer) first,
-                                        // fallback to WorkerW then Progman
-                                        let target_parent = if !shell_def.0.is_null() {
-                                            shell_def
-                                        } else if !ww_sel.0.is_null() {
-                                            ww_sel
-                                        } else {
-                                            progman
-                                        };
-
-                                        // Re-embed if parent changed
-                                        let current_parent = GetAncestor(uh, GA_PARENT);
-                                        if current_parent.0 != target_parent.0 {
-                                            enforce_borderless_style(uh);
-                                            let _ = SetParent(uh, Some(target_parent));
-                                        }
-
-                                        // Keep underlay above SysListView32 in Z-order
-                                        // SetWindowPos(list, uh) puts list AFTER uh → list below uh
-                                        if !shell_def.0.is_null() {
-                                            let list = FindWindowExW(
-                                                Some(shell_def),
-                                                None,
-                                                w!("SysListView32"),
-                                                None,
-                                            )
-                                            .unwrap_or(HWND(std::ptr::null_mut()));
-                                            if !list.0.is_null() {
-                                                let _ = SetWindowPos(
-                                                    list,
-                                                    Some(uh),
-                                                    0,
-                                                    0,
-                                                    0,
-                                                    0,
-                                                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                                                );
-                                            }
-                                        }
-
-                                        // If on-screen, maintain correct position (all monitors)
-                                        if !UNDERLAY_OFFSCREEN.load(Ordering::SeqCst) {
-                                            let (vx, vy, sw, sh) = virtual_screen_rect();
-                                            let mut wr = RECT {
-                                                left: 0,
-                                                top: 0,
-                                                right: 0,
-                                                bottom: 0,
-                                            };
-                                            let _ = GetWindowRect(uh, &mut wr);
-                                            // Check if window is roughly in the right position
-                                            if wr.left != vx
-                                                || wr.top != vy
-                                                || (wr.right - wr.left) != sw
-                                                || (wr.bottom - wr.top) != sh
-                                            {
-                                                let _ = SetWindowPos(
-                                                    uh,
-                                                    None,
-                                                    vx,
-                                                    vy,
-                                                    sw,
-                                                    sh,
-                                                    SWP_NOACTIVATE
-                                                        | SWP_FRAMECHANGED
-                                                        | SWP_NOZORDER,
-                                                );
-                                            }
-                                        }
-
-                                        enforce_borderless_style(uh);
-                                    }
-                                }
-                            }
-                        }
-                    });
-                }
-
                 // macOS/Linux: embed and show
                 #[cfg(target_os = "macos")]
                 {
@@ -1223,6 +1244,8 @@ pub fn ensure(app: &tauri::AppHandle) {
         {
             Ok(_u) => {
                 OVERLAY_SHOWN.store(true, Ordering::SeqCst);
+                #[cfg(target_os = "windows")]
+                maintain_underlay(app);
                 let app2 = app.clone();
                 tauri::async_runtime::spawn(async move {
                     sleep(std::time::Duration::from_millis(30)).await;
