@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use tauri::State;
 
 use crate::usage_stats::queries::{
-    Category, DaySummary, HeatmapCell, TimelineItem, TopAppItem, TrendItem,
+    AppDailyItem, Category, DaySummary, HeatmapCell, TimelineItem, TopAppItem, TrendItem,
 };
 use crate::usage_stats::storage::{AppRule, UsageStatsStore};
 
@@ -82,6 +82,21 @@ pub async fn usage_stats_top_apps(
     let limit = limit.unwrap_or(10);
     let store = store.inner().clone();
     tokio::task::spawn_blocking(move || store.top_apps_for_range(start, end, limit))
+        .await
+        .map_err(|e| format!("join error: {}", e))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn usage_stats_app_daily(
+    store: State<'_, UsageStatsStore>,
+    start: String,
+    end: String,
+) -> Result<Vec<AppDailyItem>, String> {
+    let start = parse_date(&start, "start")?;
+    let end = parse_date(&end, "end")?;
+    let store = store.inner().clone();
+    tokio::task::spawn_blocking(move || store.app_daily_for_range(start, end))
         .await
         .map_err(|e| format!("join error: {}", e))?
         .map_err(|e| e.to_string())

@@ -1048,6 +1048,7 @@ pub async fn run() {
             usage_stats_timeline,
             usage_stats_trends,
             usage_stats_top_apps,
+            usage_stats_app_daily,
             usage_stats_heatmap,
             usage_stats_list_app_rules,
             usage_stats_update_app_rule,

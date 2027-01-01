@@ -52,6 +52,18 @@ export interface TopAppItem {
   percentage: number;
 }
 
+export interface AppDailyItem {
+  date: string; // "YYYY-MM-DD"
+  exe_path: string;
+  process_name: string;
+  display_name: string | null;
+  category_id: number | null;
+  color: string | null;
+  /** Base64 PNG data URL (`data:image/png;base64,...`) or null. */
+  icon: string | null;
+  total_secs: number;
+}
+
 export interface HeatmapCell {
   day_of_week: number; // 0 = Sunday
   hour: number; // 0..=23
@@ -101,6 +113,11 @@ export const usageStatsApi = {
   /** Top apps by total active time in an inclusive date range. */
   async topApps(start: string, end: string, limit?: number): Promise<TopAppItem[]> {
     return invoke('usage_stats_top_apps', { start, end, limit: limit ?? null });
+  },
+
+  /** Per-app per-day active time for an inclusive date range. */
+  async appDaily(start: string, end: string): Promise<AppDailyItem[]> {
+    return invoke('usage_stats_app_daily', { start, end });
   },
 
   /** 7x24 heatmap for an inclusive date range. */

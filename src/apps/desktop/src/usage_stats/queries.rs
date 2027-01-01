@@ -78,6 +78,21 @@ pub struct TopAppItem {
     pub percentage: f64,
 }
 
+/// Per-app per-day active time (used by stacked daily charts + app sparklines).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppDailyItem {
+    /// "YYYY-MM-DD" in the user's LOCAL timezone.
+    pub date: String,
+    pub exe_path: String,
+    pub process_name: String,
+    pub display_name: Option<String>,
+    pub category_id: Option<i64>,
+    pub color: Option<String>,
+    /// Base64 PNG data URL extracted from the exe's icon resource.
+    pub icon: Option<String>,
+    pub total_secs: i64,
+}
+
 /// Heatmap cell (day-of-week × hour-of-day).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HeatmapCell {
@@ -311,6 +326,50 @@ impl UsageStatsStore {
             for item in out.iter_mut() {
                 item.percentage = item.total_secs as f64 / total as f64;
             }
+        }
+        Ok(out)
+    }
+
+    /// Per-app per-day active time for a date range (inclusive both ends).
+    /// Rows are ordered by local date ascending, then duration descending.
+    pub fn app_daily_for_range(
+        &self,
+        start: NaiveDate,
+        end: NaiveDate,
+    ) -> Result<Vec<AppDailyItem>> {
+        let conn = self.pool_get_conn("app_daily_for_range")?;
+        let start_str = day_start_rfc3339(start);
+        let end_str = next_day_start_rfc3339(end);
+        let offset_secs = local_utc_offset_secs();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT \
+               strftime('%Y-%m-%d', {local}) AS date, \
+               seg.exe_path, seg.process_name, \
+               ar.display_name, ar.category_id, ar.color, ar.icon, \
+               SUM(seg.duration_secs) AS total \
+             FROM activity_segments seg \
+             LEFT JOIN app_rules ar ON ar.exe_path = seg.exe_path \
+             WHERE seg.started_at >= ?1 AND seg.started_at < ?2 \
+               AND seg.is_afk = 0 \
+             GROUP BY date, seg.exe_path \
+             ORDER BY date, total DESC",
+            local = local_dt_expr()
+        ))?;
+        let rows = stmt.query_map(params![start_str, end_str, offset_secs], |r| {
+            Ok(AppDailyItem {
+                date: r.get(0)?,
+                exe_path: r.get(1)?,
+                process_name: r.get(2)?,
+                display_name: r.get(3)?,
+                category_id: r.get(4)?,
+                color: r.get(5)?,
+                icon: r.get(6)?,
+                total_secs: r.get(7)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
         }
         Ok(out)
     }

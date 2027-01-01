@@ -10,6 +10,7 @@ export {
   type TimelineItem,
   type TrendItem,
   type TopAppItem,
+  type AppDailyItem,
   type HeatmapCell,
   type AppRule,
   type Category,
