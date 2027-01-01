@@ -41,6 +41,31 @@ pub fn tinyasr_present(model_dir: &Path) -> bool {
     !tinyasr_packs(model_dir).is_empty()
 }
 
+/// Whether TinyASR can actually run from `model_dir`: at least one language pack plus the Silero VAD ONNX the
+/// recognizer requires (`silero_vad.onnx` / `silero_vad.onnx.gz`).
+pub fn tinyasr_ready(model_dir: &Path) -> bool {
+    if !tinyasr_present(model_dir) {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(model_dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        if !path.is_file() {
+            return false;
+        }
+        let Some(name) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_ascii_lowercase)
+        else {
+            return false;
+        };
+        name.starts_with("silero") && (name.ends_with(".onnx") || name.ends_with(".onnx.gz"))
+    })
+}
+
 /// Whether `model_dir` holds a legacy Qwen3-ASR GGUF (`Qwen3-ASR-*.gguf` + its `mmproj-*.gguf`).
 pub fn qwen_present(model_dir: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(model_dir) else {
@@ -118,14 +143,16 @@ impl NativeAsr {
     pub(super) fn pid(&self) -> u32 {
         self.child.id()
     }
-    pub fn load(model_dir: &Path, use_gpu: bool) -> Result<Self, String> {
+    /// `engine` is the selected backend (`tinyasr` / `qwen`), passed to the sidecar as `AI00_ASR_ENGINE`.
+    pub fn load(model_dir: &Path, use_gpu: bool, engine: &str) -> Result<Self, String> {
         let exe = crate::llama_server_manager::find_engine_exe()
             .ok_or_else(|| "ai00-engine executable not found".to_string())?;
         let port = pick_port()?;
         log::info!(
-            "[ASR] starting native ai00-engine: {} asr --model-dir {} (gpu={})",
+            "[ASR] starting native ai00-engine: {} asr --model-dir {} (engine={}, gpu={})",
             exe.display(),
             model_dir.display(),
+            engine,
             use_gpu
         );
         let mut cmd = Command::new(&exe);
@@ -134,6 +161,7 @@ impl NativeAsr {
             .arg(model_dir)
             .arg("--addr")
             .arg(format!("127.0.0.1:{port}"));
+        cmd.env("AI00_ASR_ENGINE", engine);
         if use_gpu {
             cmd.arg("--gpu");
         }
@@ -258,6 +286,9 @@ mod tests {
         let dir = temp_dir("case");
         std::fs::write(dir.join("ZH.TZF.GZ"), b"z").unwrap();
         assert_eq!(tinyasr_packs(&dir), vec!["zh".to_string()]);
+        assert!(!tinyasr_ready(&dir), "needs the Silero VAD too");
+        std::fs::write(dir.join("silero_vad.onnx.gz"), b"v").unwrap();
+        assert!(tinyasr_ready(&dir));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

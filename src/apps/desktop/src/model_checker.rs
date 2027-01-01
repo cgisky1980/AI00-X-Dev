@@ -325,35 +325,44 @@ impl ModelChecker {
         })
     }
 
-    /// 检查可选的 Qwen3-TTS 模型差异（由设置页按需触发下载）。
-    pub async fn check_optional_tts_updates(&self) -> Result<CheckResult, String> {
-        let has_qwen_models = |manifest: &UnifiedManifest| {
-            manifest.components.get("tts").is_some_and(|component| {
-                component.models.values().any(|info| {
-                    is_optional_tts_model(info) && !info.url.starts_with("tts/preset_speakers/")
+    /// 检查某组件下可选引擎模型的差异（设置页按需触发下载）。
+    /// `skip` 用于排除同组件里不属于该可选引擎的文件（如 TTS 的 preset_speakers）。
+    async fn check_optional_updates_for(
+        &self,
+        component_name: &str,
+        label: &str,
+        is_optional: fn(&ModelInfo) -> bool,
+        skip: fn(&ModelInfo) -> bool,
+    ) -> Result<CheckResult, String> {
+        let has_models = |manifest: &UnifiedManifest| {
+            manifest
+                .components
+                .get(component_name)
+                .is_some_and(|component| {
+                    component
+                        .models
+                        .values()
+                        .any(|info| is_optional(info) && !skip(info))
                 })
-            })
         };
         let remote_manifest = match self.fetch_remote_manifest(None).await {
-            Ok(manifest) if has_qwen_models(&manifest) => manifest,
+            Ok(manifest) if has_models(&manifest) => manifest,
             _ => Self::load_cached_manifest()
-                .filter(has_qwen_models)
-                .ok_or_else(|| "模型清单暂无 Qwen3-TTS 可选模型".to_string())?,
+                .filter(has_models)
+                .ok_or_else(|| format!("模型清单暂无 {label} 可选模型"))?,
         };
         let cached_manifest = Self::load_cached_manifest();
         let models_dir = super::runtime::get_models_dir();
         let mut updates = Vec::new();
-        if let Some(component) = remote_manifest.components.get("tts") {
+        if let Some(component) = remote_manifest.components.get(component_name) {
             for (model_name, remote_info) in &component.models {
-                if !is_optional_tts_model(remote_info)
-                    || remote_info.url.starts_with("tts/preset_speakers/")
-                {
+                if !is_optional(remote_info) || skip(remote_info) {
                     continue;
                 }
                 let local_path = models_dir.join(&remote_info.url);
                 let cached_hash = cached_manifest.as_ref().and_then(|cm| {
                     cm.components
-                        .get("tts")
+                        .get(component_name)
                         .and_then(|c| c.models.get(model_name))
                         .map(|m| m.hash.clone())
                 });
@@ -379,7 +388,7 @@ impl ModelChecker {
                     )
                     .await?;
                     updates.push(ModelUpdateInfo {
-                        component: "tts".to_string(),
+                        component: component_name.to_string(),
                         name: model_name.clone(),
                         key: model_name.clone(),
                         url: remote_info.url.clone(),
@@ -397,6 +406,20 @@ impl ModelChecker {
             has_update: !updates.is_empty(),
             updates,
         })
+    }
+
+    /// 检查可选的 Qwen3-TTS 模型差异（由设置页按需触发下载）。
+    pub async fn check_optional_tts_updates(&self) -> Result<CheckResult, String> {
+        self.check_optional_updates_for("tts", "Qwen3-TTS", is_optional_tts_model, |info| {
+            info.url.starts_with("tts/preset_speakers/")
+        })
+        .await
+    }
+
+    /// 检查可选的 Qwen3-ASR 模型差异（默认引擎是 TinyASR，用户切到 Qwen3-ASR 时按需下载）。
+    pub async fn check_optional_asr_updates(&self) -> Result<CheckResult, String> {
+        self.check_optional_updates_for("asr", "Qwen3-ASR", is_optional_asr_model, |_| false)
+            .await
     }
 
     async fn run_speed_test(&self, manifest: &UnifiedManifest) {

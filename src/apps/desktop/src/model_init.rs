@@ -31,6 +31,9 @@ pub static ASR_REQUEST_TX: Lazy<
     Mutex<Option<mpsc::Sender<(AsrTask, mpsc::Sender<Result<String, String>>)>>>,
 > = Lazy::new(|| Mutex::new(None));
 
+/// 最近一次生效的 ASR 引擎偏好（`tinyasr`/`qwen`），供无 AppHandle 的自动重建（idle 卸载后）沿用。
+static ASR_ENGINE_PREF: Lazy<Mutex<Option<String>>> = Lazy::new(|| Mutex::new(None));
+
 fn do_reinit_asr(model_dir: &str) -> Result<(), String> {
     log::info!(
         "[model_init] Auto reinit ASR engine: model_dir={}",
@@ -54,6 +57,7 @@ fn do_reinit_asr(model_dir: &str) -> Result<(), String> {
         return Err(format!("ASR model directory does not exist: {}", model_dir));
     }
     let mut last_err = String::new();
+    let engine_pref = ASR_ENGINE_PREF.lock().ok().and_then(|g| g.clone());
     for attempt in 0..2 {
         if attempt > 0 {
             log::info!(
@@ -62,7 +66,7 @@ fn do_reinit_asr(model_dir: &str) -> Result<(), String> {
             );
             std::thread::sleep(std::time::Duration::from_secs(3));
         }
-        match start_asr_worker(model_path.clone()) {
+        match start_asr_worker(model_path.clone(), engine_pref.clone()) {
             Ok(()) => {
                 log::info!("[model_init] ASR engine auto re-initialized successfully");
                 return Ok(());
@@ -435,7 +439,10 @@ pub async fn init_all_runtimes_cmd() -> Result<(), String> {
 
 /// ASR worker: idle-unload deadline comes from VRAM manager policy
 /// (`vram_manager::resolve_policy("asr")`), evictable via command channel.
-fn start_asr_worker(model_path: std::path::PathBuf) -> Result<(), String> {
+fn start_asr_worker(
+    model_path: std::path::PathBuf,
+    engine_pref: Option<String>,
+) -> Result<(), String> {
     let (tx, rx) = mpsc::channel::<(AsrTask, mpsc::Sender<Result<String, String>>)>();
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let (evict_tx_arc, evict_rx) = crate::vram_engines::evict_channel();
@@ -452,7 +459,7 @@ fn start_asr_worker(model_path: std::path::PathBuf) -> Result<(), String> {
     let model_path_clone = model_path.clone();
     std::thread::spawn(move || {
         let create_engine = |mp: &std::path::PathBuf| -> Result<crate::asr::AsrEngine, String> {
-            crate::asr::AsrEngine::load(mp, true)
+            crate::asr::AsrEngine::load(mp, true, engine_pref.as_deref())
         };
 
         match create_engine(&model_path) {
@@ -567,6 +574,28 @@ async fn read_tts_engine_pref(app: &tauri::AppHandle) -> Option<String> {
         .flatten()
         .map(|value| value.trim().to_ascii_lowercase())
         .filter(|value| !value.is_empty())
+}
+
+/// 读取配置中的 ASR 引擎偏好（"tinyasr" 默认，或 "qwen" 可选）。
+async fn read_asr_engine_pref(app: &tauri::AppHandle) -> Option<String> {
+    let state = app.state::<crate::api::app_state::AppState>();
+    state
+        .config_service
+        .get_config::<Option<String>>(Some("asr.engine"))
+        .await
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty())
+}
+
+/// 归一化 ASR 引擎名：`tinyasr`（默认）或 `qwen`（可选 Qwen3-ASR）。
+fn normalize_asr_engine(engine: &str) -> Option<&'static str> {
+    match engine.trim().to_ascii_lowercase().as_str() {
+        "tinyasr" | "tiny" => Some("tinyasr"),
+        "qwen" | "qwen3" | "qwen3-asr" => Some("qwen"),
+        _ => None,
+    }
 }
 
 /// TTS worker: idle-unload policy from VRAM manager (`resolve_policy("tts")`).
@@ -887,10 +916,15 @@ pub fn get_engine_init_status() -> EngineInitStatus {
 }
 
 #[tauri::command]
-pub async fn reinit_asr_engine(model_dir: String) -> Result<(), String> {
+pub async fn reinit_asr_engine(model_dir: String, app: tauri::AppHandle) -> Result<(), String> {
+    let engine_pref = read_asr_engine_pref(&app).await;
+    if let Ok(mut guard) = ASR_ENGINE_PREF.lock() {
+        *guard = engine_pref.clone();
+    }
     log::info!(
-        "[model_init] reinit_asr_engine called: model_dir={}",
-        model_dir
+        "[model_init] reinit_asr_engine called: model_dir={}, engine={:?}",
+        model_dir,
+        engine_pref
     );
     {
         let mut guard = ASR_MODEL_DIR
@@ -909,7 +943,7 @@ pub async fn reinit_asr_engine(model_dir: String) -> Result<(), String> {
     if !model_path.exists() {
         return Err(format!("ASR model directory does not exist: {}", model_dir));
     }
-    tokio::task::spawn_blocking(move || start_asr_worker(model_path))
+    tokio::task::spawn_blocking(move || start_asr_worker(model_path, engine_pref))
         .await
         .map_err(|e| format!("ASR reinit task failed: {}", e))?
         .map_err(|e| format!("ASR reinit failed: {}", e))?;
@@ -952,10 +986,15 @@ pub async fn reinit_tts_engine(
 }
 
 #[tauri::command]
-pub async fn init_asr_engine(model_dir: String) -> Result<(), String> {
+pub async fn init_asr_engine(model_dir: String, app: tauri::AppHandle) -> Result<(), String> {
+    let engine_pref = read_asr_engine_pref(&app).await;
+    if let Ok(mut guard) = ASR_ENGINE_PREF.lock() {
+        *guard = engine_pref.clone();
+    }
     log::info!(
-        "[model_init] init_asr_engine called: model_dir={}",
-        model_dir
+        "[model_init] init_asr_engine called: model_dir={}, engine={:?}",
+        model_dir,
+        engine_pref
     );
     if ASR_ENGINE_INITIALIZED.load(Ordering::SeqCst) {
         log::info!("[model_init] ASR engine already initialized");
@@ -989,7 +1028,8 @@ pub async fn init_asr_engine(model_dir: String) -> Result<(), String> {
         ASR_ENGINE_INITIALIZED.store(false, Ordering::SeqCst);
         match tokio::task::spawn_blocking({
             let mp = model_path.clone();
-            move || start_asr_worker(mp)
+            let pref = engine_pref.clone();
+            move || start_asr_worker(mp, pref)
         })
         .await
         {
@@ -1083,8 +1123,7 @@ pub async fn init_tts_engine(
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AsrEngineStatus {
-    /// `tinyasr` when TinyASR packs are installed under `models/asr`, `qwen3` for a legacy Qwen3-ASR
-    /// install, else `none`.
+    /// 当前选用的引擎：`tinyasr`（默认）或 `qwen`（可选 Qwen3-ASR）。
     pub engine: String,
     pub tinyasr_installed: bool,
     /// TinyASR language packs present under `models/asr` (file stems: `zh`, `en-es-it-pt`, ...).
@@ -1093,17 +1132,20 @@ pub struct AsrEngineStatus {
 }
 
 #[tauri::command]
-pub async fn get_asr_engine_status() -> AsrEngineStatus {
+pub async fn get_asr_engine_status(app: tauri::AppHandle) -> AsrEngineStatus {
     let asr_root = runtime::get_models_dir().join("asr");
     let packs = crate::asr::tinyasr_packs(&asr_root);
-    let tinyasr_installed = !packs.is_empty();
+    let tinyasr_installed = crate::asr::tinyasr_ready(&asr_root);
     let qwen_installed = crate::asr::qwen_present(&asr_root);
-    let engine = if tinyasr_installed {
-        "tinyasr"
-    } else if qwen_installed {
-        "qwen3"
-    } else {
-        "none"
+    // 未显式配置时显示实际会生效的引擎：新版默认 TinyASR，旧安装只有 Qwen 模型时显示 Qwen。
+    let engine = match read_asr_engine_pref(&app)
+        .await
+        .as_deref()
+        .and_then(normalize_asr_engine)
+    {
+        Some(selected) => selected,
+        None if !tinyasr_installed && qwen_installed => "qwen",
+        None => "tinyasr",
     };
     AsrEngineStatus {
         engine: engine.to_string(),
@@ -1111,6 +1153,53 @@ pub async fn get_asr_engine_status() -> AsrEngineStatus {
         packs,
         qwen_installed,
     }
+}
+
+#[tauri::command]
+pub async fn check_asr_optional_updates() -> Result<crate::model_checker::CheckResult, String> {
+    crate::model_checker::ModelChecker::new()
+        .check_optional_asr_updates()
+        .await
+}
+
+/// 切换 ASR 引擎（TinyASR 默认 / Qwen3-ASR 可选），保存配置并立即切换重建引擎；失败时回退到原引擎。
+#[tauri::command]
+pub async fn set_asr_engine(engine: String, app: tauri::AppHandle) -> Result<(), String> {
+    let Some(canonical) = normalize_asr_engine(&engine) else {
+        return Err(format!("未知 ASR 引擎: {engine}"));
+    };
+    let asr_root = runtime::get_models_dir().join("asr");
+    if canonical == "tinyasr" && !crate::asr::tinyasr_ready(&asr_root) {
+        return Err(
+            "TinyASR 语言包未下载（缺少中文/英文语言包或 silero_vad.onnx.gz），请先下载 TinyASR 模型"
+                .to_string(),
+        );
+    }
+    if canonical == "qwen" && !crate::asr::qwen_present(&asr_root) {
+        return Err("Qwen3-ASR 模型未下载，请先下载 Qwen3-ASR 模型".to_string());
+    }
+    let previous = read_asr_engine_pref(&app).await;
+    let config_service = app
+        .state::<crate::api::app_state::AppState>()
+        .config_service
+        .clone();
+    config_service
+        .set_config("asr.engine", canonical)
+        .await
+        .map_err(|e| format!("save asr engine: {e}"))?;
+    let model_dir = asr_root.to_string_lossy().to_string();
+    if let Err(error) = reinit_asr_engine(model_dir.clone(), app.clone()).await {
+        // 初始化失败（模型不完整等）时回退到原配置并恢复原引擎，避免留下不可用状态。
+        let previous_canonical = previous.as_deref().and_then(normalize_asr_engine);
+        if previous_canonical != Some(canonical) {
+            let _ = config_service
+                .set_config("asr.engine", previous.clone().unwrap_or_default())
+                .await;
+            let _ = reinit_asr_engine(model_dir, app.clone()).await;
+        }
+        return Err(format!("初始化 {canonical} 引擎失败：{error}"));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
