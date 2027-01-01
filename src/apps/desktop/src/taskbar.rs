@@ -23,6 +23,18 @@
 /// 守护进程命令行参数。
 const GUARDIAN_ARG: &str = "--taskbar-guardian";
 
+/// 托盘桥接临时显示任务栏期间置位：重隐守护与 WinEvent 回调在此期间暂停。
+static BRIDGE_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 由托盘桥接设置忙碌状态（跨平台安全；仅 Windows 桥接实际使用）。
+pub(crate) fn set_bridge_busy(busy: bool) {
+    BRIDGE_BUSY.store(busy, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn bridge_busy() -> bool {
+    BRIDGE_BUSY.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// 若当前进程由 `--taskbar-guardian` 启动：阻塞等待父进程退出（stdin EOF），
 /// 然后按状态文件恢复被隐藏的系统任务栏，并退出。
 pub fn try_run_from_args() -> bool {
@@ -416,6 +428,9 @@ mod imp {
         _id_thread: u32,
         _time: u32,
     ) {
+        if super::bridge_busy() {
+            return;
+        }
         if !DESIRED_HIDDEN.load(Ordering::SeqCst) || hwnd.is_invalid() {
             return;
         }
@@ -432,7 +447,7 @@ mod imp {
 
     /// 周期扫描：可见的任务栏再隐藏；复核模式位是否仍为自动隐藏；兜底铺满工作区。
     unsafe fn sweep_rehide() {
-        if !DESIRED_HIDDEN.load(Ordering::SeqCst) {
+        if super::bridge_busy() || !DESIRED_HIDDEN.load(Ordering::SeqCst) {
             return;
         }
         for tray in taskbar_windows() {
@@ -600,6 +615,8 @@ mod imp {
         if !was_hidden && saved.is_none() {
             return;
         }
+        // 还原托盘桥接裁剪过的任务栏/溢出窗口区域
+        crate::tray_bridge::restore_all_regions();
         let trays = unsafe { taskbar_windows() };
         // SAFETY: 还回原任务栏模式并恢复显示与工作区。
         unsafe {
@@ -643,6 +660,7 @@ mod imp {
 
     /// 读取残留状态文件并恢复任务栏（启动恢复 / 守护进程父进程消失时调用）。
     pub(super) fn recover_from_state_file() {
+        crate::tray_bridge::restore_all_regions();
         let Some(saved) = read_saved_state() else {
             remove_state_file();
             return;

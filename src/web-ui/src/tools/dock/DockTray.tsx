@@ -1,0 +1,223 @@
+/**
+ * Dock 任务栏补全件：系统托盘图标（Windows 11 原生托盘桥接）+ 时钟日期 + 日历面板。
+ *
+ * 托盘：Rust `tray_bridge` 通过 0x0 区域 + UIAutomation 读取/触发真实托盘图标；
+ * 时钟：前端每秒刷新；点击展开月历面板（由 Dock 统一管理 open 状态以维持自动隐身）。
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { createLogger } from '@/shared/utils/logger'
+import { trayApi, type TrayIconInfo } from './trayApi'
+
+const log = createLogger('DockTray')
+
+const TRAY_POLL_MS = 8000
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const CALENDAR_HEADERS = ['日', '一', '二', '三', '四', '五', '六']
+
+function pad2(value: number): string {
+  return value < 10 ? `0${value}` : `${value}`
+}
+
+function trayGlyph(name: string): string {
+  const trimmed = name.trim()
+  if (!trimmed) return '·'
+  const first = [...trimmed][0] ?? '·'
+  return /[a-z]/.test(first) ? first.toUpperCase() : first
+}
+
+export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
+  const [icons, setIcons] = useState<TrayIconInfo[]>([])
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const refresh = useCallback(async () => {
+    try {
+      const list = await trayApi.list()
+      setIcons(list)
+    } catch (error) {
+      log.debug('list tray icons failed', { error: String(error) })
+    }
+  }, [])
+
+  useEffect(() => {
+    let disposed = false
+    let timer: number | undefined
+    const loop = async () => {
+      if (!document.hidden && activeRef.current) await refresh()
+      if (!disposed) timer = window.setTimeout(() => void loop(), TRAY_POLL_MS)
+    }
+    void loop()
+    const onVisibility = () => {
+      if (!document.hidden && activeRef.current) void refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      disposed = true
+      if (timer !== undefined) window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [refresh])
+
+  // Dock 重新可见时立即刷新一次
+  useEffect(() => {
+    if (active) void refresh()
+  }, [active, refresh])
+
+  const trigger = useCallback(
+    async (icon: TrayIconInfo, rightClick: boolean) => {
+      try {
+        await trayApi.trigger(icon.name, icon.isOverflow, rightClick)
+        window.setTimeout(() => {
+          void refresh()
+        }, 700)
+      } catch (error) {
+        log.debug('trigger tray icon failed', { error: String(error) })
+      }
+    },
+    [refresh]
+  )
+
+  if (icons.length === 0) return null
+
+  return (
+    <div className="ai-dock__tray" role="group" aria-label="系统托盘">
+      {icons.map((icon) => (
+        <button
+          key={`${icon.name}:${icon.isOverflow ? 'overflow' : 'pinned'}`}
+          type="button"
+          className="ai-dock__tray-btn"
+          title={icon.name}
+          onClick={() => void trigger(icon, false)}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            void trigger(icon, true)
+          }}
+        >
+          {trayGlyph(icon.name)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+interface DockClockProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export const DockClock: React.FC<DockClockProps> = ({ open, onOpenChange }) => {
+  const [now, setNow] = useState(() => new Date())
+  const [viewMonth, setViewMonth] = useState(
+    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+  )
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  // 点击组件外任意位置关闭日历面板
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: MouseEvent) => {
+      const wrap = wrapRef.current
+      if (wrap && event.target instanceof Node && !wrap.contains(event.target)) {
+        onOpenChange(false)
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [open, onOpenChange])
+
+  const cells = useMemo(() => {
+    const year = viewMonth.getFullYear()
+    const month = viewMonth.getMonth()
+    const firstWeekday = new Date(year, month, 1).getDay()
+    const daysInMonth = new Date(year, month + 1, 0).getDate()
+    const result: Array<{ day: number; inMonth: boolean; isToday: boolean }> = []
+    const today = new Date()
+    for (let i = 0; i < firstWeekday; i += 1) {
+      result.push({ day: 0, inMonth: false, isToday: false })
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const isToday =
+        year === today.getFullYear() && month === today.getMonth() && day === today.getDate()
+      result.push({ day, inMonth: true, isToday })
+    }
+    return result
+  }, [viewMonth])
+
+  const timeText = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`
+  const dateText = `${now.getMonth() + 1}月${now.getDate()}日`
+  const fullText = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[now.getDay()]} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`
+
+  const shiftMonth = useCallback((delta: number) => {
+    setViewMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))
+  }, [])
+
+  return (
+    <div className="ai-dock__clock-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className={`ai-dock__clock${open ? ' ai-dock__clock--active' : ''}`}
+        title={fullText}
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) {
+            setViewMonth(new Date(now.getFullYear(), now.getMonth(), 1))
+          }
+          onOpenChange(!open)
+        }}
+      >
+        <span className="ai-dock__clock-time">{timeText}</span>
+        <span className="ai-dock__clock-date">
+          {dateText} {WEEKDAYS[now.getDay()]}
+        </span>
+      </button>
+      {open && (
+        <div className="ai-dock__calendar no-penetrate" role="dialog" aria-label="日历">
+          <div className="ai-dock__calendar-head">
+            <button
+              type="button"
+              className="ai-dock__calendar-nav"
+              aria-label="上个月"
+              onClick={() => shiftMonth(-1)}
+            >
+              <ChevronLeft aria-hidden="true" />
+            </button>
+            <span className="ai-dock__calendar-title">
+              {viewMonth.getFullYear()}年{viewMonth.getMonth() + 1}月
+            </span>
+            <button
+              type="button"
+              className="ai-dock__calendar-nav"
+              aria-label="下个月"
+              onClick={() => shiftMonth(1)}
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </div>
+          <div className="ai-dock__calendar-grid">
+            {CALENDAR_HEADERS.map((label) => (
+              <span key={label} className="ai-dock__calendar-weekday">
+                {label}
+              </span>
+            ))}
+            {cells.map((cell, index) => (
+              <span
+                key={`${cell.day}:${index}`}
+                className={`ai-dock__calendar-day${!cell.inMonth ? ' ai-dock__calendar-day--empty' : ''}${
+                  cell.isToday ? ' ai-dock__calendar-day--today' : ''
+                }`}
+              >
+                {cell.inMonth ? cell.day : ''}
+              </span>
+            ))}
+          </div>
+          <div className="ai-dock__calendar-time">{fullText}</div>
+        </div>
+      )}
+    </div>
+  )
+}

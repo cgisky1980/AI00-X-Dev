@@ -66,6 +66,7 @@ pub mod system_monitor;
 pub mod taskbar;
 pub mod theme;
 pub mod tool_session;
+pub mod tray_bridge;
 pub mod tts;
 pub mod underlay;
 pub mod usage_stats;
@@ -536,6 +537,8 @@ pub async fn run() {
             dock::dock_overlay_monitor,
             dock::dock_resolve_shortcut,
             taskbar::dock_set_taskbar_hidden,
+            tray_bridge::tray_list_icons,
+            tray_bridge::tray_trigger_icon,
             sysmon::sysmon_snapshot,
             sysmon::sysmon_kill_process,
             sysmon::sysmon_set_process_priority,

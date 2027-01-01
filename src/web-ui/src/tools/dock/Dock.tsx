@@ -26,6 +26,7 @@ import {
 import { useI18n } from '@/infrastructure/i18n'
 import { refreshRegions } from '@/infrastructure/overlay'
 import { WindowAPI } from '@/infrastructure/windows/WindowAPI'
+import { DockClock, TrayIcons } from './DockTray'
 import { createLogger } from '@/shared/utils/logger'
 import {
   dockApi,
@@ -330,6 +331,7 @@ export const Dock: React.FC = () => {
   const [peek, setPeek] = useState(false)
   const [previewKey, setPreviewKey] = useState<string | null>(null)
   const [launcherOpen, setLauncherOpen] = useState(false)
+  const [clockOpen, setClockOpen] = useState(false)
   const [apps, setApps] = useState<DockAppTarget[] | null>(null)
   const [query, setQuery] = useState('')
   const [monitor, setMonitor] = useState<DockOverlayMonitor | null>(null)
@@ -526,7 +528,7 @@ export const Dock: React.FC = () => {
   const visible =
     supported &&
     enabled &&
-    (!autoHide || peek || hoveringDock || previewKey !== null || launcherOpen)
+    (!autoHide || peek || hoveringDock || previewKey !== null || launcherOpen || clockOpen)
 
   // Dock 距屏幕底边的距离：
   // - 隐藏系统任务栏时直接贴底（仅留 --size-gap-2 间距），Dock 取代任务栏位置；
@@ -550,19 +552,20 @@ export const Dock: React.FC = () => {
       setPeek(false)
       return
     }
-    if (nearBottom || hoveringDock || previewKey !== null || launcherOpen) {
+    if (nearBottom || hoveringDock || previewKey !== null || launcherOpen || clockOpen) {
       setPeek(true)
       return
     }
     const timer = window.setTimeout(() => setPeek(false), 350)
     return () => window.clearTimeout(timer)
-  }, [autoHide, nearBottom, hoveringDock, previewKey, launcherOpen])
+  }, [autoHide, nearBottom, hoveringDock, previewKey, launcherOpen, clockOpen])
 
   // 隐藏时收起浮层
   useEffect(() => {
     if (!visible) {
       setPreviewKey(null)
       setLauncherOpen(false)
+      setClockOpen(false)
     }
   }, [visible])
 
@@ -570,7 +573,7 @@ export const Dock: React.FC = () => {
   useEffect(() => {
     if (!supported) return
     refreshRegions()
-  }, [supported, visible, previewKey, launcherOpen, windows, pinnedApps])
+  }, [supported, visible, previewKey, launcherOpen, clockOpen, windows, pinnedApps])
 
   useEffect(() => {
     return () => {
@@ -885,6 +888,9 @@ export const Dock: React.FC = () => {
           </button>
         </>
       )}
+
+      <TrayIcons active={visible} />
+      <DockClock open={clockOpen} onOpenChange={setClockOpen} />
 
       {previewGroup && visible && (
         <div
