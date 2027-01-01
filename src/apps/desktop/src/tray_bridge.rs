@@ -67,7 +67,7 @@ mod win {
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_APPS};
     use windows::Win32::UI::WindowsAndMessaging::{
         AllowSetForegroundWindow, EnumChildWindows, EnumWindows, FindWindowW, GetClassNameW,
-        IsWindowVisible, SetCursorPos, ShowWindow, SW_HIDE, SW_SHOW,
+        IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
     };
 
     use super::TrayIconInfo;
@@ -339,67 +339,86 @@ mod win {
     }
 
     impl OverflowSession {
-        fn open() -> Result<Self, String> {
+        /// `open_overflow = false`：只读被动枚举（任务栏 + 已展开的溢出区），
+        /// 绝不点击「显示隐藏的图标」按钮 —— 之前每次轮询都 Invoke 溢出按钮，
+        /// 弹出的系统隐藏图标浮层会抢走用户正在打字窗口的焦点。
+        /// `open_overflow = true`：仅在用户显式点击溢出区图标时才展开浮层。
+        fn open(open_overflow: bool) -> Result<Self, String> {
             let uia = UIAutomation::new().map_err(|error| format!("UIA 初始化失败：{error}"))?;
             let Some(tray) = taskbar_window() else {
                 return Err("未找到系统任务栏窗口".to_string());
             };
-            // 先裁 0x0 再显示：完全不可见、不可点击
+            // 先裁 0x0 再显示：完全不可见、不可点击；NOACTIVATE 不抢前台焦点
             apply_zero_region(tray);
             unsafe {
-                let _ = ShowWindow(tray, SW_SHOW);
+                let _ = ShowWindow(tray, SW_SHOWNOACTIVATE);
             }
             std::thread::sleep(Duration::from_millis(35));
 
-            // 任务栏显示后 XAML 内容桥子窗口/按钮可能稍晚就绪，短暂轮询重试
             let mut chevron = None;
-            for _ in 0..8 {
-                std::thread::sleep(Duration::from_millis(25));
-                chevron = find_chevron(&uia, tray);
-                if chevron.is_some() {
-                    break;
-                }
-            }
-            let Some(chevron) = chevron else {
-                unsafe {
-                    let _ = ShowWindow(tray, SW_HIDE);
-                }
-                restore_region(tray);
-                return Err("未找到系统托盘溢出按钮（可能不是 Windows 11 任务栏）".to_string());
-            };
-
-            // 预先裁剪所有溢出窗口（含隐藏的），消除 Explorer 上滑动画闪烁
-            for hwnd in overflow_windows() {
-                apply_zero_region(hwnd);
-            }
-            REGIONS_CLIPPED.store(true, Ordering::SeqCst);
-
             let mut overflow = visible_overflow_window();
             let mut opened_by_us = false;
-            if overflow.is_none() {
-                if let Ok(pattern) = chevron.get_pattern::<UIInvokePattern>() {
-                    let _ = pattern.invoke();
-                }
-                for _ in 0..180 {
-                    std::thread::sleep(Duration::from_millis(1));
-                    if let Some(hwnd) = visible_overflow_window() {
-                        overflow = Some(hwnd);
+
+            if open_overflow {
+                // 任务栏显示后 XAML 内容桥子窗口/按钮可能稍晚就绪，短暂轮询重试
+                for _ in 0..8 {
+                    std::thread::sleep(Duration::from_millis(25));
+                    chevron = find_chevron(&uia, tray);
+                    if chevron.is_some() {
                         break;
                     }
                 }
-                opened_by_us = overflow.is_some();
-            }
-            if let Some(hwnd) = overflow {
-                apply_zero_region(hwnd);
-                // 等待 XAML 溢出项填充（真实内容在 DesktopWindowContentBridge 子窗口里）
-                for _ in 0..8 {
-                    let ready = uia_roots(&uia, hwnd)
+                let Some(found_chevron) = chevron else {
+                    unsafe {
+                        let _ = ShowWindow(tray, SW_HIDE);
+                    }
+                    restore_region(tray);
+                    return Err("未找到系统托盘溢出按钮（可能不是 Windows 11 任务栏）".to_string());
+                };
+                chevron = Some(found_chevron);
+
+                // 预先裁剪所有溢出窗口（含隐藏的），消除 Explorer 上滑动画闪烁
+                for hwnd in overflow_windows() {
+                    apply_zero_region(hwnd);
+                }
+                REGIONS_CLIPPED.store(true, Ordering::SeqCst);
+
+                if overflow.is_none() {
+                    if let Ok(pattern) = found_chevron.get_pattern::<UIInvokePattern>() {
+                        let _ = pattern.invoke();
+                    }
+                    for _ in 0..180 {
+                        std::thread::sleep(Duration::from_millis(1));
+                        if let Some(hwnd) = visible_overflow_window() {
+                            overflow = Some(hwnd);
+                            break;
+                        }
+                    }
+                    opened_by_us = overflow.is_some();
+                }
+                if let Some(hwnd) = overflow {
+                    apply_zero_region(hwnd);
+                    // 等待 XAML 溢出项填充（真实内容在 DesktopWindowContentBridge 子窗口里）
+                    for _ in 0..8 {
+                        let ready = uia_roots(&uia, hwnd)
+                            .iter()
+                            .any(|root| !collect_icons_from(&uia, root, true).is_empty());
+                        if ready {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                }
+            } else {
+                // 被动枚举：只等主托盘 XAML 内容桥就绪（固定托盘图标），不碰溢出浮层。
+                for _ in 0..10 {
+                    let ready = uia_roots(&uia, tray)
                         .iter()
-                        .any(|root| !collect_icons_from(&uia, root, true).is_empty());
+                        .any(|root| !collect_icons_from(&uia, root, false).is_empty());
                     if ready {
                         break;
                     }
-                    std::thread::sleep(Duration::from_millis(10));
+                    std::thread::sleep(Duration::from_millis(20));
                 }
             }
 
@@ -407,7 +426,7 @@ mod win {
                 uia,
                 tray: Some(tray),
                 overflow,
-                chevron: Some(chevron),
+                chevron,
                 opened_by_us,
                 keep_overflow_for_menu: false,
             })
@@ -465,7 +484,7 @@ mod win {
     pub(super) fn list_icons() -> Result<Vec<TrayIconInfo>, String> {
         let _lock = lock_bridge();
         let _busy = BusyGuard::new();
-        let session = OverflowSession::open()?;
+        let session = OverflowSession::open(false)?;
         let mut icons: Vec<TrayIconInfo> = Vec::new();
         // 主托盘优先，其次溢出区；跨根节点按名称去重
         let sources: [(Option<HWND>, bool); 2] = [(session.tray, false), (session.overflow, true)];
@@ -516,22 +535,15 @@ mod win {
     ) -> Result<(), String> {
         let _lock = lock_bridge();
         let _busy = BusyGuard::new();
-        let mut session = OverflowSession::open()?;
+        // 只有点击溢出区图标时才展开溢出浮层；固定托盘图标直接被动读取。
+        let mut session = OverflowSession::open(is_overflow)?;
         let Some(target) = find_target(&session, name, is_overflow) else {
             return Err(format!("未找到托盘图标：{name}"));
         };
 
         if right_click {
-            // 把光标移到图标位置，聚焦后发送 VK_APPS，弹出应用原生菜单
-            if let Ok(rect) = target.get_bounding_rectangle() {
-                let cx = rect.get_left() + rect.get_width() / 2;
-                let cy = rect.get_top() + rect.get_height() / 2;
-                if cx > 0 && cy > 0 {
-                    unsafe {
-                        let _ = SetCursorPos(cx, cy);
-                    }
-                }
-            }
+            // 聚焦图标后发送 VK_APPS 弹出应用原生菜单；不再调用 SetCursorPos
+            // 把用户光标拽到托盘图标位置（会打断用户正在进行的操作）。
             unsafe {
                 let _ = AllowSetForegroundWindow(u32::MAX);
             }

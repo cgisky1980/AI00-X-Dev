@@ -11,7 +11,6 @@ import { trayApi, type TrayIconInfo } from './trayApi'
 
 const log = createLogger('DockTray')
 
-const TRAY_POLL_MS = 8000
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const CALENDAR_HEADERS = ['日', '一', '二', '三', '四', '五', '六']
 
@@ -28,6 +27,7 @@ function trayGlyph(name: string): string {
 
 export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
   const [icons, setIcons] = useState<TrayIconInfo[]>([])
+  const [expanded, setExpanded] = useState(false)
   const activeRef = useRef(active)
   activeRef.current = active
   const refresh = useCallback(async () => {
@@ -39,36 +39,19 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
     }
   }, [])
 
+  // 只在用户点开托盘区时读取一次；不做后台轮询。
+  // 旧版 tray_bridge 读取图标会临时展开系统隐藏图标浮层并抢焦点，
+  // 定时轮询会导致打字时窗口反复失焦，因此改为按需展开。
   useEffect(() => {
-    let disposed = false
-    let timer: number | undefined
-    const loop = async () => {
-      if (!document.hidden && activeRef.current) await refresh()
-      if (!disposed) timer = window.setTimeout(() => void loop(), TRAY_POLL_MS)
-    }
-    void loop()
-    const onVisibility = () => {
-      if (!document.hidden && activeRef.current) void refresh()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      disposed = true
-      if (timer !== undefined) window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-  }, [refresh])
-
-  // Dock 重新可见时立即刷新一次
-  useEffect(() => {
-    if (active) void refresh()
-  }, [active, refresh])
+    if (expanded && active) void refresh()
+  }, [expanded, active, refresh])
 
   const trigger = useCallback(
     async (icon: TrayIconInfo, rightClick: boolean) => {
       try {
         await trayApi.trigger(icon.name, icon.isOverflow, rightClick)
         window.setTimeout(() => {
-          void refresh()
+          if (activeRef.current) void refresh()
         }, 700)
       } catch (error) {
         log.debug('trigger tray icon failed', { error: String(error) })
@@ -77,25 +60,33 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
     [refresh]
   )
 
-  if (icons.length === 0) return null
-
   return (
     <div className="ai-dock__tray" role="group" aria-label="系统托盘">
-      {icons.map((icon) => (
-        <button
-          key={`${icon.name}:${icon.isOverflow ? 'overflow' : 'pinned'}`}
-          type="button"
-          className="ai-dock__tray-btn"
-          title={icon.name}
-          onClick={() => void trigger(icon, false)}
-          onContextMenu={(event) => {
-            event.preventDefault()
-            void trigger(icon, true)
-          }}
-        >
-          {trayGlyph(icon.name)}
-        </button>
-      ))}
+      <button
+        type="button"
+        className="ai-dock__tray-btn ai-dock__tray-toggle"
+        title={expanded ? '收起系统托盘' : '展开系统托盘'}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        »
+      </button>
+      {expanded &&
+        icons.map((icon) => (
+          <button
+            key={`${icon.name}:${icon.isOverflow ? 'overflow' : 'pinned'}`}
+            type="button"
+            className="ai-dock__tray-btn"
+            title={icon.name}
+            onClick={() => void trigger(icon, false)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              void trigger(icon, true)
+            }}
+          >
+            {trayGlyph(icon.name)}
+          </button>
+        ))}
     </div>
   )
 }
