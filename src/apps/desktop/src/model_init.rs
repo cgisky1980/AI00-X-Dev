@@ -516,7 +516,7 @@ fn start_asr_worker(model_path: std::path::PathBuf) -> Result<(), String> {
                         }
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                             if idle_expired {
-                                log::info!("[ASR Worker] Idle timeout, releasing GPU VRAM");
+                                log::info!("[ASR Worker] Idle timeout, unloading engine");
                                 engine_opt = None;
                                 ASR_ENGINE_INITIALIZED.store(false, Ordering::SeqCst);
                                 crate::vram_engines::notify_unloaded(
@@ -1079,6 +1079,38 @@ pub async fn init_tts_engine(
         }
     }
     Err(format!("TTS init failed after 2 attempts: {}", last_err))
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AsrEngineStatus {
+    /// `tinyasr` when TinyASR packs are installed under `models/asr`, `qwen3` for a legacy Qwen3-ASR
+    /// install, else `none`.
+    pub engine: String,
+    pub tinyasr_installed: bool,
+    /// TinyASR language packs present under `models/asr` (file stems: `zh`, `en-es-it-pt`, ...).
+    pub packs: Vec<String>,
+    pub qwen_installed: bool,
+}
+
+#[tauri::command]
+pub async fn get_asr_engine_status() -> AsrEngineStatus {
+    let asr_root = runtime::get_models_dir().join("asr");
+    let packs = crate::asr::tinyasr_packs(&asr_root);
+    let tinyasr_installed = !packs.is_empty();
+    let qwen_installed = crate::asr::qwen_present(&asr_root);
+    let engine = if tinyasr_installed {
+        "tinyasr"
+    } else if qwen_installed {
+        "qwen3"
+    } else {
+        "none"
+    };
+    AsrEngineStatus {
+        engine: engine.to_string(),
+        tinyasr_installed,
+        packs,
+        qwen_installed,
+    }
 }
 
 #[derive(Debug, Clone, serde::Serialize)]

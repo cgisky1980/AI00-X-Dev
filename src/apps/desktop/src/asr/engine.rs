@@ -1,8 +1,9 @@
-use super::native::NativeAsr;
+use super::native::{tinyasr_present, NativeAsr};
 use crate::asr::audio::{load_audio, resample};
 use std::path::Path;
 
-/// ASR engine facade: runs Qwen3-ASR exclusively through the native pure-Rust `ai00-engine asr` sidecar.
+/// ASR engine facade: runs the pure-Rust `ai00-engine asr` sidecar — TinyASR (CPU, default when a `.tzf`
+/// language pack is installed) or legacy Qwen3-ASR.
 pub struct AsrEngine {
     native: NativeAsr,
     meter: crate::vram_planner::Meter,
@@ -11,12 +12,22 @@ pub struct AsrEngine {
 impl AsrEngine {
     pub fn load(model_dir: &Path, use_gpu: bool) -> Result<Self, String> {
         let _guard = crate::vram_planner::VOICE_LOAD.blocking_lock();
-        let (native, meter) = crate::vram_planner::asr(model_dir, use_gpu, |gpu| {
-            NativeAsr::load(model_dir, gpu).map(|engine| {
-                let pid = engine.pid();
-                (engine, pid)
-            })
-        })?;
+        let (native, meter) = if tinyasr_present(model_dir) {
+            // TinyASR is CPU-only: no GPU placement check and no VRAM reservation.
+            crate::vram_planner::asr_local(model_dir, || {
+                NativeAsr::load(model_dir, false).map(|engine| {
+                    let pid = engine.pid();
+                    (engine, pid)
+                })
+            })?
+        } else {
+            crate::vram_planner::asr(model_dir, use_gpu, |gpu| {
+                NativeAsr::load(model_dir, gpu).map(|engine| {
+                    let pid = engine.pid();
+                    (engine, pid)
+                })
+            })?
+        };
         Ok(Self { native, meter })
     }
 

@@ -28,6 +28,26 @@
     "statusRunning": "Running",
     "statusStopped": "Stopped"
   },
+  "asrEngine": {
+    "title": "ASR Voice Engine",
+    "description": "Uses TinyASR on-device speech recognition by default (CPU, no GPU), with natural Chinese-English code-switching.",
+    "refresh": "Refresh status",
+    "defaultBadge": "Default",
+    "active": "Active",
+    "tinyName": "TinyASR",
+    "tinyDesc": "On-device multilingual speech recognition, ~30–40 MB per language pack. Ships Chinese and English (plus Spanish / Italian / Portuguese) packs with Silero VAD, language identification and the paragraph model; ~76 MB downloaded automatically on first launch.",
+    "tagCpu": "CPU",
+    "tagLanguages": "Chinese · English",
+    "tagSize": "~76 MB",
+    "installed": "Installed",
+    "notInstalled": "Not installed",
+    "packZh": "Chinese (Simplified/Traditional)",
+    "packEn": "English · Español · Italiano · Português",
+    "installedPacks": "Installed packs: {{packs}}",
+    "noPacks": "No language pack yet (Chinese and English download automatically on first launch)",
+    "extraLanguages": "More languages (Japanese, Korean, Cantonese, Russian, ...) will be downloadable on demand; for now you can drop their .tzf.gz packs into the asr/ folder of the models directory and the engine picks them up.",
+    "qwenLegacy": "Legacy Qwen3-ASR models detected: still used for compatibility when TinyASR is not installed."
+  },
   "ttsEngine": {
     "title": "TTS Voice Engine",
     "description": "Choose the speech synthesis engine used for reading. Changes take effect on the next utterance.",

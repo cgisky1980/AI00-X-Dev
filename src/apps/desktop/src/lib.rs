@@ -638,6 +638,7 @@ pub async fn run() {
             model_init::init_tts_engine,
             model_init::reinit_asr_engine,
             model_init::reinit_tts_engine,
+            model_init::get_asr_engine_status,
             model_init::get_tts_engine_status,
             model_init::set_tts_engine,
             model_init::check_tts_optional_updates,

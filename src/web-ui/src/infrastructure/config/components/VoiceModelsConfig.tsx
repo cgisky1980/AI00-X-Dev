@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
-import { AlertCircle, AudioLines, Check, CheckCircle2, Download, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertCircle, AudioLines, Check, CheckCircle2, Download, Mic, RefreshCw, Sparkles } from 'lucide-react';
 import { useInteractionStore } from '@/tools/vrm/store/interactionStore';
 import {
   ConfigPageLayout,
@@ -12,6 +12,13 @@ import {
 import { VoiceEngineStatusSection } from './VoiceConfig';
 import './VoiceConfig.scss';
 import './VoiceModelsConfig.scss';
+
+interface AsrEngineStatus {
+  engine: string;
+  tinyasr_installed: boolean;
+  packs: string[];
+  qwen_installed: boolean;
+}
 
 interface TtsEngineStatus {
   engine: string;
@@ -46,6 +53,101 @@ interface DownloadTask {
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function AsrEngineSection() {
+  const { t } = useTranslation('settings/voice');
+  const [status, setStatus] = useState<AsrEngineStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadStatus = useCallback(async () => {
+    try {
+      setStatus(await invoke<AsrEngineStatus>('get_asr_engine_status'));
+      setError(null);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStatus();
+  }, [loadStatus]);
+
+  const packs = status?.packs ?? [];
+  const installed = status?.tinyasr_installed ?? false;
+  const packLabel = (pack: string) => {
+    if (pack === 'zh') return t('asrEngine.packZh');
+    if (pack === 'en-es-it-pt') return t('asrEngine.packEn');
+    return pack;
+  };
+
+  return (
+    <ConfigPageSection
+      title={t('asrEngine.title')}
+      description={t('asrEngine.description')}
+      extra={
+        <button
+          type="button"
+          className="ai00-x-voice-config__refresh-btn"
+          onClick={() => void loadStatus()}
+          title={t('asrEngine.refresh')}
+        >
+          <RefreshCw size={14} />
+        </button>
+      }
+    >
+      <div className="ai00-x-tts-engine">
+        <div className={`ai00-x-tts-engine__card ${installed ? 'is-active' : ''}`}>
+          <div className="ai00-x-tts-engine__main">
+            <span className="ai00-x-tts-engine__head">
+              <span className="ai00-x-tts-engine__icon" aria-hidden="true">
+                <Mic size={16} />
+              </span>
+              <span className="ai00-x-tts-engine__name">{t('asrEngine.tinyName')}</span>
+              <span className="ai00-x-tts-engine__badge">{t('asrEngine.defaultBadge')}</span>
+              {installed && (
+                <span className="ai00-x-tts-engine__active">
+                  <Check size={12} />
+                  {t('asrEngine.active')}
+                </span>
+              )}
+            </span>
+            <span className="ai00-x-tts-engine__desc">{t('asrEngine.tinyDesc')}</span>
+            <span className="ai00-x-tts-engine__tags">
+              <span className="ai00-x-tts-engine__tag">{t('asrEngine.tagCpu')}</span>
+              <span className="ai00-x-tts-engine__tag">{t('asrEngine.tagLanguages')}</span>
+              <span className="ai00-x-tts-engine__tag">{t('asrEngine.tagSize')}</span>
+              <span className={`ai00-x-tts-engine__tag ai00-x-tts-engine__tag--status ${installed ? 'is-installed' : ''}`}>
+                <span className="ai00-x-tts-engine__dot" aria-hidden="true" />
+                {installed ? t('asrEngine.installed') : t('asrEngine.notInstalled')}
+              </span>
+            </span>
+          </div>
+          <div className="ai00-x-tts-engine__footer">
+            <span className="ai00-x-tts-engine__missing">
+              {packs.length > 0
+                ? t('asrEngine.installedPacks', { packs: packs.map(packLabel).join(' · ') })
+                : t('asrEngine.noPacks')}
+            </span>
+          </div>
+        </div>
+        <div className="ai00-x-tts-engine__notice is-info">
+          <span>{t('asrEngine.extraLanguages')}</span>
+        </div>
+        {status?.qwen_installed && (
+          <div className="ai00-x-tts-engine__notice is-info">
+            <span>{t('asrEngine.qwenLegacy')}</span>
+          </div>
+        )}
+        {error && (
+          <div className="ai00-x-tts-engine__notice is-error">
+            <AlertCircle size={14} />
+            <span>{error}</span>
+          </div>
+        )}
+      </div>
+    </ConfigPageSection>
+  );
+}
 
 function TtsEngineSection() {
   const { t } = useTranslation('settings/voice');
@@ -378,6 +480,7 @@ const VoiceModelsConfig: React.FC = () => {
         subtitle={t('voiceModels.subtitle', { defaultValue: 'ASR and TTS engine management' })}
       />
       <ConfigPageContent>
+        <AsrEngineSection />
         <TtsEngineSection />
         <VoiceEngineStatusSection />
       </ConfigPageContent>

@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "updated_at": "2026-12-28T11:08:51.593734+00:00",
+  "updated_at": "2027-01-01T00:00:00+00:00",
   "components": {
     "asr": {
       "models": {
@@ -9,7 +9,7 @@
           "size": 804749536,
           "hash": "sha256:05c9e10cecb37f6fc0cac0e786195dba82f12c15021f0b8a09473dbf3b6f090d",
           "url": "asr/Qwen3-ASR-0.6B-Q8_0.gguf",
-          "required": true,
+          "required": false,
           "legacy_key": null,
           "download_urls": {}
         },
@@ -18,6 +18,51 @@
           "size": 214392544,
           "hash": "sha256:3b5e371a03e7d14bc1b5a66f38ff3c5eec3a99b3f96deb72b3814da9adafb16d",
           "url": "asr/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
+          "required": false,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tinyasr_zh": {
+          "name": "zh.tzf.gz",
+          "size": 37248428,
+          "hash": "sha256:533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59",
+          "url": "asr/zh.tzf.gz",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tinyasr_en": {
+          "name": "en-es-it-pt.tzf.gz",
+          "size": 32201841,
+          "hash": "sha256:7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20",
+          "url": "asr/en-es-it-pt.tzf.gz",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tinyasr_silero_vad": {
+          "name": "silero_vad.onnx.gz",
+          "size": 1936861,
+          "hash": "sha256:4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+          "url": "asr/silero_vad.onnx.gz",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tinyasr_tinylid": {
+          "name": "tinylid.bin.gz",
+          "size": 3877996,
+          "hash": "sha256:40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876",
+          "url": "asr/tinylid.bin.gz",
+          "required": true,
+          "legacy_key": null,
+          "download_urls": {}
+        },
+        "tinyasr_tinypar": {
+          "name": "tinypar.tpar.gz",
+          "size": 714826,
+          "hash": "sha256:cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50",
+          "url": "asr/tinypar.tpar.gz",
           "required": true,
           "legacy_key": null,
           "download_urls": {}

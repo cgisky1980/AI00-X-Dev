@@ -124,6 +124,11 @@ fn is_optional_tts_model(info: &ModelInfo) -> bool {
         || info.url.starts_with("tts/preset_speakers/")
 }
 
+/// Qwen3-ASR 旧版可选模型：默认 ASR 是 TinyASR，启动时不再自动下载 Qwen3-ASR 权重（已有安装仍可兼容使用）。
+fn is_optional_asr_model(info: &ModelInfo) -> bool {
+    info.url.starts_with("asr/Qwen3-ASR-") || info.url.starts_with("asr/mmproj-Qwen3-ASR-")
+}
+
 pub struct ModelChecker {
     client: reqwest::Client,
     host_speeds: Arc<Mutex<Vec<HostSpeed>>>,
@@ -229,8 +234,11 @@ impl ModelChecker {
                 {
                     continue;
                 }
-                // Qwen3-TTS 为可选引擎，启动检查时跳过；仅保留已标记必下的模型（如 mili）。
-                if !remote_info.required || is_optional_tts_model(remote_info) {
+                // Qwen3-TTS / 旧版 Qwen3-ASR 为可选引擎，启动检查时跳过；仅保留已标记必下的模型（如 mili / TinyASR）。
+                if !remote_info.required
+                    || is_optional_tts_model(remote_info)
+                    || is_optional_asr_model(remote_info)
+                {
                     continue;
                 }
                 let local_path = models_dir.join(&remote_info.url);
@@ -806,5 +814,35 @@ mod gui_tests {
         model.url = GUI_PATH.into();
         model.hash = "sha256:bad".into();
         assert!(!gui_release(&model));
+    }
+
+    #[test]
+    fn qwen_asr_is_optional_but_tinyasr_is_not() {
+        let info = |url: &str, required: bool| ModelInfo {
+            name: url.rsplit('/').next().unwrap_or("").into(),
+            size: 1,
+            hash: String::new(),
+            url: url.into(),
+            required,
+            legacy_key: None,
+            download_urls: HashMap::new(),
+        };
+        assert!(is_optional_asr_model(&info(
+            "asr/Qwen3-ASR-0.6B-Q8_0.gguf",
+            false
+        )));
+        assert!(is_optional_asr_model(&info(
+            "asr/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
+            false
+        )));
+        assert!(!is_optional_asr_model(&info("asr/zh.tzf.gz", true)));
+        assert!(!is_optional_asr_model(&info(
+            "asr/silero_vad.onnx.gz",
+            true
+        )));
+        assert!(!is_optional_tts_model(&info(
+            "asr/en-es-it-pt.tzf.gz",
+            true
+        )));
     }
 }

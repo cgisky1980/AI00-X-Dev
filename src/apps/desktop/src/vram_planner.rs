@@ -407,6 +407,19 @@ pub fn tts_local<T>(
     Ok((engine, meter))
 }
 
+/// CPU-resident ASR engines (TinyASR): no GPU capacity check and no VRAM reservation.
+pub fn asr_local<T>(
+    dir: &std::path::Path,
+    start: impl FnOnce() -> Result<(T, u32), String>,
+) -> Result<(T, Meter), String> {
+    let profile = voice_profile("asr", dir, "cpu");
+    let mut meter = Snapshot::read().begin(&profile, false);
+    let (engine, pid) = start()?;
+    meter.ready(pid);
+    ASR_GPU.store(false, Ordering::SeqCst);
+    Ok((engine, meter))
+}
+
 // The TTS launcher deliberately has no device argument or fallback.
 pub fn tts<T>(
     dir: &std::path::Path,

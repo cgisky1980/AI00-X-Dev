@@ -1,4 +1,5 @@
-//! Native ASR via the `ai00-engine asr` sidecar (Qwen3-ASR in pure Rust, the only ASR engine).
+//! Native ASR via the `ai00-engine asr` sidecar: TinyASR (CPU, default when a `.tzf` language pack is
+//! installed under `models/asr`) or legacy Qwen3-ASR GGUF.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -9,6 +10,55 @@ use std::time::{Duration, Instant};
 pub struct NativeAsr {
     child: Child,
     port: u16,
+}
+
+/// TinyASR language packs present under `model_dir`: top-level `*.tzf` / `*.tzf.gz` file stems, sorted
+/// (e.g. `zh`, `en-es-it-pt`). Mirrors the engine's TinyASR detection.
+pub fn tinyasr_packs(model_dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(model_dir) else {
+        return Vec::new();
+    };
+    let mut packs: Vec<String> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .filter_map(|p| {
+            let name = p.file_name()?.to_str()?.to_ascii_lowercase();
+            let stem = name
+                .strip_suffix(".tzf.gz")
+                .or_else(|| name.strip_suffix(".tzf"))?;
+            (!stem.is_empty()).then(|| stem.to_string())
+        })
+        .collect();
+    packs.sort();
+    packs.dedup();
+    packs
+}
+
+/// Whether `model_dir` holds a TinyASR pack: the engine then runs the CPU TinyASR backend (`--gpu` ignored,
+/// no VRAM reserved).
+pub fn tinyasr_present(model_dir: &Path) -> bool {
+    !tinyasr_packs(model_dir).is_empty()
+}
+
+/// Whether `model_dir` holds a legacy Qwen3-ASR GGUF (`Qwen3-ASR-*.gguf` + its `mmproj-*.gguf`).
+pub fn qwen_present(model_dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(model_dir) else {
+        return false;
+    };
+    let names: Vec<String> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .filter_map(|p| p.file_name()?.to_str().map(str::to_ascii_lowercase))
+        .collect();
+    let text = names
+        .iter()
+        .any(|n| n.ends_with(".gguf") && !n.starts_with("mmproj") && n.contains("qwen3-asr"));
+    let mmproj = names
+        .iter()
+        .any(|n| n.ends_with(".gguf") && n.starts_with("mmproj") && n.contains("qwen3-asr"));
+    text && mmproj
 }
 
 fn pick_port() -> Result<u16, String> {
@@ -169,4 +219,45 @@ fn url_encode(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("ai00-x-asr-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn detects_tinyasr_packs_and_legacy_qwen() {
+        let dir = temp_dir("detect");
+        assert!(!tinyasr_present(&dir));
+        assert!(tinyasr_packs(&dir).is_empty());
+        std::fs::write(dir.join("zh.tzf.gz"), b"z").unwrap();
+        std::fs::write(dir.join("en-es-it-pt.tzf"), b"e").unwrap();
+        std::fs::write(dir.join("silero_vad.onnx.gz"), b"v").unwrap();
+        assert!(tinyasr_present(&dir));
+        assert_eq!(
+            tinyasr_packs(&dir),
+            vec!["en-es-it-pt".to_string(), "zh".to_string()]
+        );
+        assert!(!qwen_present(&dir));
+        std::fs::write(dir.join("Qwen3-ASR-0.6B-Q8_0.gguf"), b"q").unwrap();
+        assert!(!qwen_present(&dir), "needs the mmproj too");
+        std::fs::write(dir.join("mmproj-Qwen3-ASR-0.6B-Q8_0.gguf"), b"m").unwrap();
+        assert!(qwen_present(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tinyasr_detection_is_case_insensitive() {
+        let dir = temp_dir("case");
+        std::fs::write(dir.join("ZH.TZF.GZ"), b"z").unwrap();
+        assert_eq!(tinyasr_packs(&dir), vec!["zh".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

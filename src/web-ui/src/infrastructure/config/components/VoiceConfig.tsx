@@ -37,8 +37,8 @@ export function VoiceEngineStatusSection() {
     setAsrReiniting(true);
     setReinitError(null);
     try {
-      const exeDir = await invoke<string>('get_exe_dir_cmd');
-      await vrmApi.engine.reinitAsr(exeDir + '/models/asr');
+      const modelsDir = await invoke<string>('get_models_dir_cmd');
+      await vrmApi.engine.reinitAsr(`${modelsDir.replace(/[\\/]+$/, '')}/asr`);
       await loadEngineStatus();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
