@@ -17,7 +17,12 @@
     "mute": "Mute",
     "unmute": "Unmute",
     "brightness": "Brightness",
-    "unsupported": "DDC/CI unsupported"
+    "unsupported": "DDC/CI unsupported",
+    "media": "Now playing",
+    "prev": "Previous",
+    "play": "Play",
+    "pause": "Pause",
+    "next": "Next"
   },
   "desktopSpotlight": {
     "title": "Spotlight",

@@ -12,6 +12,7 @@ import { DynamicIsland, LyricsOverlay } from '../tools/island';
 import { Dock } from '../tools/dock';
 import { DesktopQuickLook } from '../tools/quicklook/DesktopQuickLook';
 import { Spotlight } from '../tools/spotlight/Spotlight';
+import { ControlCenter } from '../tools/control-center/ControlCenter';
 import { AceStepPlaybackHost } from '../tools/acestep/components/AceStepPlaybackHost';
 import { TodoOverlay } from '../tools/todo';
 import { startAudioCommandBridge } from '@/tools/vrm/services/AudioCommandBridge';
@@ -206,6 +207,8 @@ function App() {
           <DesktopQuickLook />
           {/* Windows 专属 Spotlight 全局搜索（Alt+Space 热键唤起） */}
           <Spotlight />
+          {/* Windows 专属控制中心（Dock 右侧按钮唤起） */}
+          <ControlCenter />
           {/* 播放权威常驻挂载（仅 overlay 窗口生效，组件内按 window label 门控） */}
           <AceStepPlaybackHost />
           <LyricsOverlay />

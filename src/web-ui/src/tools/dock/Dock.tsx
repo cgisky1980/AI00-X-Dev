@@ -13,9 +13,9 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
+import { emit, listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Activity, AppWindow, LayoutGrid, Minus, Pin, PinOff, Search, X } from 'lucide-react'
+import { Activity, AppWindow, LayoutGrid, Minus, Pin, PinOff, Search, SlidersHorizontal, X } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -890,6 +890,17 @@ export const Dock: React.FC = () => {
       )}
 
       <TrayIcons active={visible} />
+      <button
+        type="button"
+        className="ai-dock__apps-btn ai-dock__cc-btn"
+        title={t('dock.controlCenter', { defaultValue: '控制中心' })}
+        aria-label={t('dock.controlCenter', { defaultValue: '控制中心' })}
+        onClick={() => {
+          void emit('desktop://control-center-toggle').catch(() => {})
+        }}
+      >
+        <SlidersHorizontal aria-hidden="true" />
+      </button>
       <DockClock open={clockOpen} onOpenChange={setClockOpen} />
 
       {previewGroup && visible && (
