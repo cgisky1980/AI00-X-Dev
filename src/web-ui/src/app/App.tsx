@@ -11,6 +11,7 @@ import { InteractionOverlay } from '../tools/vrm/components/InteractionOverlay';
 import { DynamicIsland, LyricsOverlay } from '../tools/island';
 import { Dock } from '../tools/dock';
 import { DesktopQuickLook } from '../tools/quicklook/DesktopQuickLook';
+import { Spotlight } from '../tools/spotlight/Spotlight';
 import { AceStepPlaybackHost } from '../tools/acestep/components/AceStepPlaybackHost';
 import { TodoOverlay } from '../tools/todo';
 import { startAudioCommandBridge } from '@/tools/vrm/services/AudioCommandBridge';
@@ -203,6 +204,8 @@ function App() {
           <Dock />
           {/* 桌面文件 QuickLook 浮层（由 underlay 桌面选中文件后空格/中键触发） */}
           <DesktopQuickLook />
+          {/* Windows 专属 Spotlight 全局搜索（Alt+Space 热键唤起） */}
+          <Spotlight />
           {/* 播放权威常驻挂载（仅 overlay 窗口生效，组件内按 window label 门控） */}
           <AceStepPlaybackHost />
           <LyricsOverlay />

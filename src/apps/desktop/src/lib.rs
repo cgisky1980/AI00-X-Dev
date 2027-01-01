@@ -62,6 +62,7 @@ pub mod quote;
 pub mod selection_translate;
 pub mod server;
 pub mod share;
+pub mod spotlight;
 pub mod sysmon;
 pub mod sysmon_probe;
 pub mod system_monitor;
@@ -324,6 +325,7 @@ pub async fn run() {
             }
             ai00_x_webdriver::maybe_start(app_handle.clone());
             system_monitor::spawn_system_monitor(app.handle().clone());
+            spotlight::spawn_hotkey_thread(app.handle().clone());
 
             // VRAM manager: event sink + initial policy load + engine registry.
             vram_manager::set_app_handle(app.handle().clone());
@@ -547,6 +549,10 @@ pub async fn run() {
             quicklook::quicklook_open_path,
             quicklook::desktop_file_rename,
             quicklook::desktop_save_clipboard_image,
+            spotlight::spotlight_query,
+            spotlight::spotlight_record_usage,
+            spotlight::spotlight_get_hotkey,
+            spotlight::spotlight_set_hotkey,
             sysmon::sysmon_snapshot,
             sysmon::sysmon_kill_process,
             sysmon::sysmon_set_process_priority,

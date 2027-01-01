@@ -1,4 +1,24 @@
 {
+  "desktopControlCenter": {
+    "title": "Control Center",
+    "refresh": "Refresh",
+    "close": "Close",
+    "wifi": "Wi-Fi",
+    "wifiDisconnected": "Disconnected",
+    "signal": "Signal",
+    "wifiNetworks": "Available networks",
+    "openWifiSettings": "Open Wi-Fi settings",
+    "noNetworks": "No networks found",
+    "wifiUnsupported": "Wi-Fi query is unavailable on this system",
+    "nightLight": "Night light",
+    "on": "On",
+    "off": "Off",
+    "volume": "Volume",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "brightness": "Brightness",
+    "unsupported": "DDC/CI unsupported"
+  },
   "desktopSpotlight": {
     "title": "Spotlight",
     "placeholder": "Search apps, windows, settings, files, or type a calculation…",

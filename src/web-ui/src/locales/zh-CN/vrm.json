@@ -1,4 +1,24 @@
 {
+  "desktopControlCenter": {
+    "title": "控制中心",
+    "refresh": "刷新状态",
+    "close": "关闭",
+    "wifi": "Wi-Fi",
+    "wifiDisconnected": "未连接",
+    "signal": "信号",
+    "wifiNetworks": "可用网络",
+    "openWifiSettings": "打开 Wi-Fi 设置",
+    "noNetworks": "未发现可用网络",
+    "wifiUnsupported": "当前系统不支持 Wi-Fi 查询",
+    "nightLight": "夜间护眼",
+    "on": "已开启",
+    "off": "已关闭",
+    "volume": "音量",
+    "mute": "静音",
+    "unmute": "取消静音",
+    "brightness": "亮度",
+    "unsupported": "不支持 DDC/CI"
+  },
   "desktopSpotlight": {
     "title": "全局搜索",
     "placeholder": "搜索应用、窗口、设置、文件，或输入算式…",
