@@ -137,6 +137,51 @@ export function shortDayLabel(dateKey: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+// ── Week mini bars (home "本周") ────────────────────────────────────────
+
+export interface WeekMiniBarPoint {
+  date: string;
+  weekday: string;
+  secs: number;
+  isToday: boolean;
+}
+
+export interface WeekMiniBarsModel {
+  points: WeekMiniBarPoint[];
+  maxSecs: number;
+  averageSecs: number; // average over days with recorded activity
+}
+
+export function buildWeekMiniBars(
+  trends: TrendItem[],
+  days: string[],
+  weekdayLabels: string[],
+): WeekMiniBarsModel {
+  const byDate = new Map(trends.map((t) => [t.date, t.total_active_secs]));
+  const today = localDateStr(new Date());
+  let total = 0;
+  let recorded = 0;
+  let maxSecs = 0;
+  const points: WeekMiniBarPoint[] = days.map((day) => {
+    const secs = byDate.get(day) ?? 0;
+    total += secs;
+    if (secs > 0) recorded += 1;
+    if (secs > maxSecs) maxSecs = secs;
+    const d = parseDateKey(day);
+    return {
+      date: day,
+      weekday: weekdayLabels[(d.getDay() + 6) % 7] ?? '',
+      secs,
+      isToday: day === today,
+    };
+  });
+  return {
+    points,
+    maxSecs,
+    averageSecs: recorded > 0 ? total / recorded : 0,
+  };
+}
+
 // ── Summary ─────────────────────────────────────────────────────────────
 
 export interface RangeSummary {

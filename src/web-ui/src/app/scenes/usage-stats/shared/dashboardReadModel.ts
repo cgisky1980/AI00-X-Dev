@@ -334,3 +334,72 @@ export function buildDashboardReadModel(
     categoryDist: buildCategoryDistribution(timeline, categories),
   };
 }
+
+// ── 24h time ribbon (Echo-style "时间色带") ──────────────────────────────
+
+export interface DayRibbonSegment {
+  id: string;
+  appKey: string;
+  name: string;
+  color: string;
+  /** Start position across the 24h day (0..1). */
+  startRatio: number;
+  /** Width across the 24h day (0..1). */
+  widthRatio: number;
+  durationSecs: number;
+  hour: number;
+}
+
+const HOUR_SECS = 3600;
+const DEFAULT_RIBBON_COLOR = 'var(--qp-accent-default)';
+
+/**
+ * Build the 24-hour color band from the hourly timeline.
+ *
+ * Within each hour, apps are laid out sequentially (largest first) in
+ * proportion to their duration; inactive time stays blank so the track
+ * shows through — matching Echo's home time ribbon.
+ */
+export function buildDayRibbon(
+  items: TimelineItem[],
+  colorMap: Record<string, string>,
+): DayRibbonSegment[] {
+  const byHour = new Map<number, TimelineItem[]>();
+  for (const item of items) {
+    if (item.is_afk || item.duration_secs <= 0) continue;
+    const list = byHour.get(item.hour);
+    if (list) {
+      list.push(item);
+    } else {
+      byHour.set(item.hour, [item]);
+    }
+  }
+
+  const segments: DayRibbonSegment[] = [];
+  for (let h = 0; h < 24; h++) {
+    const list = byHour.get(h);
+    if (!list || list.length === 0) continue;
+    list.sort((a, b) => b.duration_secs - a.duration_secs);
+    const total = list.reduce((sum, x) => sum + x.duration_secs, 0);
+    if (total <= 0) continue;
+    // Leave blank space when an hour has less than 60 minutes of activity.
+    const denom = Math.max(HOUR_SECS, total);
+    let cursor = 0;
+    for (const item of list) {
+      const widthRatio = (item.duration_secs / denom) * (1 / 24);
+      const startRatio = h / 24 + (cursor / denom) * (1 / 24);
+      cursor += item.duration_secs;
+      segments.push({
+        id: `${h}-${item.exe_path}-${segments.length}`,
+        appKey: item.exe_path,
+        name: item.display_name ?? item.process_name,
+        color: colorMap[item.exe_path] ?? item.color ?? DEFAULT_RIBBON_COLOR,
+        startRatio,
+        widthRatio,
+        durationSecs: item.duration_secs,
+        hour: h,
+      });
+    }
+  }
+  return segments;
+}
