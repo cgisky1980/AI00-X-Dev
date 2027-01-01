@@ -588,6 +588,22 @@ impl Default for TtsEngineConfig {
     }
 }
 
+/// ASR 引擎配置（顶层字段，始终序列化，保证 `set_config("asr.engine")` 路径存在）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AsrEngineConfig {
+    /// ""（默认，自动：优先 TinyASR，旧安装仅 Qwen 模型时用 Qwen）/ "tinyasr"（CPU 端侧）/ "qwen"（可选 Qwen3-ASR）。
+    pub engine: String,
+}
+
+impl Default for AsrEngineConfig {
+    fn default() -> Self {
+        Self {
+            engine: String::new(),
+        }
+    }
+}
+
 /// Global configuration structure - matches the frontend `GlobalConfig` exactly.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -601,6 +617,9 @@ pub struct GlobalConfig {
     /// TTS engine selection ("mili" default / "qwen" optional).
     #[serde(default)]
     pub tts: TtsEngineConfig,
+    /// ASR engine selection ("tinyasr" default / "qwen" optional; empty = auto).
+    #[serde(default)]
+    pub asr: AsrEngineConfig,
     /// MCP server configuration (stored uniformly; supports both JSON and structured formats).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mcp_servers: Option<serde_json::Value>,
@@ -1862,6 +1881,7 @@ impl Default for GlobalConfig {
             workspace: WorkspaceConfig::default(),
             ai: AIConfig::default(),
             tts: TtsEngineConfig::default(),
+            asr: AsrEngineConfig::default(),
             mcp_servers: None,
             themes: Some(ThemesConfig::default()),
             font: None,
