@@ -893,6 +893,13 @@ export const Dock: React.FC = () => {
           role="toolbar"
           aria-label={t('dock.label', { defaultValue: 'Dock' })}
           data-icon-scale={appearance.iconScale}
+          onWheel={(event) => {
+            if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return
+            const strip = (event.target as Element).closest<HTMLElement>('.ai-dock__items, .ai-dock__tray')
+            if (!strip || strip.scrollWidth <= strip.clientWidth) return
+            strip.scrollLeft += event.deltaMode === 0 ? event.deltaY : Math.sign(event.deltaY) * strip.clientWidth
+            setPreviewKey(null)
+          }}
           onMouseEnter={() => setHoveringDock(true)}
           onMouseLeave={() => {
             setHoveringDock(false)
@@ -937,7 +944,7 @@ export const Dock: React.FC = () => {
 
           {/* 2 固定与运行窗口 */}
           <div className={`ai-dock-drop ai-dock-drop--apps${dropHit}`}>
-            <div className="ai-dock__items">
+            <div className="ai-dock__items" onScroll={() => setPreviewKey(null)}>
               {groups.map((group) => (
                 <ContextMenu
                   key={group.key}

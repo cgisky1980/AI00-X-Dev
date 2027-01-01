@@ -73,7 +73,7 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
   )
 
   return (
-    <div className="ai-dock__tray" role="group" aria-label="系统托盘">
+    <>
       <button
         type="button"
         className="ai-dock__tray-btn ai-dock__tray-toggle"
@@ -84,23 +84,27 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
       >
         <ChevronUp aria-hidden="true" />
       </button>
-      {expanded &&
-        icons.map((icon) => (
-          <button
-            key={`${icon.name}:${icon.isOverflow ? 'overflow' : 'pinned'}`}
-            type="button"
-            className="ai-dock__tray-btn"
-            title={icon.name}
-            onClick={() => void trigger(icon, false)}
-            onContextMenu={(event) => {
-              event.preventDefault()
-              void trigger(icon, true)
-            }}
-          >
-            {trayGlyph(icon.name)}
-          </button>
-        ))}
-    </div>
+      {expanded && icons.length > 0 && (
+        <div className="ai-dock__tray" role="group" aria-label="系统托盘">
+          {icons.map((icon) => (
+            <button
+              key={`${icon.name}:${icon.isOverflow ? 'overflow' : 'pinned'}`}
+              type="button"
+              className="ai-dock__tray-btn"
+              title={icon.name}
+              aria-label={icon.name}
+              onClick={() => void trigger(icon, false)}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                void trigger(icon, true)
+              }}
+            >
+              {trayGlyph(icon.name)}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 
