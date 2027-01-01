@@ -1,31 +1,103 @@
-//! 光标守护进程（`ai00-x-desktop.exe --fluid-cursor-guardian`）。
+//! 光标守护进程（`ai00-x-desktop.exe --fluid-cursor-guardian <parent_pid>`）。
 //!
-//! 覆盖层启用透明系统光标槽位时，由覆盖层会话拉起一个无窗口守护进程，
-//! 通过 stdin 管道与父进程保持连接；一旦父进程退出（管道 EOF，无论正常退出还是
-//! 被强杀），立即调用 `SPI_SETCURSORS` 恢复系统原生光标，避免桌面光标残留为空白。
+//! 覆盖层启用透明系统光标槽位时，由覆盖层会话拉起一个无窗口守护进程：
+//! - 通过 stdin 管道保持与父进程的连接，父进程退出/被强杀导致管道 EOF 时立即恢复；
+//! - 同时按父进程 PID 同步等待进程句柄退出（防止管道写端被其他子进程意外继承导致收不到 EOF）；
+//! - 服务结束后以 `SPI_SETCURSORS` 恢复系统原生光标，避免桌面光标残留为空白。
 
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 const GUARDIAN_ARG: &str = "--fluid-cursor-guardian";
 
-/// 若当前进程由守护参数启动，则进入阻塞等待并在父进程消失后恢复系统光标。
+/// 若当前进程由守护参数启动，则阻塞等待父进程退出并在退出前恢复系统光标。
 pub fn try_run_from_args() -> bool {
-    if !std::env::args().any(|arg| arg == GUARDIAN_ARG) {
-        return false;
-    }
-    let mut stdin = std::io::stdin();
-    let mut buf = [0u8; 64];
-    loop {
-        match stdin.read(&mut buf) {
-            Ok(0) => break,
-            Ok(_) => continue,
-            Err(_) => break,
+    let args: Vec<String> = std::env::args().collect();
+    let mut is_guardian = false;
+    let mut parent_pid: Option<u32> = None;
+    for (index, arg) in args.iter().enumerate() {
+        if arg == GUARDIAN_ARG {
+            is_guardian = true;
+            if let Some(next) = args.get(index + 1) {
+                parent_pid = next.parse::<u32>().ok();
+            }
         }
     }
+    if !is_guardian {
+        return false;
+    }
+
+    // 线程：读取 stdin 直到 EOF（父进程关闭管道 / 正常退出 / 被强杀）。
+    let stdin_eof = Arc::new((Mutex::new(false), Condvar::new()));
+    let stdin_eof_worker = Arc::clone(&stdin_eof);
+    let _ = std::thread::Builder::new()
+        .name("fluid-cursor-guardian-stdin".to_string())
+        .spawn(move || {
+            let mut stdin = std::io::stdin();
+            let mut buf = [0u8; 64];
+            loop {
+                match stdin.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(_) => continue,
+                    Err(_) => break,
+                }
+            }
+            let (lock, cv) = &*stdin_eof_worker;
+            if let Ok(mut done) = lock.lock() {
+                *done = true;
+            }
+            cv.notify_all();
+        });
+
+    // 主线程：同步等待父进程句柄（若可用），并轮询 stdin EOF 标志，任一满足即恢复。
+    let parent_handle = parent_pid.and_then(open_parent_process);
+    loop {
+        let stdin_done = stdin_eof.0.lock().map(|done| *done).unwrap_or(true);
+        if stdin_done {
+            break;
+        }
+        if let Some(handle) = parent_handle {
+            // SAFETY: handle 由 OpenProcess 成功返回，仅用于同步等待查询。
+            let signaled = unsafe {
+                windows::Win32::System::Threading::WaitForSingleObject(handle, 0)
+                    == windows::Win32::Foundation::WAIT_OBJECT_0
+            };
+            if signaled {
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if let Some(handle) = parent_handle {
+        // SAFETY: 关闭本进程打开的父进程句柄。
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(handle);
+        }
+    }
+
     crate::fluid_cursor::emergency_restore_cursors();
     true
+}
+
+#[cfg(target_os = "windows")]
+fn open_parent_process(pid: u32) -> Option<windows::Win32::Foundation::HANDLE> {
+    // SAFETY: OpenProcess 仅请求同步权限，对任意同会话进程安全。
+    unsafe {
+        windows::Win32::System::Threading::OpenProcess(
+            windows::Win32::System::Threading::PROCESS_SYNCHRONIZE,
+            false,
+            pid,
+        )
+        .ok()
+        .filter(|handle| !handle.0.is_null())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_parent_process(_pid: u32) -> Option<()> {
+    None
 }
 
 /// 守护进程句柄：持有 stdin 管道；Drop 时关闭管道触发恢复并等待退出。
@@ -37,19 +109,39 @@ impl GuardianChild {
     /// 拉起守护进程；失败只返回 None（由调用方记录日志，不阻塞主流程）。
     pub fn spawn() -> Option<Self> {
         let exe = std::env::current_exe().ok()?;
-        let mut command = Command::new(exe);
-        command
-            .arg(GUARDIAN_ARG)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+        let parent_pid = std::process::id().to_string();
+        let spawn_with_flags = |flags: u32| -> std::io::Result<Child> {
+            let mut command = Command::new(&exe);
+            command
+                .arg(GUARDIAN_ARG)
+                .arg(&parent_pid)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                command.creation_flags(flags);
+            }
+            #[cfg(not(target_os = "windows"))]
+            let _ = flags;
+            command.spawn()
+        };
+
         #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        match command.spawn() {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        #[cfg(target_os = "windows")]
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        #[cfg(not(target_os = "windows"))]
+        const CREATE_NO_WINDOW: u32 = 0;
+        #[cfg(not(target_os = "windows"))]
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0;
+
+        // 优先从 Job Object 脱离（主进程若在带 KILL_ON_JOB_CLOSE 的作业内，守护进程不能被连带杀死）；
+        // 作业不允许 breakaway 时退回普通无窗口启动。
+        let spawned = spawn_with_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB)
+            .or_else(|_| spawn_with_flags(CREATE_NO_WINDOW));
+        match spawned {
             Ok(child) => Some(Self { child }),
             Err(error) => {
                 log::warn!("[fluid-cursor] failed to spawn cursor guardian: {error}");

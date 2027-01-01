@@ -19,7 +19,13 @@ fn main() {
         .enable_all()
         .build()
     {
-        Ok(runtime) => runtime.block_on(ai00_x_desktop_lib::run()),
+        Ok(runtime) => {
+            runtime.block_on(ai00_x_desktop_lib::run());
+            // Tauri 事件循环正常返回（例如最后一个窗口关闭）时的兜底恢复：
+            // 停止覆盖层并恢复系统原生光标，避免退出后光标残留为空白。
+            ai00_x_desktop_lib::fluid_cursor::shutdown();
+            ai00_x_desktop_lib::fluid_cursor::emergency_restore_cursors();
+        }
         Err(error) => eprintln!("[FATAL] failed to build tokio runtime: {error}"),
     }
 }

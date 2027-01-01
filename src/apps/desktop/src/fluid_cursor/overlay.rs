@@ -1503,13 +1503,18 @@ impl OverlaySession {
             let cursor_info = self.sample_cursor_info();
             let showing = cursor_info.as_ref().map(cursor_showing).unwrap_or(false);
 
-            // 光标槽位保护同步
-            if cfg.hide_system_cursor && !self.guard.armed {
-                self.guard.arm();
+            // 光标槽位保护同步：先拉起守护进程，再安装透明槽位（任何时刻被强杀都能恢复）
+            if cfg.hide_system_cursor {
                 if self.guardian.is_none() {
                     self.guardian = GuardianChild::spawn();
+                    if self.guardian.is_some() {
+                        log::info!("[fluid-cursor] cursor guardian started");
+                    }
                 }
-            } else if !cfg.hide_system_cursor && self.guard.armed {
+                if !self.guard.armed {
+                    self.guard.arm();
+                }
+            } else if self.guard.armed {
                 self.guard.restore();
             }
             if cfg.hide_system_cursor {

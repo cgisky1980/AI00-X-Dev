@@ -113,6 +113,8 @@ pub fn init_on_startup() {
         let spawn_result = std::thread::Builder::new()
             .name("fluid-cursor-init".to_string())
             .spawn(|| {
+                // 上次异常退出可能遗留透明系统光标槽位：启动时先恢复一次，再按配置启动覆盖层
+                emergency_restore_cursors();
                 let raw = tauri::async_runtime::block_on(crate::kv_store::pref_get_value(PREF_KEY));
                 let Some(raw) = raw else {
                     return;
