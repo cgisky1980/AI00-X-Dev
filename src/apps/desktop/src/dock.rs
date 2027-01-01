@@ -23,6 +23,8 @@ pub struct DockWindowItem {
     pub display_name: String,
     pub title: String,
     pub class_name: String,
+    /// 窗口 AppUserModelID（UWP / 商店应用按它区分；普通 Win32 可为空）。
+    pub app_id: Option<String>,
     pub is_minimized: bool,
     pub is_foreground: bool,
 }
@@ -35,6 +37,21 @@ pub struct DockScreenState {
     pub fullscreen: bool,
     /// 前台窗口最大化占满工作区（最大化窗口，Dock 贴底唤出）。
     pub maximized: bool,
+}
+
+/// overlay 窗口所在显示器的几何信息（物理像素），供 Dock 计算避让任务栏的底部偏移。
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockOverlayMonitor {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub work_x: i32,
+    pub work_y: i32,
+    pub work_width: i32,
+    pub work_height: i32,
+    pub scale_factor: f64,
 }
 
 // ---------------------------------------------------------------------------
@@ -50,9 +67,11 @@ pub async fn dock_list_windows() -> Result<Vec<DockWindowItem>, String> {
 }
 
 /// 激活（切换到前台）指定窗口；最小化则先还原。
+/// `toggle=true` 时：若该窗口当前就是前台且未最小化，则改为最小化（Dock 图标点击语义）。
 #[tauri::command]
-pub async fn dock_activate_window(hwnd: String) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || activate_window(&hwnd))
+pub async fn dock_activate_window(hwnd: String, toggle: Option<bool>) -> Result<(), String> {
+    let toggle = toggle.unwrap_or(false);
+    tokio::task::spawn_blocking(move || activate_window(&hwnd, toggle))
         .await
         .map_err(|error| format!("dock activate task failed: {error}"))?
 }
@@ -97,33 +116,80 @@ pub async fn dock_list_apps() -> Result<Vec<crate::island_launch::LaunchTarget>,
         .map_err(|error| format!("dock list apps task failed: {error}"))
 }
 
+/// 抓取窗口实时缩略图（`data:image/png;base64,...`）；最小化/无法截图时返回 None。
+#[tauri::command]
+pub async fn dock_window_thumbnail(
+    hwnd: String,
+    max_width: Option<u32>,
+    max_height: Option<u32>,
+) -> Result<Option<String>, String> {
+    let max_width = max_width.unwrap_or(320).clamp(64, 1280);
+    let max_height = max_height.unwrap_or(200).clamp(48, 960);
+    tokio::task::spawn_blocking(move || window_thumbnail(&hwnd, max_width, max_height))
+        .await
+        .map_err(|error| format!("dock thumbnail task failed: {error}"))
+}
+
+/// overlay 窗口所在显示器的几何信息（含工作区），供 Dock 计算底部偏移。
+#[tauri::command]
+pub async fn dock_overlay_monitor(
+    app: tauri::AppHandle,
+) -> Result<Option<DockOverlayMonitor>, String> {
+    tokio::task::spawn_blocking(move || overlay_monitor(&app))
+        .await
+        .map_err(|error| format!("dock overlay monitor task failed: {error}"))
+}
+
+/// 解析 `.lnk` 快捷方式的目标 exe 路径（用于固定应用与运行中窗口匹配）。
+#[tauri::command]
+pub async fn dock_resolve_shortcut(path: String) -> Option<String> {
+    tokio::task::spawn_blocking(move || resolve_shortcut(&path))
+        .await
+        .unwrap_or(None)
+}
+
 // ---------------------------------------------------------------------------
 // Windows implementation
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "windows")]
 mod imp {
+    use std::collections::HashMap;
     use std::ffi::{c_void, OsString};
+    use std::io::Cursor;
     use std::path::Path;
+    use std::sync::{Mutex, OnceLock};
 
-    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, WPARAM};
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use image::{ImageBuffer, Rgba};
+    use tauri::Manager;
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+        CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
+        GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, ReleaseDC, SelectObject, BITMAPINFO,
+        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, MONITORINFO,
+        MONITOR_DEFAULTTONEAREST,
     };
+    use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
+    use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PROPVARIANT};
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
         PROCESS_QUERY_LIMITED_INFORMATION,
     };
+    use windows::Win32::System::Variant::VT_LPWSTR;
+    use windows::Win32::UI::Shell::PropertiesSystem::{
+        IPropertyStore, SHGetPropertyStoreForWindow,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, GetClassNameW, GetForegroundWindow, GetTopWindow, GetWindow,
-        GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+        BringWindowToTop, EnumChildWindows, GetClassNameW, GetForegroundWindow, GetTopWindow,
+        GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
         GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW,
         SetForegroundWindow, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, GW_HWNDNEXT, GW_OWNER,
         SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_CLOSE, WS_EX_TOOLWINDOW,
     };
 
-    use super::{DockScreenState, DockWindowItem};
+    use super::{DockOverlayMonitor, DockScreenState, DockWindowItem};
 
     /// Dock 最多保留的窗口数（同应用多窗口都保留，供聚合与预览）。
     const MAX_DOCK_WINDOWS: usize = 80;
@@ -131,6 +197,17 @@ mod imp {
     const MAX_SCAN_WINDOWS: usize = 4000;
     /// 全屏/最大化几何比较容差（物理像素）。
     const RECT_TOLERANCE: i32 = 2;
+    /// 缩略图缓存：最多条目数 / 有效期（毫秒）。
+    const THUMB_CACHE_MAX: usize = 48;
+    const THUMB_TTL_MS: u64 = 3000;
+    /// `PW_RENDERFULLCONTENT`：让 DWM 合成（GPU 渲染）窗口也能被 PrintWindow 抓取。
+    const PW_RENDER_FULL_CONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(0x0000_0002);
+    /// PKEY_AppUserModel_ID（{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}, pid 5）。
+    const PKEY_APP_USER_MODEL_ID: windows::Win32::Foundation::PROPERTYKEY =
+        windows::Win32::Foundation::PROPERTYKEY {
+            fmtid: windows::core::GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+            pid: 5,
+        };
 
     /// 非普通应用窗口的壳层类名，不进 Dock。
     const SHELL_CLASSES: &[&str] = &[
@@ -157,6 +234,388 @@ mod imp {
 
     fn is_shell_class(class_name: &str) -> bool {
         SHELL_CLASSES.contains(&class_name)
+    }
+
+    // ---- 有效前台窗口（overlay 自身抢到前台时回退到上一个外部前台窗口） ----
+
+    fn last_external_foreground() -> &'static Mutex<Option<isize>> {
+        static CELL: OnceLock<Mutex<Option<isize>>> = OnceLock::new();
+        CELL.get_or_init(|| Mutex::new(None))
+    }
+
+    fn cached_foreground() -> Option<HWND> {
+        let raw = last_external_foreground()
+            .lock()
+            .ok()
+            .and_then(|slot| *slot)?;
+        let hwnd = HWND(raw as *mut c_void);
+        // SAFETY: 仅校验句柄是否仍为有效窗口。
+        unsafe {
+            if IsWindow(Some(hwnd)).as_bool() {
+                Some(hwnd)
+            } else {
+                None
+            }
+        }
+    }
+
+    /// 读取当前有效的「外部前台窗口」：若前台是本进程（overlay），回退到缓存的上一个外部前台窗口。
+    /// 这样点击 Dock 时 overlay 即使拿到前台，也不会丢失「刚才活跃的是哪个应用」。
+    fn effective_foreground() -> HWND {
+        // SAFETY: 只读窗口句柄与所属进程 ID。
+        unsafe {
+            let fg = GetForegroundWindow();
+            if fg.is_invalid() {
+                return cached_foreground().unwrap_or(fg);
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+            if pid == std::process::id() {
+                return cached_foreground().unwrap_or(fg);
+            }
+            if let Ok(mut slot) = last_external_foreground().lock() {
+                *slot = Some(fg.0 as isize);
+            }
+            fg
+        }
+    }
+
+    // ---- AppUserModelID（UWP 窗口按 AUMID 分组 / 识别） ----
+
+    fn aumid_cache() -> &'static Mutex<HashMap<isize, Option<String>>> {
+        static CACHE: OnceLock<Mutex<HashMap<isize, Option<String>>>> = OnceLock::new();
+        CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    unsafe fn read_prop_string(prop: &PROPVARIANT) -> Option<String> {
+        let inner = &*prop.Anonymous.Anonymous;
+        if inner.vt != VT_LPWSTR {
+            return None;
+        }
+        let pw = inner.Anonymous.pwszVal;
+        if pw.is_null() {
+            return None;
+        }
+        let text = pw.to_string().ok()?;
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    }
+
+    unsafe fn query_aumid(hwnd: HWND) -> Option<String> {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
+        let mut prop = store.GetValue(&PKEY_APP_USER_MODEL_ID).ok()?;
+        let value = read_prop_string(&prop);
+        let _ = PropVariantClear(&mut prop);
+        value
+    }
+
+    unsafe fn window_app_id(hwnd: HWND) -> Option<String> {
+        let key = hwnd.0 as isize;
+        if let Ok(cache) = aumid_cache().lock() {
+            if let Some(value) = cache.get(&key) {
+                return value.clone();
+            }
+        }
+        let value = query_aumid(hwnd);
+        if let Ok(mut cache) = aumid_cache().lock() {
+            if cache.len() > 256 {
+                cache.clear();
+            }
+            cache.insert(key, value.clone());
+        }
+        value
+    }
+
+    // ---- UWP（ApplicationFrameWindow）真实进程：宿主窗口的子 CoreWindow 才属于 UWP 应用 ----
+
+    unsafe fn uwp_child_pid(hwnd: HWND) -> Option<u32> {
+        struct Search {
+            pid: Option<u32>,
+        }
+        unsafe extern "system" fn callback(child: HWND, lparam: LPARAM) -> windows::core::BOOL {
+            let search = unsafe { &mut *(lparam.0 as *mut Search) };
+            let mut buffer = [0u16; 128];
+            let len = unsafe { GetClassNameW(child, &mut buffer) };
+            if len > 0 {
+                let class = String::from_utf16_lossy(&buffer[..len as usize]);
+                if class == "Windows.UI.Core.CoreWindow"
+                    || class == "ApplicationFrameInputSinkWindow"
+                {
+                    let mut child_pid = 0u32;
+                    unsafe { GetWindowThreadProcessId(child, Some(&mut child_pid)) };
+                    if child_pid != 0 && child_pid != std::process::id() {
+                        search.pid = Some(child_pid);
+                        return false.into();
+                    }
+                }
+            }
+            true.into()
+        }
+        let mut search = Search { pid: None };
+        // SAFETY: 只读遍历子窗口并写入栈上 search，回调返回 false 即提前结束。
+        let _ = unsafe {
+            EnumChildWindows(
+                Some(hwnd),
+                Some(callback),
+                LPARAM((&mut search as *mut Search) as isize),
+            )
+        };
+        search.pid
+    }
+
+    /// 从 AUMID（如 `Microsoft.WindowsCalculator_8wekyb3d8bbwe!App`）提取可读应用名。
+    fn friendly_name_from_aumid(app_id: &str) -> Option<String> {
+        let package = app_id.split('!').next()?.trim();
+        let family = package.split('_').next()?.trim();
+        let segment = family.rsplit('.').next()?.trim();
+        if segment.is_empty() {
+            None
+        } else {
+            Some(segment.to_string())
+        }
+    }
+
+    // ---- 窗口缩略图（PrintWindow → PNG base64，带短期缓存） ----
+
+    struct ThumbCacheEntry {
+        cached_at_ms: u64,
+        value: Option<String>,
+    }
+
+    fn thumb_cache() -> &'static Mutex<HashMap<String, ThumbCacheEntry>> {
+        static CACHE: OnceLock<Mutex<HashMap<String, ThumbCacheEntry>>> = OnceLock::new();
+        CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    fn now_ms() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or_default()
+    }
+
+    fn thumb_cache_read(key: &str) -> Option<Option<String>> {
+        let cache = thumb_cache().lock().ok()?;
+        let entry = cache.get(key)?;
+        if now_ms().saturating_sub(entry.cached_at_ms) <= THUMB_TTL_MS {
+            Some(entry.value.clone())
+        } else {
+            None
+        }
+    }
+
+    fn thumb_cache_write(key: String, value: Option<String>) {
+        if let Ok(mut cache) = thumb_cache().lock() {
+            if cache.len() >= THUMB_CACHE_MAX && !cache.contains_key(&key) {
+                if let Some(oldest) = cache
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.cached_at_ms)
+                    .map(|(k, _)| k.clone())
+                {
+                    cache.remove(&oldest);
+                }
+            }
+            cache.insert(
+                key,
+                ThumbCacheEntry {
+                    cached_at_ms: now_ms(),
+                    value,
+                },
+            );
+        }
+    }
+
+    /// GDI / DC 句柄 RAII（与 usage_stats 图标模块的守卫同思路，局部最小实现）。
+    struct ScreenDcGuard(HDC);
+    impl Drop for ScreenDcGuard {
+        fn drop(&mut self) {
+            // SAFETY: ReleaseDC 与 GetDC(None) 配对。
+            unsafe {
+                let _ = ReleaseDC(None, self.0);
+            }
+        }
+    }
+
+    struct MemDcGuard(HDC);
+    impl Drop for MemDcGuard {
+        fn drop(&mut self) {
+            // SAFETY: DeleteDC 与 CreateCompatibleDC 配对。
+            unsafe {
+                let _ = DeleteDC(self.0);
+            }
+        }
+    }
+
+    struct BitmapGuard(HBITMAP);
+    impl Drop for BitmapGuard {
+        fn drop(&mut self) {
+            // SAFETY: DeleteObject 释放本守卫创建的位图。
+            unsafe {
+                let _ = DeleteObject(HGDIOBJ(self.0 .0));
+            }
+        }
+    }
+
+    /// 抓取窗口当前画面并编码为 PNG data URL；最小化或抓取失败返回 None。
+    fn capture_window_png(hwnd: HWND, max_width: u32, max_height: u32) -> Option<String> {
+        // SAFETY: 只读窗口状态并用 PrintWindow/GetDIBits 读取画面；GDI 句柄都由守卫释放。
+        unsafe {
+            if hwnd.is_invalid() || !IsWindow(Some(hwnd)).as_bool() || IsIconic(hwnd).as_bool() {
+                return None;
+            }
+            let mut rect = RECT::default();
+            if GetWindowRect(hwnd, &mut rect).is_err() {
+                return None;
+            }
+            let width = rect.right - rect.left;
+            let height = rect.bottom - rect.top;
+            // 超大窗口跳过（避免瞬时分配几十 MB 位图），前端回退到图标占位。
+            if width <= 0 || height <= 0 || width > 6000 || height > 4000 {
+                return None;
+            }
+
+            let screen_dc = GetDC(None);
+            if screen_dc.is_invalid() {
+                return None;
+            }
+            let _screen_guard = ScreenDcGuard(screen_dc);
+            let mem_dc = CreateCompatibleDC(Some(screen_dc));
+            if mem_dc.is_invalid() {
+                return None;
+            }
+            let _mem_guard = MemDcGuard(mem_dc);
+            let bitmap = CreateCompatibleBitmap(screen_dc, width, height);
+            if bitmap.is_invalid() {
+                return None;
+            }
+            let _bitmap_guard = BitmapGuard(bitmap);
+
+            let old = SelectObject(mem_dc, HGDIOBJ(bitmap.0));
+            let printed = PrintWindow(hwnd, mem_dc, PW_RENDER_FULL_CONTENT).as_bool();
+            let _ = SelectObject(mem_dc, old);
+            if !printed {
+                return None;
+            }
+
+            let mut bmi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width,
+                    biHeight: -height,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..std::mem::zeroed()
+                },
+                ..std::mem::zeroed()
+            };
+            let mut pixels = vec![0u8; width as usize * height as usize * 4];
+            let lines = GetDIBits(
+                mem_dc,
+                bitmap,
+                0,
+                height as u32,
+                Some(pixels.as_mut_ptr() as *mut _),
+                &mut bmi,
+                DIB_RGB_COLORS,
+            );
+            if lines == 0 {
+                return None;
+            }
+
+            // GetDIBits 输出 BGRA，换成 RGBA 交给 image crate。
+            for chunk in pixels.chunks_exact_mut(4) {
+                chunk.swap(0, 2);
+            }
+            let img = ImageBuffer::<Rgba<u8>, _>::from_raw(width as u32, height as u32, pixels)?;
+            let resized = image::imageops::thumbnail(&img, max_width.max(1), max_height.max(1));
+            let mut png_bytes = Cursor::new(Vec::new());
+            resized
+                .write_to(&mut png_bytes, image::ImageFormat::Png)
+                .ok()?;
+            Some(format!(
+                "data:image/png;base64,{}",
+                STANDARD.encode(png_bytes.into_inner())
+            ))
+        }
+    }
+
+    pub(super) fn window_thumbnail(
+        window_id: &str,
+        max_width: u32,
+        max_height: u32,
+    ) -> Option<String> {
+        let key = format!("{window_id}:{max_width}x{max_height}");
+        if let Some(cached) = thumb_cache_read(&key) {
+            return cached;
+        }
+        let hwnd = parse_hwnd(window_id).ok()?;
+        let value = capture_window_png(hwnd, max_width, max_height);
+        thumb_cache_write(key, value.clone());
+        value
+    }
+
+    pub(super) fn overlay_monitor(app: &tauri::AppHandle) -> Option<DockOverlayMonitor> {
+        let win = app.get_webview_window("overlay")?;
+        let monitor = win.current_monitor().ok().flatten()?;
+        let pos = monitor.position();
+        let size = monitor.size();
+        let (x, y) = (pos.x, pos.y);
+        let (width, height) = (size.width as i32, size.height as i32);
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        // SAFETY: 只读显示器信息；以 overlay 中心点反查 monitor 拿到工作区。
+        unsafe {
+            let center = POINT {
+                x: x + width / 2,
+                y: y + height / 2,
+            };
+            let mon = MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                rcMonitor: RECT::default(),
+                rcWork: RECT::default(),
+                dwFlags: 0,
+            };
+            if !GetMonitorInfoW(mon, &mut info).as_bool() {
+                return Some(DockOverlayMonitor {
+                    x,
+                    y,
+                    width,
+                    height,
+                    work_x: x,
+                    work_y: y,
+                    work_width: width,
+                    work_height: height,
+                    scale_factor: monitor.scale_factor(),
+                });
+            }
+            Some(DockOverlayMonitor {
+                x,
+                y,
+                width,
+                height,
+                work_x: info.rcWork.left,
+                work_y: info.rcWork.top,
+                work_width: info.rcWork.right - info.rcWork.left,
+                work_height: info.rcWork.bottom - info.rcWork.top,
+                scale_factor: monitor.scale_factor(),
+            })
+        }
+    }
+
+    pub(super) fn resolve_shortcut(path: &str) -> Option<String> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() || !trimmed.to_ascii_lowercase().ends_with(".lnk") {
+            return None;
+        }
+        crate::island_launch::catalog::resolve_shortcut_target(trimmed)
+            .map(|target| target.to_string_lossy().to_string())
     }
 
     unsafe fn window_text(hwnd: HWND) -> String {
@@ -253,25 +712,42 @@ mod imp {
         if rect.right <= rect.left || rect.bottom <= rect.top {
             return None;
         }
-        let exe_path = process_path(pid);
+        let app_id = window_app_id(hwnd);
+        // UWP 宿主窗口（ApplicationFrameWindow）属于 ApplicationFrameHost.exe，
+        // 真实应用进程在内嵌的 CoreWindow 里；优先用子窗口 PID 取图标/友好名。
+        let mut effective_pid = pid;
+        if class_name == "ApplicationFrameWindow" {
+            if let Some(child_pid) = uwp_child_pid(hwnd) {
+                effective_pid = child_pid;
+            }
+        }
+        let exe_path = process_path(effective_pid);
         let process_name = exe_path
             .as_deref()
             .and_then(|path| Path::new(path).file_name())
             .map(OsString::from)
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_else(|| "unknown".to_string());
-        let display_name = crate::usage_stats::platform::windows::resolve_display_name(
+        let mut display_name = crate::usage_stats::platform::windows::resolve_display_name(
             &process_name,
             exe_path.as_deref(),
         );
+        if class_name == "ApplicationFrameWindow"
+            && process_name.eq_ignore_ascii_case("ApplicationFrameHost.exe")
+        {
+            if let Some(friendly) = app_id.as_deref().and_then(friendly_name_from_aumid) {
+                display_name = friendly;
+            }
+        }
         Some(DockWindowItem {
             hwnd: format!("0x{:X}", hwnd.0 as usize),
-            pid,
+            pid: effective_pid,
             process_name,
             exe_path,
             display_name,
             title,
             class_name,
+            app_id,
             is_minimized: iconic,
             is_foreground: hwnd == foreground,
         })
@@ -281,7 +757,7 @@ mod imp {
         let mut items = Vec::new();
         // SAFETY: 只读枚举顶层窗口并读取标题/类名/矩形/进程路径，不改动任何窗口状态。
         unsafe {
-            let foreground = GetForegroundWindow();
+            let foreground = effective_foreground();
             let Ok(mut current) = GetTopWindow(None) else {
                 return items;
             };
@@ -303,12 +779,18 @@ mod imp {
         items
     }
 
-    pub(super) fn activate_window(window_id: &str) -> Result<(), String> {
+    pub(super) fn activate_window(window_id: &str, toggle: bool) -> Result<(), String> {
         let hwnd = parse_hwnd(window_id)?;
         // SAFETY: hwnd 由调用方从 dock_list_windows 取得；先校验有效性再切换窗口状态。
         unsafe {
             if hwnd.is_invalid() || !IsWindow(Some(hwnd)).as_bool() {
                 return Err("窗口已关闭".to_string());
+            }
+            // 点击 Dock 图标语义：窗口已是有效前台且未最小化时改为最小化；
+            // 用 effective_foreground 避免 overlay 自己拿到前台后误判。
+            if toggle && hwnd == effective_foreground() && !IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_MINIMIZE);
+                return Ok(());
             }
             if IsIconic(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -423,7 +905,10 @@ mod imp {
 }
 
 #[cfg(target_os = "windows")]
-use imp::{activate_window, app_icon, close_window, list_windows, minimize_window, screen_state};
+use imp::{
+    activate_window, app_icon, close_window, list_windows, minimize_window, overlay_monitor,
+    resolve_shortcut, screen_state, window_thumbnail,
+};
 
 // ---------------------------------------------------------------------------
 // Non-Windows stubs (Dock 仅 Windows 生效)
@@ -435,7 +920,7 @@ fn list_windows() -> Vec<DockWindowItem> {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn activate_window(_window_id: &str) -> Result<(), String> {
+fn activate_window(_window_id: &str, _toggle: bool) -> Result<(), String> {
     Err("Dock 仅支持 Windows".to_string())
 }
 
@@ -460,4 +945,19 @@ fn screen_state() -> DockScreenState {
         fullscreen: false,
         maximized: false,
     }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn window_thumbnail(_window_id: &str, _max_width: u32, _max_height: u32) -> Option<String> {
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn overlay_monitor(_app: &tauri::AppHandle) -> Option<DockOverlayMonitor> {
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn resolve_shortcut(_path: &str) -> Option<String> {
+    None
 }

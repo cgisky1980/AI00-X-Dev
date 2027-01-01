@@ -189,7 +189,21 @@
       "title": "Dock (Windows)",
       "description": "LucDock-style bottom dock: group running apps, hover for frosted-glass window previews, auto-hide in fullscreen/maximized, reveal at the bottom screen edge",
       "enabled": "Enable Dock",
-      "enabledHint": "Windows only; turn off to hide the dock (takes effect immediately)"
+      "enabledHint": "Windows only; turn off to hide the dock (takes effect immediately)",
+      "iconScale": "Icon size",
+      "iconScaleHint": "Adjust dock icon and button size",
+      "iconScaleCompact": "Compact",
+      "iconScaleStandard": "Standard",
+      "iconScaleLarge": "Large",
+      "autoHide": "Auto-hide when maximized",
+      "autoHideHint": "Hide when the foreground window is maximized; reveal at the bottom screen edge (always hidden in fullscreen)",
+      "magnify": "Hover magnification",
+      "magnifyHint": "Scale nearby icons with a spring effect when the pointer approaches",
+      "showLauncher": "Show app launcher button",
+      "showLauncherHint": "Show the All apps button on the right side of the dock",
+      "pinnedCount": "{{n}} pinned apps",
+      "pinnedHint": "Pin apps with the pin button in the app panel or from the dock icon context menu",
+      "clearPinned": "Clear pinned apps"
     },
     "background": {
       "title": "Dynamic Background",

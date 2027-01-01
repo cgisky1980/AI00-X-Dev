@@ -9,6 +9,7 @@ export interface DockWindowItem {
   displayName: string
   title: string
   className: string
+  appId: string | null
   isMinimized: boolean
   isForeground: boolean
 }
@@ -17,6 +18,19 @@ export interface DockWindowItem {
 export interface DockScreenState {
   fullscreen: boolean
   maximized: boolean
+}
+
+/** overlay 所在显示器几何（物理像素），含工作区与 DPI 缩放。 */
+export interface DockOverlayMonitor {
+  x: number
+  y: number
+  width: number
+  height: number
+  workX: number
+  workY: number
+  workWidth: number
+  workHeight: number
+  scaleFactor: number
 }
 
 /** 开始菜单应用目标（与 Rust `LaunchTarget` 对应）。 */
@@ -31,19 +45,43 @@ export interface DockAppTarget {
   usageSecs?: number
 }
 
+export type DockIconScale = 'compact' | 'standard' | 'large'
+
+/** Dock 外观偏好（存 `desktop.dock.appearance`）。 */
+export interface DockAppearance {
+  iconScale: DockIconScale
+  autoHide: boolean
+  magnify: boolean
+  showLauncher: boolean
+}
+
+export const DOCK_DEFAULT_APPEARANCE: DockAppearance = {
+  iconScale: 'standard',
+  autoHide: true,
+  magnify: true,
+  showLauncher: true,
+}
+
 /** UI 偏好键（Rust `kv_store` 明文 KV，跨 webview 同步）。 */
 export const DOCK_PREF_KEYS = {
   enabled: 'desktop.dock.enabled',
+  pinned: 'desktop.dock.pinned',
+  appearance: 'desktop.dock.appearance',
 } as const
 
 export const dockApi = {
   listWindows: () => invoke<DockWindowItem[]>('dock_list_windows'),
-  activateWindow: (hwnd: string) => invoke<void>('dock_activate_window', { hwnd }),
+  activateWindow: (hwnd: string, toggle = false) =>
+    invoke<void>('dock_activate_window', { hwnd, toggle }),
   minimizeWindow: (hwnd: string) => invoke<void>('dock_minimize_window', { hwnd }),
   closeWindow: (hwnd: string) => invoke<void>('dock_close_window', { hwnd }),
   appIcon: (path: string) => invoke<string | null>('dock_app_icon', { path }),
   screenState: () => invoke<DockScreenState>('dock_screen_state'),
   listApps: () => invoke<DockAppTarget[]>('dock_list_apps'),
+  windowThumbnail: (hwnd: string, maxWidth = 320, maxHeight = 180) =>
+    invoke<string | null>('dock_window_thumbnail', { hwnd, maxWidth, maxHeight }),
+  overlayMonitor: () => invoke<DockOverlayMonitor | null>('dock_overlay_monitor'),
+  resolveShortcut: (path: string) => invoke<string | null>('dock_resolve_shortcut', { path }),
   launchTarget: (target: DockAppTarget) =>
     invoke<{ status: string; message: string }>('island_launch_target', {
       request: {
@@ -52,4 +90,5 @@ export const dockApi = {
       },
     }),
   getPref: (key: string) => invoke<string | null>('pref_get', { key }),
+  setPref: (key: string, value: string) => invoke<void>('pref_set', { key, value }),
 }

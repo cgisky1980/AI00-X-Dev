@@ -20,6 +20,7 @@ pub mod browser_state;
 pub mod desktop;
 pub mod dock;
 pub mod download_manager;
+pub mod fluid_cursor;
 mod local_models;
 // 2026-09-19 笔阵 P0：dsh 宿主层平移至 crates/agent-host，此处再导出保持
 // `crate::dsh_manager` / `crate::dsh_proxy` 路径不变，调用方零改动。
@@ -373,6 +374,9 @@ pub async fn run() {
 
             init_services(app_handle.clone(), startup_log_level);
 
+            // 流体光标（FluidCursor Rust 复刻）：按 UI 偏好决定是否自动拉起原生覆盖层
+            fluid_cursor::init_on_startup();
+
             // Initialize usage statistics collector (Phase 1: foreground
             // tracking + SQLite storage only). Failure is non-fatal — the
             // application continues to run without usage stats.
@@ -523,6 +527,13 @@ pub async fn run() {
             dock::dock_app_icon,
             dock::dock_screen_state,
             dock::dock_list_apps,
+            dock::dock_window_thumbnail,
+            dock::dock_overlay_monitor,
+            dock::dock_resolve_shortcut,
+            fluid_cursor::fluid_cursor_get_config,
+            fluid_cursor::fluid_cursor_set_config,
+            fluid_cursor::fluid_cursor_apply_preset,
+            fluid_cursor::fluid_cursor_status,
             underlay::open_underlay_force,
             underlay::close_underlay,
             underlay::is_underlay_open,
@@ -1167,6 +1178,9 @@ fn setup_panic_hook() {
         );
         eprintln!("[PANIC] {}: {}", location, message);
         let _ = std::io::Write::flush(&mut std::io::stderr());
+
+        // 流体光标若已替换系统光标槽位，panic 退出前立即恢复，避免桌面光标残留空白
+        crate::fluid_cursor::emergency_restore_cursors();
 
         // Known wry bug: WKWebView.URL() returns nil after navigating to an
         // invalid address, causing url_from_webview to panic on unwrap().

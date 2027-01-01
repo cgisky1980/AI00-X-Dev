@@ -384,6 +384,11 @@
     "close": "关闭",
     "searchPlaceholder": "搜索应用…",
     "loading": "正在加载应用…",
-    "noResults": "没有匹配的应用"
+    "noResults": "没有匹配的应用",
+    "pin": "固定到 Dock",
+    "unpin": "从 Dock 移除",
+    "pinnedCount": "已固定 {{n}} 个",
+    "minimizeAll": "全部最小化",
+    "closeAll": "全部关闭"
   }
 }

@@ -384,6 +384,11 @@
     "close": "Close",
     "searchPlaceholder": "Search apps…",
     "loading": "Loading apps…",
-    "noResults": "No matching apps"
+    "noResults": "No matching apps",
+    "pin": "Pin to Dock",
+    "unpin": "Remove from Dock",
+    "pinnedCount": "{{n}} pinned",
+    "minimizeAll": "Minimize all",
+    "closeAll": "Close all"
   }
 }

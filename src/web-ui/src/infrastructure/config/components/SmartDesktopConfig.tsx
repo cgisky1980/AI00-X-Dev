@@ -44,6 +44,39 @@ function stateFromSlot(slot: { type?: string; config?: Record<string, unknown> }
 }
 
 const DOCK_ENABLED_PREF_KEY = 'desktop.dock.enabled';
+const DOCK_APPEARANCE_PREF_KEY = 'desktop.dock.appearance';
+const DOCK_PINNED_PREF_KEY = 'desktop.dock.pinned';
+
+interface DockAppearancePref {
+  iconScale: 'compact' | 'standard' | 'large';
+  autoHide: boolean;
+  magnify: boolean;
+  showLauncher: boolean;
+}
+
+const DEFAULT_DOCK_APPEARANCE: DockAppearancePref = {
+  iconScale: 'standard',
+  autoHide: true,
+  magnify: true,
+  showLauncher: true,
+};
+
+function parseDockAppearance(raw: string | null): DockAppearancePref {
+  if (!raw) return DEFAULT_DOCK_APPEARANCE;
+  try {
+    const data = JSON.parse(raw) as Partial<DockAppearancePref> | null;
+    if (!data || typeof data !== 'object') return DEFAULT_DOCK_APPEARANCE;
+    return {
+      iconScale:
+        data.iconScale === 'compact' || data.iconScale === 'large' ? data.iconScale : 'standard',
+      autoHide: data.autoHide !== false,
+      magnify: data.magnify !== false,
+      showLauncher: data.showLauncher !== false,
+    };
+  } catch {
+    return DEFAULT_DOCK_APPEARANCE;
+  }
+}
 
 const SmartDesktopConfig: React.FC = () => {
   const { t } = useTranslation('settings/basics');
@@ -52,9 +85,11 @@ const SmartDesktopConfig: React.FC = () => {
   const [publishedWallpapers, setPublishedWallpapers] = useState<WallpaperProject[]>([]);
   /** Keep unrelated underlay fields (mode/grid_columns/grid_rows/...) when saving. */
   const underlayBaseRef = useRef<Record<string, unknown>>({});
-  /** Windows 专属 Dock 底栏开关（UI 偏好 KV，overlay 层监听 kv_changed 即时生效）。 */
+  /** Windows 专属 Dock 底栏开关与外观（UI 偏好 KV，overlay 层监听 kv_changed 即时生效）。 */
   const [dockSupported, setDockSupported] = useState(false);
   const [dockEnabled, setDockEnabled] = useState(true);
+  const [dockAppearance, setDockAppearance] = useState<DockAppearancePref>(DEFAULT_DOCK_APPEARANCE);
+  const [dockPinnedCount, setDockPinnedCount] = useState(0);
 
   // Single / default background state
   const [bgMode, setBgMode] = useState<'single' | 'per-monitor'>('single');
@@ -163,7 +198,7 @@ const SmartDesktopConfig: React.FC = () => {
     loadConfig();
   }, [loadConfig]);
 
-  // Windows 专属 Dock：读取开关偏好（未设置时默认开启）
+  // Windows 专属 Dock：读取开关 / 外观 / 固定应用偏好（未设置时默认开启）
   useEffect(() => {
     const isWindows = typeof navigator?.platform === 'string' && /WIN/i.test(navigator.platform);
     setDockSupported(isWindows);
@@ -172,6 +207,19 @@ const SmartDesktopConfig: React.FC = () => {
       .then((raw) => {
         if (raw !== null && raw !== undefined) {
           setDockEnabled(raw !== '0' && raw !== 'false');
+        }
+      })
+      .catch(() => {});
+    invoke<string | null>('pref_get', { key: DOCK_APPEARANCE_PREF_KEY })
+      .then((raw) => setDockAppearance(parseDockAppearance(raw)))
+      .catch(() => {});
+    invoke<string | null>('pref_get', { key: DOCK_PINNED_PREF_KEY })
+      .then((raw) => {
+        try {
+          const list: unknown = raw ? JSON.parse(raw) : []
+          setDockPinnedCount(Array.isArray(list) ? list.length : 0)
+        } catch {
+          setDockPinnedCount(0)
         }
       })
       .catch(() => {});
@@ -185,6 +233,28 @@ const SmartDesktopConfig: React.FC = () => {
     } catch (err) {
       console.error('Failed to toggle dock:', err);
       setDockEnabled(!enabled);
+    }
+  }, []);
+
+  const saveDockAppearance = useCallback(async (next: DockAppearancePref) => {
+    setDockAppearance(next);
+    try {
+      await invoke('pref_set', { key: DOCK_APPEARANCE_PREF_KEY, value: JSON.stringify(next) });
+    } catch (err) {
+      console.error('Failed to save dock appearance:', err);
+    }
+  }, []);
+
+  const handleDockAppearanceChange = useCallback((patch: Partial<DockAppearancePref>) => {
+    void saveDockAppearance({ ...dockAppearance, ...patch });
+  }, [dockAppearance, saveDockAppearance]);
+
+  const handleClearDockPinned = useCallback(async () => {
+    try {
+      await invoke('pref_set', { key: DOCK_PINNED_PREF_KEY, value: '[]' });
+      setDockPinnedCount(0);
+    } catch (err) {
+      console.error('Failed to clear dock pinned:', err);
     }
   }, []);
 
@@ -345,6 +415,46 @@ const SmartDesktopConfig: React.FC = () => {
             <ConfigPageRow label={t('smartDesktop.dock.enabled')} description={t('smartDesktop.dock.enabledHint')} align="center">
               <Switch checked={dockEnabled} onChange={handleDockToggle} disabled={isLoading} />
             </ConfigPageRow>
+            {dockEnabled && (
+              <>
+                <ConfigPageRow label={t('smartDesktop.dock.iconScale')} description={t('smartDesktop.dock.iconScaleHint')} align="center">
+                  <select
+                    value={dockAppearance.iconScale}
+                    onChange={e => handleDockAppearanceChange({ iconScale: e.target.value as DockAppearancePref['iconScale'] })}
+                    disabled={isLoading}
+                    style={selectStyle}
+                  >
+                    <option value="compact">{t('smartDesktop.dock.iconScaleCompact')}</option>
+                    <option value="standard">{t('smartDesktop.dock.iconScaleStandard')}</option>
+                    <option value="large">{t('smartDesktop.dock.iconScaleLarge')}</option>
+                  </select>
+                </ConfigPageRow>
+                <ConfigPageRow label={t('smartDesktop.dock.autoHide')} description={t('smartDesktop.dock.autoHideHint')} align="center">
+                  <Switch checked={dockAppearance.autoHide} onChange={e => handleDockAppearanceChange({ autoHide: e.target.checked })} disabled={isLoading} />
+                </ConfigPageRow>
+                <ConfigPageRow label={t('smartDesktop.dock.magnify')} description={t('smartDesktop.dock.magnifyHint')} align="center">
+                  <Switch checked={dockAppearance.magnify} onChange={e => handleDockAppearanceChange({ magnify: e.target.checked })} disabled={isLoading} />
+                </ConfigPageRow>
+                <ConfigPageRow label={t('smartDesktop.dock.showLauncher')} description={t('smartDesktop.dock.showLauncherHint')} align="center">
+                  <Switch checked={dockAppearance.showLauncher} onChange={e => handleDockAppearanceChange({ showLauncher: e.target.checked })} disabled={isLoading} />
+                </ConfigPageRow>
+                {dockPinnedCount > 0 && (
+                  <ConfigPageRow
+                    label={t('smartDesktop.dock.pinnedCount', { n: dockPinnedCount })}
+                    description={t('smartDesktop.dock.pinnedHint')}
+                    align="center"
+                  >
+                    <button
+                      type="button"
+                      onClick={handleClearDockPinned}
+                      style={{ padding: '4px 10px', borderRadius: '4px', border: '1px solid var(--border)', background: 'var(--background)', color: 'var(--foreground)', cursor: 'pointer' }}
+                    >
+                      {t('smartDesktop.dock.clearPinned')}
+                    </button>
+                  </ConfigPageRow>
+                )}
+              </>
+            )}
           </ConfigPageSection>
         )}
 

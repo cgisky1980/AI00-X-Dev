@@ -2,6 +2,10 @@
 // 颜色/间距/字号/层级全部走 design-system token；浮层允许 backdrop-blur（规范：仅浮层可玻璃）。
 
 .ai-dock {
+  // 图标/按钮尺寸档（data-icon-scale 覆盖）
+  --dock-item-size: var(--size-gap-12);
+  --dock-icon-size: var(--size-gap-8);
+
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
@@ -23,6 +27,16 @@
     transform var(--motion-base) var(--easing-standard),
     opacity var(--motion-base) var(--easing-standard);
 
+  &[data-icon-scale='compact'] {
+    --dock-item-size: var(--size-gap-10);
+    --dock-icon-size: var(--size-gap-6);
+  }
+
+  &[data-icon-scale='large'] {
+    --dock-item-size: var(--size-gap-14);
+    --dock-icon-size: var(--size-gap-10);
+  }
+
   &--hidden {
     opacity: 0;
     transform: translate(-50%, 140%);
@@ -34,13 +48,9 @@
   display: flex;
   align-items: center;
   gap: var(--size-gap-1);
-  max-width: 60vw;
-  overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
+  max-width: 72vw;
+  // 不做滚动裁剪：悬停放大（scale 1.22）的图标需要向上溢出条体
+  overflow: visible;
 }
 
 .ai-dock__item {
@@ -49,8 +59,8 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: var(--size-gap-12);
-  height: var(--size-gap-12);
+  width: var(--dock-item-size);
+  height: var(--dock-item-size);
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--size-radius-lg);
@@ -75,9 +85,29 @@
   }
 }
 
+// 光标靠近图标时的邻域放大（纯 CSS :has，无逐帧 JS；reduced-motion 下面关闭）
+.ai-dock[data-magnify='true'] .ai-dock__item {
+  transform-origin: center bottom;
+}
+
+.ai-dock[data-magnify='true'] .ai-dock__item:hover {
+  transform: translateY(var(--motion-lift)) scale(1.22);
+  z-index: var(--z-decoration);
+}
+
+.ai-dock[data-magnify='true'] .ai-dock__item:hover + .ai-dock__item,
+.ai-dock[data-magnify='true'] .ai-dock__item:has(+ .ai-dock__item:hover) {
+  transform: translateY(var(--motion-lift)) scale(1.1);
+}
+
+.ai-dock[data-magnify='true'] .ai-dock__item:hover + .ai-dock__item + .ai-dock__item,
+.ai-dock[data-magnify='true'] .ai-dock__item:has(+ .ai-dock__item + .ai-dock__item:hover) {
+  transform: translateY(var(--motion-lift)) scale(1.04);
+}
+
 .ai-dock__icon {
-  width: var(--size-gap-8);
-  height: var(--size-gap-8);
+  width: var(--dock-icon-size);
+  height: var(--dock-icon-size);
   object-fit: contain;
   border-radius: var(--size-radius-sm);
   pointer-events: none;
@@ -87,8 +117,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--size-gap-8);
-  height: var(--size-gap-8);
+  width: var(--dock-icon-size);
+  height: var(--dock-icon-size);
   border-radius: var(--size-radius-base);
   background: var(--color-accent-500);
   color: var(--color-accent-foreground);
@@ -193,7 +223,21 @@
   }
 }
 
-// ---- 悬停窗口预览（毛玻璃浮层） ----
+// ---- 右键菜单（Radix portal 渲染到 body，抬到浮层之上并纳入命中区） ----
+
+body .ai-dock__menu {
+  z-index: var(--z-chrome-popup);
+}
+
+.ai-dock__menu-icon {
+  width: var(--size-gap-4);
+  height: var(--size-gap-4);
+  margin-right: var(--size-gap-2);
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+}
+
+// ---- 悬停窗口预览（毛玻璃浮层 + 实时缩略图） ----
 
 .ai-dock__preview {
   position: absolute;
@@ -203,9 +247,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--size-gap-2);
-  min-width: 260px;
-  max-width: 420px;
-  max-height: 50vh;
+  min-width: 320px;
+  max-width: 460px;
+  max-height: 60vh;
   overflow-y: auto;
   padding: var(--size-gap-3);
   border-radius: var(--size-radius-xl);
@@ -244,7 +288,7 @@
 .ai-dock__preview-list {
   display: flex;
   flex-direction: column;
-  gap: var(--size-gap-1);
+  gap: var(--size-gap-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -252,8 +296,9 @@
 
 .ai-dock__preview-row {
   display: flex;
-  align-items: center;
-  gap: var(--size-gap-1);
+  align-items: stretch;
+  gap: var(--size-gap-2);
+  padding: var(--size-gap-2);
   border-radius: var(--size-radius-base);
   transition: background-color var(--motion-fast) var(--easing-standard);
 
@@ -266,25 +311,67 @@
   }
 }
 
-.ai-dock__preview-main {
+.ai-dock__preview-thumb-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 144px;
+  height: 81px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--size-radius-sm);
+  overflow: hidden;
+  background: color-mix(in oklab, var(--color-bg-sunken) 70%, transparent);
+  cursor: pointer;
+}
+
+.ai-dock__thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.ai-dock__thumb--empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+
+  svg {
+    width: var(--size-gap-6);
+    height: var(--size-gap-6);
+  }
+}
+
+.ai-dock__preview-meta {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
-  align-items: center;
-  gap: var(--size-gap-2);
-  padding: var(--size-gap-2) var(--size-gap-2);
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--size-gap-1);
+}
+
+.ai-dock__preview-name-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--size-gap-1);
+  min-width: 0;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   text-align: left;
   cursor: pointer;
-  border-radius: var(--size-radius-base);
 }
 
 .ai-dock__preview-name {
-  flex: 1 1 auto;
-  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -297,6 +384,13 @@
   font-size: var(--font-size-xxs);
   color: var(--color-text-muted);
   border: 1px solid var(--border-subtle);
+}
+
+.ai-dock__preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--size-gap-1);
 }
 
 .ai-dock__preview-btn {
@@ -332,7 +426,7 @@
   }
 }
 
-// ---- 应用启动面板（毛玻璃浮层） ----
+// ---- 应用启动面板（毛玻璃浮层，含固定图钉） ----
 
 .ai-dock__launcher {
   position: absolute;
@@ -386,6 +480,13 @@
   }
 }
 
+.ai-dock__launcher-count {
+  flex: 0 0 auto;
+  font-size: var(--font-size-xxs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
 .ai-dock__launcher-list {
   display: flex;
   flex-direction: column;
@@ -403,8 +504,15 @@
   text-align: center;
 }
 
+.ai-dock__launcher-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+}
+
 .ai-dock__launcher-item {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--size-gap-2);
@@ -420,6 +528,38 @@
 
   &:hover {
     background: color-mix(in oklab, var(--color-text-primary) 9%, transparent);
+  }
+}
+
+.ai-dock__launcher-pin {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-gap-6);
+  height: var(--size-gap-6);
+  padding: 0;
+  border: none;
+  border-radius: var(--size-radius-base);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--easing-standard),
+    color var(--motion-fast) var(--easing-standard);
+
+  svg {
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+  }
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-text-primary) 12%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &.ai-dock__launcher-pin--active {
+    color: var(--color-accent-500);
   }
 }
 
@@ -456,6 +596,14 @@ html[data-motion='reduced'] .ai-dock,
 html[data-motion='reduced'] .ai-dock__item,
 html[data-motion='reduced'] .ai-dock__apps-btn {
   transition: none;
+}
+
+html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:hover,
+html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:hover + .ai-dock__item,
+html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:has(+ .ai-dock__item:hover),
+html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:hover + .ai-dock__item + .ai-dock__item,
+html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:has(+ .ai-dock__item + .ai-dock__item:hover) {
+  transform: none;
 }
 
 html[data-motion='reduced'] .ai-dock__preview,

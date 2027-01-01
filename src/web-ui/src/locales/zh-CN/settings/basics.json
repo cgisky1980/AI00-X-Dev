@@ -189,7 +189,21 @@
       "title": "Dock 底栏（Windows）",
       "description": "参考 LucDock 的桌面底部应用坞：运行中应用聚合、悬停毛玻璃窗口预览切换、全屏/最大化自动隐身、鼠标贴底唤出",
       "enabled": "启用 Dock 底栏",
-      "enabledHint": "仅在 Windows 生效；关闭后底栏隐藏（下次切换即时生效）"
+      "enabledHint": "仅在 Windows 生效；关闭后底栏隐藏（下次切换即时生效）",
+      "iconScale": "图标大小",
+      "iconScaleHint": "调整 Dock 图标与按钮尺寸",
+      "iconScaleCompact": "紧凑",
+      "iconScaleStandard": "标准",
+      "iconScaleLarge": "大",
+      "autoHide": "最大化时自动隐藏",
+      "autoHideHint": "前台窗口最大化时自动收起，鼠标贴屏幕底边轻唤出现（全屏时始终隐身）",
+      "magnify": "悬停放大",
+      "magnifyHint": "鼠标靠近图标时邻域图标弹簧放大",
+      "showLauncher": "显示应用面板按钮",
+      "showLauncherHint": "在 Dock 右侧显示「所有应用」启动按钮",
+      "pinnedCount": "已固定 {{n}} 个应用",
+      "pinnedHint": "固定应用可在应用面板里用图钉添加，或在 Dock 图标右键菜单管理",
+      "clearPinned": "清空固定应用"
     },
     "background": {
       "title": "动态背景",
