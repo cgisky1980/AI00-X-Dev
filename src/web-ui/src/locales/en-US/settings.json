@@ -28,6 +28,7 @@
       "clickEffect": "Customize mouse click effects and blessing words.",
       "smartDesktop": "Desktop replacement mode, grid layout, and smart desktop features.",
       "taskbar": "WinRust topbar taskbar replacement with skin colour sync.",
+      "desktopEnhance": "Spotlight global hotkey, desktop file shelf & QuickLook, desktop widgets.",
       "plugins": "Install, enable and uninstall desktop plugins.",
       "islandAssistant": "Dynamic island assistant persona, speech preferences, and long-term preferences.",
       "islandDiagnostics": "Read-only view of voice intent, TTS, and microphone status.",
@@ -65,6 +66,7 @@
       "clickEffect": "Click Effects",
       "smartDesktop": "Smart Desktop",
       "taskbar": "Taskbar",
+      "desktopEnhance": "Desktop enhance",
       "plugins": "Plugins",
       "islandAssistant": "Assistant",
       "islandDiagnostics": "Diagnostics",
@@ -119,6 +121,35 @@
         "browseFile": "Browse...",
         "browseDir": "Browse Directory..."
       }
+    }
+  },
+  "desktopEnhance": {
+    "title": "Desktop enhance",
+    "subtitle": "Spotlight search, QuickLook preview, desktop file shelf, and desktop widgets.",
+    "windowsOnly": "These desktop enhancements only work on Windows.",
+    "spotlight": {
+      "title": "Spotlight",
+      "description": "Press the global hotkey to open the centered search panel for apps, windows, system settings, files, calculations, and web search.",
+      "hotkey": "Hotkey",
+      "save": "Save hotkey",
+      "disable": "Disable hotkey",
+      "saved": "Spotlight hotkey updated: {{hotkey}}",
+      "disabled": "Spotlight global hotkey disabled",
+      "hotkeyHintLabel": "Syntax",
+      "hotkeyHint": "Use formats like Alt+Space, Ctrl+Alt+Space, or Ctrl+Shift+F. Modifiers: Alt/Ctrl/Shift/Win. If WinRust is installed with rust-search enabled (also Alt+Space by default), switch to Ctrl+Alt+Space or disable this hotkey to avoid conflicts."
+    },
+    "quickLook": {
+      "title": "File shelf & QuickLook",
+      "description": "With a desktop file selected: Space or middle-click toggles QuickLook, F2 renames, and Ctrl+V saves clipboard screenshots to the desktop.",
+      "shelf": "Show desktop file shelf",
+      "tipsLabel": "Tips",
+      "tips": "The shelf sits at the top-right of the desktop with image/video/doc/other filters and drag reordering. QuickLook previews images, SVG, video, audio, text, and code; other formats can be opened with the default app. Use the top-right button to collapse it into a mini pill."
+    },
+    "widgets": {
+      "title": "Desktop widgets",
+      "description": "Right-click empty desktop space and choose Add widget to add widgets. Double-click a widget for the control bar (S/M/L sizes and clock style). Drag a widget near another to see a breathing glow and snap on release.",
+      "listLabel": "Available widgets",
+      "list": "Clock (digital/flip/analog), lunar & solar-term calendar, weather, to-do, pomodoro, now playing (SMTC), fridge note, system monitor."
     }
   },
   "islandAssistant": {

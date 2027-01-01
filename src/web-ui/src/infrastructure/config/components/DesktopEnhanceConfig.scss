@@ -1,0 +1,12 @@
+.ai00-x-desktop-enhance-config__inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.ai00-x-desktop-enhance-config__hint {
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}

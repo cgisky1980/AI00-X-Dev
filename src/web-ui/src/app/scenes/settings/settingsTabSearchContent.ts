@@ -157,6 +157,14 @@ export const SETTINGS_TAB_SEARCH_CONTENT: Record<ConfigTab, readonly SettingsTab
     { ns: 'settings', key: 'taskbar.rows.installed' },
   ],
 
+  'desktop-enhance': [
+    { ns: 'settings', key: 'configCenter.tabs.desktopEnhance' },
+    { ns: 'settings', key: 'configCenter.tabDescriptions.desktopEnhance' },
+    { ns: 'settings', key: 'desktopEnhance.spotlight.title' },
+    { ns: 'settings', key: 'desktopEnhance.quickLook.title' },
+    { ns: 'settings', key: 'desktopEnhance.widgets.title' },
+  ],
+
   'island-assistant': [
     { ns: 'settings', key: 'configCenter.tabs.islandAssistant' },
     { ns: 'settings', key: 'configCenter.tabDescriptions.islandAssistant' },

@@ -28,6 +28,7 @@
       "clickEffect": "鼠标点击特效与吉祥话自定义。",
       "smartDesktop": "桌面替换模式、网格布局与智能桌面功能。",
       "taskbar": "WinRust 顶栏任务栏替换与皮肤配色同步。",
+      "desktopEnhance": "Spotlight 全局搜索热键、桌面文件专区与 QuickLook、桌面小组件说明。",
       "plugins": "桌面插件安装、启用与卸载。",
       "islandAssistant": "灵动岛助手人设、播报偏好与长期偏好。",
       "islandDiagnostics": "只读查看语音意图、TTS 与麦克风状态。",
@@ -65,6 +66,7 @@
       "clickEffect": "鼠标特效",
       "smartDesktop": "智能桌面",
       "taskbar": "任务栏",
+      "desktopEnhance": "桌面增强",
       "plugins": "插件",
       "islandAssistant": "助手",
       "islandDiagnostics": "诊断",
@@ -119,6 +121,35 @@
         "browseFile": "浏览...",
         "browseDir": "选择目录..."
       }
+    }
+  },
+  "desktopEnhance": {
+    "title": "桌面增强",
+    "subtitle": "Spotlight 全局搜索、QuickLook 极速预览、桌面文件专区与桌面小组件。",
+    "windowsOnly": "这些桌面增强能力仅在 Windows 上生效。",
+    "spotlight": {
+      "title": "Spotlight 全局搜索",
+      "description": "按下全局热键唤起居中搜索面板：应用、窗口、系统设置、文件、算式与网页搜索。",
+      "hotkey": "热键",
+      "save": "保存热键",
+      "disable": "关闭热键",
+      "saved": "已更新 Spotlight 热键：{{hotkey}}",
+      "disabled": "已关闭 Spotlight 全局热键",
+      "hotkeyHintLabel": "写法说明",
+      "hotkeyHint": "格式如 Alt+Space、Ctrl+Alt+Space、Ctrl+Shift+F；修饰键支持 Alt/Ctrl/Shift/Win。若安装了 WinRust 并启用 rust-search（默认同为 Alt+Space），建议改为 Ctrl+Alt+Space 或关闭本热键以避免冲突。"
+    },
+    "quickLook": {
+      "title": "桌面文件专区与 QuickLook",
+      "description": "桌面选中文件后：空格或鼠标中键打开/关闭 QuickLook 极速预览，F2 重命名，Ctrl+V 将剪贴板截图保存到桌面。",
+      "shelf": "显示桌面文件专区",
+      "tipsLabel": "使用提示",
+      "tips": "文件专区面板位于桌面右上角，可按 图片/视频/文档/其他 筛选并拖拽排序；QuickLook 支持图片、SVG、视频、音频、文本与代码，其它格式可一键用系统默认程序打开；右上角可折叠为迷你胶囊。"
+    },
+    "widgets": {
+      "title": "桌面小组件",
+      "description": "右键桌面空白选择「添加小组件」可添加组件；双击组件打开控制条切换 S/M/L 尺寸与时钟样式；拖拽组件靠近其它组件会显示呼吸光晕并在松手时自动吸附。",
+      "listLabel": "可用组件",
+      "list": "时钟（数显/翻页/表盘）、农历节气日历、天气、待办、番茄钟、正在播放（系统媒体）、冰箱贴便签、系统监控。"
     }
   },
   "islandAssistant": {

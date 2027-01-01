@@ -15,6 +15,7 @@ import {
   Terminal,
   Volume2,
   Puzzle,
+  Search,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -34,6 +35,7 @@ export type ConfigTab =
   | 'click-effect'
   | 'smart-desktop'
   | 'taskbar'
+  | 'desktop-enhance'
   | 'plugins'
   | 'island-assistant'
   | 'island-diagnostics'
@@ -202,6 +204,13 @@ export const SETTINGS_CATEGORIES: ConfigCategoryDef[] = [
         descriptionKey: 'configCenter.tabDescriptions.taskbar',
         icon: PanelBottom,
         keywords: ['taskbar', 'winrust', 'topbar', 'task bar', 'shell', 'desktop', '任务栏', '桌面美化'],
+      },
+      {
+        id: 'desktop-enhance',
+        labelKey: 'configCenter.tabs.desktopEnhance',
+        descriptionKey: 'configCenter.tabDescriptions.desktopEnhance',
+        icon: Search,
+        keywords: ['spotlight', 'hotkey', 'quicklook', 'shelf', 'widget', 'desktop', 'search', '桌面美化', '全局搜索', '热键', '文件专区', '小组件'],
       },
       {
         id: 'plugins',
