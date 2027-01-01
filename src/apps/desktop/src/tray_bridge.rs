@@ -375,7 +375,7 @@ mod win {
                     restore_region(tray);
                     return Err("未找到系统托盘溢出按钮（可能不是 Windows 11 任务栏）".to_string());
                 };
-                chevron = Some(found_chevron);
+                chevron = Some(found_chevron.clone());
 
                 // 预先裁剪所有溢出窗口（含隐藏的），消除 Explorer 上滑动画闪烁
                 for hwnd in overflow_windows() {
