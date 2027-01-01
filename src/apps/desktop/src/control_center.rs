@@ -164,9 +164,14 @@ fn wifi_snapshot() -> WifiSnapshot {
 
                 let mut networks_ptr: *mut windows::Win32::NetworkManagement::WiFi::WLAN_AVAILABLE_NETWORK_LIST =
                     std::ptr::null_mut();
-                if WlanGetAvailableNetworkList(handle, &guid, 0, None, &mut networks_ptr) == 0
-                    && !networks_ptr.is_null()
-                {
+                let network_status =
+                    WlanGetAvailableNetworkList(handle, &guid, 0, None, &mut networks_ptr);
+                if network_status != 0 {
+                    log::debug!(
+                        "[control_center] WlanGetAvailableNetworkList failed: status={network_status}"
+                    );
+                }
+                if network_status == 0 && !networks_ptr.is_null() {
                     let networks = &*networks_ptr;
                     let total = networks.dwNumberOfItems as usize;
                     let items = std::slice::from_raw_parts(networks.Network.as_ptr(), total);

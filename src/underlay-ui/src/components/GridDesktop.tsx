@@ -16,6 +16,7 @@ import { SystemMonitorWidget } from "@underlay/components/SystemMonitorWidget"
 import { ClockWidget } from "@underlay/components/ClockWidget"
 import { DESKTOP_WIDGETS, DESKTOP_WIDGET_MAP } from "@underlay/components/widgets"
 import { DesktopShelf } from "@underlay/components/DesktopShelf"
+import { WidgetGallery } from "@underlay/components/WidgetGallery"
 import { useGardenWidgetLanguage } from "@underlay/components/useGardenWidgetLanguage"
 import { PluginWidget } from "@underlay/components/PluginWidget"
 import { QL_STATE_EVENT, desktopSelection, toggleQuickLook } from "@underlay/lib/quicklookBridge"
@@ -975,6 +976,7 @@ export function GridDesktop() {
       {tooltipData && <IconTooltip x={tooltipData.x} y={tooltipData.y} label={tooltipData.label} />}
     </ContextMenu>
     <DesktopShelf />
+    <WidgetGallery />
     {renameTarget && (
       <div
         className="desktop-rename no-drag"

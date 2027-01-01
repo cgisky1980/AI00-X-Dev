@@ -596,8 +596,10 @@ pub fn spawn_hotkey_thread(app: AppHandle) {
                 if !current.eq_ignore_ascii_case("off") {
                     if let Some((mods, vk)) = parse_hotkey(&current) {
                         let flags = HOT_KEY_MODIFIERS(mods | MOD_NOREPEAT.0);
-                        if unsafe { RegisterHotKey(None, HOTKEY_ID, flags, vk) }.is_err() {
-                            log::warn!("spotlight hotkey register failed: {current}");
+                        if let Err(error) = unsafe { RegisterHotKey(None, HOTKEY_ID, flags, vk) } {
+                            log::warn!(
+                                "spotlight hotkey register failed: {current}: {error}（可能被其它程序占用）"
+                            );
                         }
                     }
                 }

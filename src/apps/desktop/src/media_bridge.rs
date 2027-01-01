@@ -347,8 +347,9 @@ mod spectrum {
                     peak = magnitude;
                 }
             }
-            // 对数压缩，让低能量段也可见
-            *slot = ((peak / (FFT_SIZE as f32 * 0.5)).max(0.0).ln_1p() / 4.2).clamp(0.0, 1.0);
+            // 对数压缩：1024 点 FFT 的峰值幅度约 0~512，按 ~32 作参考缩放并 ln 压缩，
+            // 使正常音乐响度下频谱条有 0.2~0.9 的可见动态范围。
+            *slot = ((peak / 32.0).max(0.0).ln_1p() / 3.6).clamp(0.0, 1.0);
         }
         let tail = &samples[samples.len().saturating_sub(FFT_SIZE)..];
         let rms = if tail.is_empty() {
@@ -393,13 +394,16 @@ mod spectrum {
             .map_err(|error| format!("format: {error}"))?;
         let channels = format.get_nchannels().max(1) as usize;
         let bits = format.get_bitspersample() as usize;
+        // 事件驱动共享模式（EventsShared）才允许 set_get_eventhandle；此前用
+        // PollingShared 调 set_get_eventhandle 会被 WASAPI 拒绝（0x88890011）。
+        let (_, min_period) = audio_client.get_device_period().unwrap_or((0, 0));
         audio_client
             .initialize_client(
                 &format,
                 &Direction::Capture,
-                &StreamMode::PollingShared {
+                &StreamMode::EventsShared {
                     autoconvert: true,
-                    buffer_duration_hns: 0,
+                    buffer_duration_hns: min_period,
                 },
             )
             .map_err(|error| format!("init loopback: {error}"))?;
@@ -417,6 +421,7 @@ mod spectrum {
         let mut raw: Vec<u8> = Vec::new();
         loop {
             let _ = event.wait_for_event(1000);
+            let mut received_any = false;
             loop {
                 let frames = match capture.get_next_packet_size() {
                     Ok(Some(frames)) if frames > 0 => frames as usize,
@@ -429,6 +434,9 @@ mod spectrum {
                     Ok(value) => value,
                     Err(_) => break,
                 };
+                if frames_read > 0 {
+                    received_any = true;
+                }
                 let length = (frames_read as usize * block_align).min(raw.len());
                 let data = &raw[..length];
                 match bits {
@@ -453,6 +461,14 @@ mod spectrum {
                         }
                     }
                 }
+                if samples.len() > FFT_SIZE * 4 {
+                    let cut = samples.len() - FFT_SIZE * 2;
+                    samples.drain(0..cut);
+                }
+            }
+            if !received_any {
+                // 静音时补零，让频谱自然衰减而不是停在最后一帧
+                samples.resize(samples.len() + FFT_SIZE / 2, 0.0);
                 if samples.len() > FFT_SIZE * 4 {
                     let cut = samples.len() - FFT_SIZE * 2;
                     samples.drain(0..cut);
