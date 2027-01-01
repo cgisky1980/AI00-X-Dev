@@ -56,19 +56,19 @@ fn mili_voice_meta(
         "suqing" => Some(("female_youth/suqing", "苏晴", "female", "youth", MILI_DESC)),
         "linxi" => Some(("female_youth/linxi", "林溪", "female", "youth", MILI_DESC)),
         "luchuan" => Some(("male_youth/luchuan", "陆川", "male", "youth", MILI_DESC)),
-        "yun_jingshu" => Some((
-            "female_youth/yun_jingshu",
-            "云静姝",
+        "tw_female_0026" => Some((
+            "female_youth/tw_female_0026",
+            "台湾女生·0026",
             "female",
             "youth",
-            "女声·青少年，音色柔和细腻 · Qwen3-TTS 教师克隆双语音色 · Apache-2.0",
+            "方言·台湾口音 · 双语音色克隆 · Apache-2.0",
         )),
         _ => None,
     }
 }
 
 /// Cloned FiLM voices discovered offline (engine `/v1/voices` still reports the full set after init).
-const MILI_EXTRA_VOICES: &[&str] = &["yun_jingshu"];
+const MILI_EXTRA_VOICES: &[&str] = &["tw_female_0026"];
 
 fn mili_speakers_for_ids(ids: &[&str]) -> Vec<SpeakerInfo> {
     ids.iter()
