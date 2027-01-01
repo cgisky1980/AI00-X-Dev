@@ -45,7 +45,7 @@ const log = createLogger('Dock')
 
 const POLL_WINDOWS_MS = 1500
 const POLL_STATE_MS = 2000
-const PREVIEW_CLOSE_DELAY_MS = 160
+const PREVIEW_CLOSE_DELAY_MS = 320
 /** 鼠标贴屏幕底边多少物理像素视为「唤出 Dock」。 */
 const REVEAL_TAIL_PX = 10
 const THUMB_MAX_WIDTH = 320
@@ -330,6 +330,8 @@ export const Dock: React.FC = () => {
   const [hoveringDock, setHoveringDock] = useState(false)
   const [peek, setPeek] = useState(false)
   const [previewKey, setPreviewKey] = useState<string | null>(null)
+  const [previewAnchor, setPreviewAnchor] = useState<number | null>(null)
+  const dockRef = useRef<HTMLDivElement | null>(null)
   const [launcherOpen, setLauncherOpen] = useState(false)
   const [clockOpen, setClockOpen] = useState(false)
   const [apps, setApps] = useState<DockAppTarget[] | null>(null)
@@ -589,9 +591,20 @@ export const Dock: React.FC = () => {
   }, [])
 
   const openPreview = useCallback(
-    (key: string) => {
+    (key: string, anchorEl?: HTMLElement | null) => {
       clearCloseTimer()
       setPreviewKey(key)
+      const dock = dockRef.current
+      if (dock && anchorEl) {
+        const iconRect = anchorEl.getBoundingClientRect()
+        const dockRect = dock.getBoundingClientRect()
+        // 预览浮层锚定在悬停图标正上方（窗口坐标换算到 Dock 容器内），并收拢到视口内
+        const viewportCenter = iconRect.left + iconRect.width / 2
+        const halfWidth = 230
+        const maxCenter = Math.max(halfWidth, window.innerWidth - halfWidth)
+        const clampedCenter = Math.min(Math.max(viewportCenter, halfWidth), maxCenter)
+        setPreviewAnchor(clampedCenter - dockRect.left)
+      }
     },
     [clearCloseTimer]
   )
@@ -801,6 +814,7 @@ export const Dock: React.FC = () => {
 
   return (
     <div
+      ref={dockRef}
       className={`ai-dock${visible ? ' no-penetrate' : ' ai-dock--hidden'}`}
       style={{ bottom: dockBottom }}
       role="toolbar"
@@ -810,8 +824,9 @@ export const Dock: React.FC = () => {
       onMouseEnter={() => setHoveringDock(true)}
       onMouseLeave={() => {
         setHoveringDock(false)
-        clearCloseTimer()
-        setPreviewKey(null)
+        // 离开 Dock 不立即关闭预览：留出延迟让鼠标能移动到上方预览浮层，
+        // 进入预览时 onMouseEnter 会取消关闭计时器（修复预览在中路鼠标够不到即消失）。
+        if (previewKey !== null) scheduleClosePreview()
       }}
     >
       <div className="ai-dock__items">
@@ -831,8 +846,11 @@ export const Dock: React.FC = () => {
                   group.windows.length === 0 ? ' ai-dock__item--pinned-only' : ''
                 }`}
                 title={group.displayName}
-                onMouseEnter={() => openPreview(group.key)}
-                onFocus={() => openPreview(group.key)}
+                onMouseEnter={(event) => openPreview(group.key, event.currentTarget)}
+                onFocus={(event) => openPreview(group.key, event.currentTarget)}
+                onMouseLeave={() => {
+                  if (previewKey === group.key) scheduleClosePreview()
+                }}
                 onClick={() => handleIconClick(group)}
               >
                 <AppIconView name={group.displayName} path={group.exePath} className="ai-dock__icon" />
@@ -906,6 +924,7 @@ export const Dock: React.FC = () => {
       {previewGroup && visible && (
         <div
           className="ai-dock__preview no-penetrate"
+          style={previewAnchor !== null ? { left: previewAnchor } : undefined}
           onMouseEnter={clearCloseTimer}
           onMouseLeave={scheduleClosePreview}
         >
@@ -927,7 +946,10 @@ export const Dock: React.FC = () => {
                   type="button"
                   className="ai-dock__preview-thumb-btn"
                   title={win.title}
-                  onClick={() => handleActivate(win.hwnd, false)}
+                  onClick={() => {
+                    handleActivate(win.hwnd, false)
+                    setPreviewKey(null)
+                  }}
                 >
                   <WindowThumbnail hwnd={win.hwnd} minimized={win.isMinimized} />
                 </button>
@@ -936,7 +958,10 @@ export const Dock: React.FC = () => {
                     type="button"
                     className="ai-dock__preview-name-btn"
                     title={win.title}
-                    onClick={() => handleActivate(win.hwnd, false)}
+                    onClick={() => {
+                      handleActivate(win.hwnd, false)
+                      setPreviewKey(null)
+                    }}
                   >
                     <span className="ai-dock__preview-name">{win.title || previewGroup.displayName}</span>
                     {win.isMinimized && (

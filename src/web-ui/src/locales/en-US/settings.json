@@ -161,31 +161,6 @@
       "description": "When off, the island is not rendered and question reminders return to the bottom-left notifications.",
       "label": "Enable dynamic island"
     },
-    "compact": {
-      "title": "Compact widgets",
-      "description": "Place one small widget on each side of the compact pill. Values update live and changes apply instantly across windows.",
-      "left": "Left widget",
-      "right": "Right widget",
-      "city": "Weather city",
-      "cityPlaceholder": "e.g. Beijing / Tokyo",
-      "preview": "Preview",
-      "actions": "Quick actions",
-      "swap": "Swap sides",
-      "reset": "Reset to default",
-      "types": {
-        "none": "None",
-        "date": "Date / weekday",
-        "clock": "Clock",
-        "lunar": "Lunar day",
-        "dayProgress": "Day progress",
-        "net": "Network speed",
-        "battery": "Battery",
-        "cpu": "CPU",
-        "memory": "Memory",
-        "disk": "Disk",
-        "weather": "Weather"
-      }
-    },
     "persona": {
       "title": "Persona",
       "description": "Normal replies use this persona; question narration stays faithful to the original wording.",

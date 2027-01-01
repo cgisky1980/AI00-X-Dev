@@ -66,8 +66,8 @@ mod win {
     use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn, HGDIOBJ};
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_APPS};
     use windows::Win32::UI::WindowsAndMessaging::{
-        AllowSetForegroundWindow, EnumWindows, FindWindowW, GetClassNameW, IsWindowVisible,
-        SetCursorPos, ShowWindow, SW_HIDE, SW_SHOW,
+        AllowSetForegroundWindow, EnumChildWindows, EnumWindows, FindWindowW, GetClassNameW,
+        IsWindowVisible, SetCursorPos, ShowWindow, SW_HIDE, SW_SHOW,
     };
 
     use super::TrayIconInfo;
@@ -75,6 +75,9 @@ mod win {
     const OVERFLOW_CLASS: &str = "TopLevelWindowForOverflowXamlIsland";
     const POPUP_MENU_CLASS: &str = "#32768";
     const NOTIFY_ICON_AUTOMATION_ID: &str = "NotifyItemIcon";
+    const SYSTEM_TRAY_AUTOMATION_ID: &str = "SystemTrayIcon";
+    /// Win11 新版任务栏的 XAML 内容承载子窗口（UIA 树真实所在）。
+    const UIA_BRIDGE_CLASS: &str = "Windows.UI.Composition.DesktopWindowContentBridge";
 
     static BRIDGE_LOCK: Mutex<()> = Mutex::new(());
     static REGIONS_CLIPPED: AtomicBool = AtomicBool::new(false);
@@ -116,6 +119,47 @@ mod win {
         // SAFETY: 只查询顶层任务栏窗口句柄。
         unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok() }
             .filter(|hwnd| !hwnd.is_invalid())
+    }
+
+    /// 枚举窗口下的 `DesktopWindowContentBridge` 子窗口（Win11 任务栏 XAML 内容桥）。
+    fn bridge_windows(parent: HWND) -> Vec<HWND> {
+        struct Ctx {
+            list: Vec<HWND>,
+        }
+        unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
+            // SAFETY: lparam 指向回调期间存活的 Ctx。
+            let ctx = unsafe { &mut *(lparam.0 as *mut Ctx) };
+            if window_class(hwnd) == UIA_BRIDGE_CLASS {
+                ctx.list.push(hwnd);
+            }
+            true.into()
+        }
+        let mut ctx = Ctx { list: Vec::new() };
+        // SAFETY: 枚举子窗口并按内容桥类名筛选。
+        let _ = unsafe {
+            EnumChildWindows(
+                Some(parent),
+                Some(callback),
+                LPARAM((&mut ctx as *mut Ctx) as isize),
+            )
+        };
+        ctx.list
+    }
+
+    /// 一个顶层窗口可能对应多个 UIA 根：顶层自身 + 各内容桥子窗口。
+    /// 新版任务栏（build 26xxx）直接对 Shell_TrayWnd 顶层句柄查询会返回空，
+    /// 必须从 `Windows.UI.Composition.DesktopWindowContentBridge` 子窗口进入。
+    fn uia_roots(uia: &UIAutomation, hwnd: HWND) -> Vec<UIElement> {
+        let mut roots = Vec::new();
+        if let Ok(root) = uia.element_from_handle(Handle::from(hwnd)) {
+            roots.push(root);
+        }
+        for bridge in bridge_windows(hwnd) {
+            if let Ok(root) = uia.element_from_handle(Handle::from(bridge)) {
+                roots.push(root);
+            }
+        }
+        roots
     }
 
     fn overflow_windows() -> Vec<HWND> {
@@ -194,16 +238,33 @@ mod win {
     }
 
     fn find_chevron(uia: &UIAutomation, tray: HWND) -> Option<UIElement> {
-        let root = uia.element_from_handle(Handle::from(tray)).ok()?;
         let condition = uia.create_true_condition().ok()?;
-        let all = root.find_all(TreeScope::Descendants, &condition).ok()?;
-        all.into_iter().find(|element| {
-            if element.get_control_type().ok() != Some(ControlType::Button) {
-                return false;
+        let mut fallback: Option<UIElement> = None;
+        for root in uia_roots(uia, tray) {
+            let Ok(all) = root.find_all(TreeScope::Descendants, &condition) else {
+                continue;
+            };
+            for element in all {
+                if element.get_control_type().ok() != Some(ControlType::Button) {
+                    continue;
+                }
+                let name = element.get_name().unwrap_or_default();
+                if name.contains("显示隐藏的图标")
+                    || name.to_ascii_lowercase().contains("show hidden")
+                {
+                    return Some(element);
+                }
+                if fallback.is_none()
+                    && element
+                        .get_automation_id()
+                        .unwrap_or_default()
+                        .eq_ignore_ascii_case(SYSTEM_TRAY_AUTOMATION_ID)
+                {
+                    fallback = Some(element);
+                }
             }
-            let name = element.get_name().unwrap_or_default();
-            name.contains("显示隐藏的图标") || name.to_ascii_lowercase().contains("show hidden")
-        })
+        }
+        fallback
     }
 
     fn find_notify_button_by_name(
@@ -290,10 +351,14 @@ mod win {
             }
             std::thread::sleep(Duration::from_millis(35));
 
-            let mut chevron = find_chevron(&uia, tray);
-            if chevron.is_none() {
+            // 任务栏显示后 XAML 内容桥子窗口/按钮可能稍晚就绪，短暂轮询重试
+            let mut chevron = None;
+            for _ in 0..8 {
                 std::thread::sleep(Duration::from_millis(25));
                 chevron = find_chevron(&uia, tray);
+                if chevron.is_some() {
+                    break;
+                }
             }
             let Some(chevron) = chevron else {
                 unsafe {
@@ -326,14 +391,15 @@ mod win {
             }
             if let Some(hwnd) = overflow {
                 apply_zero_region(hwnd);
-                // 等待 XAML 溢出项填充
-                if let Ok(root) = uia.element_from_handle(Handle::from(hwnd)) {
-                    for _ in 0..8 {
-                        if !collect_icons_from(&uia, &root, true).is_empty() {
-                            break;
-                        }
-                        std::thread::sleep(Duration::from_millis(10));
+                // 等待 XAML 溢出项填充（真实内容在 DesktopWindowContentBridge 子窗口里）
+                for _ in 0..8 {
+                    let ready = uia_roots(&uia, hwnd)
+                        .iter()
+                        .any(|root| !collect_icons_from(&uia, root, true).is_empty());
+                    if ready {
+                        break;
                     }
+                    std::thread::sleep(Duration::from_millis(10));
                 }
             }
 
@@ -381,20 +447,13 @@ mod win {
     }
 
     fn find_target(session: &OverflowSession, name: &str, is_overflow: bool) -> Option<UIElement> {
-        let prefer_overflow = is_overflow;
-        let roots: Vec<HWND> = if prefer_overflow {
+        let order: [Option<HWND>; 2] = if is_overflow {
             [session.overflow, session.tray]
-                .into_iter()
-                .flatten()
-                .collect()
         } else {
             [session.tray, session.overflow]
-                .into_iter()
-                .flatten()
-                .collect()
         };
-        for hwnd in roots {
-            if let Ok(root) = session.uia.element_from_handle(Handle::from(hwnd)) {
+        for hwnd in order.into_iter().flatten() {
+            for root in uia_roots(&session.uia, hwnd) {
                 if let Some(element) = find_notify_button_by_name(&session.uia, &root, name) {
                     return Some(element);
                 }
@@ -407,15 +466,19 @@ mod win {
         let _lock = lock_bridge();
         let _busy = BusyGuard::new();
         let session = OverflowSession::open()?;
-        let mut icons = Vec::new();
-        if let Some(tray) = session.tray {
-            if let Ok(root) = session.uia.element_from_handle(Handle::from(tray)) {
-                icons.extend(collect_icons_from(&session.uia, &root, false));
-            }
-        }
-        if let Some(overflow) = session.overflow {
-            if let Ok(root) = session.uia.element_from_handle(Handle::from(overflow)) {
-                icons.extend(collect_icons_from(&session.uia, &root, true));
+        let mut icons: Vec<TrayIconInfo> = Vec::new();
+        // 主托盘优先，其次溢出区；跨根节点按名称去重
+        let sources: [(Option<HWND>, bool); 2] = [(session.tray, false), (session.overflow, true)];
+        for (hwnd, is_overflow) in sources {
+            let Some(hwnd) = hwnd else {
+                continue;
+            };
+            for root in uia_roots(&session.uia, hwnd) {
+                for icon in collect_icons_from(&session.uia, &root, is_overflow) {
+                    if !icons.iter().any(|item| item.name == icon.name) {
+                        icons.push(icon);
+                    }
+                }
             }
         }
         drop(session);
