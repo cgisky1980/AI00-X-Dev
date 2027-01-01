@@ -319,6 +319,7 @@ export const Dock: React.FC = () => {
   const [enabled, setEnabled] = useState(false)
   const [pinnedApps, setPinnedApps] = useState<DockAppTarget[]>([])
   const [appearance, setAppearance] = useState<DockAppearance>(DOCK_DEFAULT_APPEARANCE)
+  const [hideTaskbar, setHideTaskbar] = useState(true)
   const [resolvedPaths, setResolvedPaths] = useState<Record<string, string | null>>({})
   const [windows, setWindows] = useState<DockWindowItem[]>([])
   const [screenState, setScreenState] = useState<DockScreenState>({ fullscreen: false, maximized: false })
@@ -329,7 +330,7 @@ export const Dock: React.FC = () => {
   const [launcherOpen, setLauncherOpen] = useState(false)
   const [apps, setApps] = useState<DockAppTarget[] | null>(null)
   const [query, setQuery] = useState('')
-  const [bottomPx, setBottomPx] = useState(8)
+  const [monitor, setMonitor] = useState<DockOverlayMonitor | null>(null)
   const monitorBottomRef = useRef(0)
   const closeTimerRef = useRef<number | null>(null)
 
@@ -346,11 +347,13 @@ export const Dock: React.FC = () => {
       dockApi.getPref(DOCK_PREF_KEYS.enabled).catch(() => null),
       dockApi.getPref(DOCK_PREF_KEYS.pinned).catch(() => null),
       dockApi.getPref(DOCK_PREF_KEYS.appearance).catch(() => null),
-    ]).then(([enabledRaw, pinnedRaw, appearanceRaw]) => {
+      dockApi.getPref(DOCK_PREF_KEYS.hideTaskbar).catch(() => null),
+    ]).then(([enabledRaw, pinnedRaw, appearanceRaw, hideTaskbarRaw]) => {
       if (disposed) return
       setEnabled(parseEnabled(enabledRaw))
       setPinnedApps(parsePinned(pinnedRaw))
       setAppearance(parseAppearance(appearanceRaw))
+      setHideTaskbar(parseEnabled(hideTaskbarRaw))
     })
     listen<{ store: string; key: string; value: string | null }>('kv_changed', (event) => {
       if (event.payload?.store !== 'pref') return
@@ -358,6 +361,7 @@ export const Dock: React.FC = () => {
       if (key === DOCK_PREF_KEYS.enabled) setEnabled(parseEnabled(value))
       else if (key === DOCK_PREF_KEYS.pinned) setPinnedApps(parsePinned(value))
       else if (key === DOCK_PREF_KEYS.appearance) setAppearance(parseAppearance(value))
+      else if (key === DOCK_PREF_KEYS.hideTaskbar) setHideTaskbar(parseEnabled(value))
     })
       .then((fn) => {
         if (disposed) fn()
@@ -448,14 +452,10 @@ export const Dock: React.FC = () => {
   const refreshMonitor = useCallback(() => {
     dockApi
       .overlayMonitor()
-      .then((monitor: DockOverlayMonitor | null) => {
-        if (!monitor) return
-        monitorBottomRef.current = monitor.y + monitor.height
-        const taskbarPhysical = Math.max(0, monitor.y + monitor.height - (monitor.workY + monitor.workHeight))
-        const scale = monitor.scaleFactor || window.devicePixelRatio || 1
-        const gapRaw = getComputedStyle(document.documentElement).getPropertyValue('--size-gap-2')
-        const gapCss = Number.parseFloat(gapRaw) || 8
-        setBottomPx(Math.round(taskbarPhysical / scale) + gapCss)
+      .then((next: DockOverlayMonitor | null) => {
+        if (!next) return
+        setMonitor(next)
+        monitorBottomRef.current = next.y + next.height
       })
       .catch(() => {})
   }, [])
@@ -466,6 +466,25 @@ export const Dock: React.FC = () => {
     window.addEventListener('resize', refreshMonitor)
     return () => window.removeEventListener('resize', refreshMonitor)
   }, [supported, enabled, refreshMonitor])
+
+  // --- 系统任务栏隐藏 / 恢复：Dock 贴底替代任务栏（关闭、卸载、退出时恢复） ---
+  useEffect(() => {
+    if (!supported) return
+    const shouldHide = enabled && hideTaskbar
+    void dockApi
+      .setTaskbarHidden(shouldHide)
+      .then(() => {
+        // 任务栏隐藏会改变工作区（释放 48px 预留），稍后重取显示器几何
+        window.setTimeout(refreshMonitor, 250)
+        window.setTimeout(refreshMonitor, 900)
+      })
+      .catch((error) => log.debug('set taskbar hidden failed', { error: String(error) }))
+    return () => {
+      if (shouldHide) {
+        void dockApi.setTaskbarHidden(false).catch(() => {})
+      }
+    }
+  }, [supported, enabled, hideTaskbar, refreshMonitor])
 
   // --- 全局鼠标位置（overlay 线程 30Hz 广播）：贴底唤出判定 ---
   useEffect(() => {
@@ -499,6 +518,22 @@ export const Dock: React.FC = () => {
     supported &&
     enabled &&
     (!autoHide || peek || hoveringDock || previewKey !== null || launcherOpen)
+
+  // Dock 距屏幕底边的距离：
+  // - 隐藏系统任务栏时直接贴底（仅留 --size-gap-2 间距），Dock 取代任务栏位置；
+  // - 保留系统任务栏时按工作区底边避让。
+  const dockBottom = useMemo(() => {
+    const gapRaw =
+      typeof document !== 'undefined'
+        ? getComputedStyle(document.documentElement).getPropertyValue('--size-gap-2')
+        : ''
+    const gapCss = Number.parseFloat(gapRaw) || 8
+    if (!monitor) return gapCss
+    if (enabled && hideTaskbar) return gapCss
+    const taskbarPhysical = Math.max(0, monitor.y + monitor.height - (monitor.workY + monitor.workHeight))
+    const scale = monitor.scaleFactor || window.devicePixelRatio || 1
+    return Math.round(taskbarPhysical / scale) + gapCss
+  }, [monitor, enabled, hideTaskbar])
 
   // 自动隐身时：贴底 / 悬停 Dock 才探出；离开后延迟收回
   useEffect(() => {
@@ -755,7 +790,7 @@ export const Dock: React.FC = () => {
   return (
     <div
       className={`ai-dock${visible ? ' no-penetrate' : ' ai-dock--hidden'}`}
-      style={{ bottom: bottomPx }}
+      style={{ bottom: dockBottom }}
       role="toolbar"
       aria-label={t('dock.label', { defaultValue: 'Dock' })}
       data-icon-scale={appearance.iconScale}

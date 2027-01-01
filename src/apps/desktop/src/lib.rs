@@ -235,6 +235,8 @@ pub async fn run() {
         .manage(api::gesture_api::GestureState::default())
         .setup(move |app| {
             components::initialize();
+            // Dock 隐藏过系统任务栏但上次异常退出：启动时先恢复，避免任务栏永久消失
+            dock::recover_taskbar_if_marked();
             tokio::spawn(embedding::relations::run());
             // 岛内 Computer Use：低频记录最后一个非本应用前台窗口，
             // 用户点开岛输入后仍能定位到刚才在看的窗口。
@@ -530,6 +532,7 @@ pub async fn run() {
             dock::dock_window_thumbnail,
             dock::dock_overlay_monitor,
             dock::dock_resolve_shortcut,
+            dock::dock_set_taskbar_hidden,
             fluid_cursor::fluid_cursor_get_config,
             fluid_cursor::fluid_cursor_set_config,
             fluid_cursor::fluid_cursor_apply_preset,
@@ -1069,6 +1072,9 @@ pub async fn run() {
             usage_stats_top_apps,
             usage_stats_app_daily,
             usage_stats_heatmap,
+            usage_stats_input_summary,
+            usage_stats_key_counts,
+            usage_stats_input_hourly,
             usage_stats_list_app_rules,
             usage_stats_update_app_rule,
             usage_stats_delete_app_rule,

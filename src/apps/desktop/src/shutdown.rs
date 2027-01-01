@@ -29,6 +29,10 @@ pub fn shutdown_app(app: &tauri::AppHandle) {
     crate::api::island_images::shutdown_encoder();
     crate::embedding::relations::pause(true);
     crate::window_template::close_all_app_windows(app);
+    // 流体光标覆盖层：停止会话并恢复系统原生光标槽位
+    crate::fluid_cursor::shutdown();
+    // Dock 隐藏过系统任务栏则恢复，避免退出后桌面没有任务栏
+    crate::dock::restore_taskbar_on_exit();
     crate::underlay::cleanup(app);
     if let Some(win) = app.get_webview_window("underlays") {
         let _ = win.close();

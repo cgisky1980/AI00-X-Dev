@@ -67,6 +67,7 @@ export const DOCK_PREF_KEYS = {
   enabled: 'desktop.dock.enabled',
   pinned: 'desktop.dock.pinned',
   appearance: 'desktop.dock.appearance',
+  hideTaskbar: 'desktop.dock.hideTaskbar',
 } as const
 
 export const dockApi = {
@@ -82,6 +83,7 @@ export const dockApi = {
     invoke<string | null>('dock_window_thumbnail', { hwnd, maxWidth, maxHeight }),
   overlayMonitor: () => invoke<DockOverlayMonitor | null>('dock_overlay_monitor'),
   resolveShortcut: (path: string) => invoke<string | null>('dock_resolve_shortcut', { path }),
+  setTaskbarHidden: (hidden: boolean) => invoke<void>('dock_set_taskbar_hidden', { hidden }),
   launchTarget: (target: DockAppTarget) =>
     invoke<{ status: string; message: string }>('island_launch_target', {
       request: {
