@@ -13,6 +13,8 @@ import { DesktopCategory } from "@underlay/components/DesktopCategory"
 import { DesktopShortcut } from "@underlay/components/DesktopShortcut"
 import { SystemMonitorWidget } from "@underlay/components/SystemMonitorWidget"
 import { ClockWidget } from "@underlay/components/ClockWidget"
+import { DESKTOP_WIDGETS, DESKTOP_WIDGET_MAP } from "@underlay/components/widgets"
+import { useGardenWidgetLanguage } from "@underlay/components/useGardenWidgetLanguage"
 import { PluginWidget } from "@underlay/components/PluginWidget"
 import { isIframeHook } from "@ai00-x/shared"
 import { ItemWrapper } from "@underlay/components/ItemWrapper"
@@ -20,8 +22,17 @@ import { storage } from "@underlay/lib/storage"
 import { PLATFORM_DRAG_EVENT, type PlatformDrag } from "@underlay/lib/physics/PlatformManager"
 import { getDesktopInsets, useDesktopInsets } from "@underlay/desktop/useDesktopInsets"
 
+/** 是否是桌面小组件（系统监控 / 今日专注 / 新增 desktop widgets / 插件组件）。 */
+function isWidgetPath(path: string): boolean {
+  return path === "system-monitor"
+    || path === "clock-widget"
+    || path.startsWith("widget:")
+    || path.startsWith("plugin:")
+}
+
 export function GridDesktop() {
   const { gridItems, updateGridItem, openPath, save, addToGrid, allItems, removeFromGrid, categories, deleteCategory, plugins } = useUnderlayDesktop()
+  const zh = useGardenWidgetLanguage()
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
@@ -39,7 +50,7 @@ export function GridDesktop() {
   }
   const calcGridCols = (width: number) => Math.max(1, Math.floor(width / CELL_PX))
 
-  const [contextMenu, setContextMenu] = useState<{ path: string, locked: boolean, kind: "shortcut" | "category" | "widget", categoryItems?: any[] } | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ path: string, locked: boolean, kind: "shortcut" | "category" | "widget" | "empty", categoryItems?: any[] } | null>(null)
   const [tooltipData, setTooltipData] = useState<{ x: number, y: number, label: string } | null>(null)
   const isReservingRef = useRef(false)
   const isSyncingRef = useRef(false)
@@ -50,7 +61,8 @@ export function GridDesktop() {
     const target = e.target as HTMLElement
     const itemEl = target.closest('.grid-stack-item') as HTMLElement | null
     if (!itemEl || itemEl.dataset.reserved === "true") {
-      setContextMenu(null)
+      // 桌面空白：弹出「添加小组件」组件画廊
+      setContextMenu({ path: "", locked: false, kind: "empty" })
       e.preventDefault()
       e.stopPropagation()
       return
@@ -69,7 +81,7 @@ export function GridDesktop() {
       }
     }
 
-    const isWidget = path === "system-monitor" || path === "clock-widget" || path.startsWith("plugin:")
+    const isWidget = isWidgetPath(path)
     setContextMenu({ path, locked, kind: isCategory ? "category" : (isWidget ? "widget" : "shortcut"), categoryItems })
   }
 
@@ -130,6 +142,68 @@ export function GridDesktop() {
 
       const grid = gridRef.current
 
+      const readNode = (nodeEl: HTMLElement) => {
+        const node = (nodeEl as unknown as { gridstackNode?: { x: number; y: number; w: number; h: number } }).gridstackNode
+        return {
+          x: node?.x ?? parseInt(nodeEl.getAttribute("gs-x") || "0", 10),
+          y: node?.y ?? parseInt(nodeEl.getAttribute("gs-y") || "0", 10),
+          w: node?.w ?? parseInt(nodeEl.getAttribute("gs-w") || "1", 10),
+          h: node?.h ?? parseInt(nodeEl.getAttribute("gs-h") || "1", 10),
+        }
+      }
+      const widgetElements = () => (Array.from(el.querySelectorAll('.grid-stack-item[data-path]')) as HTMLElement[])
+        .filter((node) => isWidgetPath(node.dataset.path || ""))
+      const clearMagnetic = () => {
+        el.querySelectorAll('.grid-stack-item-content.widget-magnetic-target').forEach((node) => node.classList.remove('widget-magnetic-target'))
+      }
+      // 拖拽中：与当前组件相距 ≤1 格的小组件显示呼吸光晕（磁吸目标提示）
+      const markMagneticTargets = (dragged: HTMLElement | null) => {
+        clearMagnetic()
+        if (!dragged) return
+        const draggedPath = dragged.dataset.path || ""
+        if (!draggedPath.startsWith("widget:") && draggedPath !== "system-monitor" && draggedPath !== "clock-widget") return
+        const a = readNode(dragged)
+        for (const other of widgetElements()) {
+          if (other === dragged) continue
+          const b = readNode(other)
+          const gapX = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), 0)
+          const gapY = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h), 0)
+          if (gapX <= 1 && gapY <= 1) {
+            other.querySelector('.grid-stack-item-content')?.classList.add('widget-magnetic-target')
+          }
+        }
+      }
+      // 松手磁吸：拖到另一组件 1 格内时吸附到最近的相邻空位
+      const snapMagnetic = (dragged: HTMLElement) => {
+        const a = readNode(dragged)
+        const cols = grid.getColumn()
+        let best: { x: number; y: number; distance: number } | null = null
+        for (const other of widgetElements()) {
+          if (other === dragged) continue
+          const b = readNode(other)
+          const gapX = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), 0)
+          const gapY = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h), 0)
+          if (gapX > 1 || gapY > 1) continue
+          const candidates = [
+            { x: b.x + b.w, y: b.y },
+            { x: b.x - a.w, y: b.y },
+            { x: b.x, y: b.y + b.h },
+            { x: b.x, y: b.y - a.h },
+          ]
+          for (const candidate of candidates) {
+            if (candidate.x < 0 || candidate.y < 0 || candidate.x + a.w > cols) continue
+            if (candidate.x === a.x && candidate.y === a.y) return
+            if (!grid.isAreaEmpty(candidate.x, candidate.y, a.w, a.h)) continue
+            const distance = Math.abs(candidate.x - a.x) + Math.abs(candidate.y - a.y)
+            if (!best || distance < best.distance) best = { x: candidate.x, y: candidate.y, distance }
+          }
+        }
+        if (best && best.distance > 0 && best.distance <= 2) {
+          grid.update(dragged, { x: best.x, y: best.y })
+          const path = dragged.dataset.path || ""
+          if (path) updateGridItem(path, { x: best.x, y: best.y })
+        }
+      }
       grid.on("drag", (_event, item: HTMLElement) => {
         const id = item.dataset.path
         const content = item.querySelector('.grid-stack-item-content')
@@ -138,8 +212,13 @@ export function GridDesktop() {
             detail: { id, bounds: content.getBoundingClientRect() },
           }))
         }
+        markMagneticTargets(item)
       })
-      grid.on("dragstop", () => window.dispatchEvent(new CustomEvent(PLATFORM_DRAG_EVENT, { detail: null })))
+      grid.on("dragstop", (_event, item: HTMLElement) => {
+        clearMagnetic()
+        window.dispatchEvent(new CustomEvent<PlatformDrag>(PLATFORM_DRAG_EVENT, { detail: null }))
+        if (item && (item.dataset.path || "").startsWith("widget:")) snapMagnetic(item)
+      })
 
       // Keep initial column constant to avoid position drift on resize
       grid.cellHeight(CELL_PX)
@@ -559,6 +638,26 @@ export function GridDesktop() {
                 <ClockWidget />
               </ItemWrapper>
             )
+          } else if (gi.kind === "widget" && gi.path.startsWith("widget:")) {
+            const def = DESKTOP_WIDGET_MAP[gi.path]
+            if (def) {
+              const WidgetComponent = def.Component
+              root.render(
+                <ItemWrapper
+                  className="garden-widget-surface"
+                  color={gi.color}
+                  opacity={gi.opacity}
+                  onColorChange={(c) => updateGridItem(gi.path, { color: c })}
+                  onOpacityChange={(o) => updateGridItem(gi.path, { opacity: o })}
+                >
+                  <WidgetComponent
+                    w={gi.w}
+                    h={gi.h}
+                    onResize={(width, height) => updateGridItem(gi.path, { w: width, h: height })}
+                  />
+                </ItemWrapper>
+              )
+            }
           } else if (gi.kind === "widget" && gi.path.startsWith("plugin:")) {
              const pluginId = gi.path.replace("plugin:", "")
              const plugin = plugins.find(p => p.manifest.id === pluginId)
@@ -633,6 +732,11 @@ export function GridDesktop() {
     updateGridItem(contextMenu.path, { locked: !contextMenu.locked })
   }
 
+  const handleAddWidget = (def: (typeof DESKTOP_WIDGETS)[number]) => {
+    addToGrid(def.path, undefined, { kind: "widget", w: def.defaultW, h: def.defaultH })
+    setContextMenu(null)
+  }
+
   const handleRemove = () => {
     if (!contextMenu) return
     if (contextMenu.kind === "category") {
@@ -675,24 +779,46 @@ export function GridDesktop() {
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-[160px]">
+        {contextMenu?.kind === "empty" && (
+          <>
+            <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
+              {zh ? "添加小组件" : "Add widget"}
+            </div>
+            {DESKTOP_WIDGETS.map((def) => {
+              const WidgetIcon = def.icon
+              const exists = gridItems.some((item) => item.path === def.path)
+              return (
+                <ContextMenuItem
+                  key={def.path}
+                  disabled={exists}
+                  onClick={() => handleAddWidget(def)}
+                >
+                  <WidgetIcon className="w-4 h-4 mr-2" /> {zh ? def.label : def.labelEn}
+                </ContextMenuItem>
+              )
+            })}
+          </>
+        )}
         {contextMenu?.kind === "shortcut" && (
           <ContextMenuItem disabled={!contextMenu} onClick={() => contextMenu && openPath(contextMenu.path)}>
-            <FolderOpen className="w-4 h-4 mr-2" /> 打开
+            <FolderOpen className="w-4 h-4 mr-2" /> {zh ? "打开" : "Open"}
           </ContextMenuItem>
         )}
 
-        <ContextMenuItem disabled={!contextMenu} onClick={handleLock}>
-          {contextMenu?.locked ? <Unlock className="w-4 h-4 mr-2" /> : <Lock className="w-4 h-4 mr-2" />} {contextMenu?.locked ? "解锁" : "锁定"}
-        </ContextMenuItem>
+        {contextMenu && contextMenu.kind !== "empty" && (
+          <ContextMenuItem disabled={!contextMenu} onClick={handleLock}>
+            {contextMenu.locked ? <Unlock className="w-4 h-4 mr-2" /> : <Lock className="w-4 h-4 mr-2" />} {contextMenu.locked ? (zh ? "解锁" : "Unlock") : (zh ? "锁定" : "Lock")}
+          </ContextMenuItem>
+        )}
 
         {contextMenu?.kind === "category" && (
           <>
             <ContextMenuItem disabled={!contextMenu} onClick={handleRemove} className="text-red-600 focus:text-red-700">
-              <Trash2 className="w-4 h-4 mr-2" /> 删除分类
+              <Trash2 className="w-4 h-4 mr-2" /> {zh ? "删除分类" : "Delete category"}
             </ContextMenuItem>
             <ContextMenuSeparator />
             <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
-              分类内容
+              {zh ? "分类内容" : "Category items"}
             </div>
             {contextMenu.categoryItems && contextMenu.categoryItems.length > 0 ? (
               <div className="max-h-[200px] overflow-y-auto">
@@ -709,15 +835,15 @@ export function GridDesktop() {
               </div>
             ) : (
               <div className="px-2 py-1 text-xs text-muted-foreground">
-                (空)
+                {zh ? "(空)" : "(empty)"}
               </div>
             )}
           </>
         )}
 
-        {contextMenu?.kind === "shortcut" && (
+        {(contextMenu?.kind === "shortcut" || contextMenu?.kind === "widget") && (
           <ContextMenuItem disabled={!contextMenu} onClick={handleRemove} className="text-red-600 focus:text-red-700">
-            <Trash2 className="w-4 h-4 mr-2" /> 从桌面删除
+            <Trash2 className="w-4 h-4 mr-2" /> {zh ? "从桌面移除" : "Remove from desktop"}
           </ContextMenuItem>
         )}
       </ContextMenuContent>

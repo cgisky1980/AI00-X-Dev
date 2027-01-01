@@ -14,7 +14,7 @@ import { useI18n } from '@/infrastructure/i18n'
 import { formatPercent, formatSpeed, type IslandWidgetsConfig, type IslandWidgetType } from './islandWidgets'
 import { useIslandSystemStats, type IslandSystemStats } from './islandSystemStats'
 import { useIslandWeather, type IslandWeather } from './islandWeather'
-import { lunarDayLabel } from './lunar'
+import { lunarDayLabel } from '@ai00-x/shared'
 import './IslandCompactWidget.scss'
 
 interface IslandCompactWidgetProps {

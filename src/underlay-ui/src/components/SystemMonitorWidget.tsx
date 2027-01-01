@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Activity, ArrowDown, ArrowUp } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, Battery, BatteryCharging, PlugZap } from "lucide-react";
 import { useGardenWidgetLanguage } from "./useGardenWidgetLanguage";
 import "./GardenWidgets.css";
 
@@ -13,6 +13,11 @@ interface SystemStats {
   gpuMemTotal: number | null;
   netUp: number;
   netDown: number;
+  diskUsage?: number | null;
+  diskTotal?: number | null;
+  batteryPercent?: number | null;
+  batteryCharging?: boolean | null;
+  acPower?: boolean | null;
 }
 
 function formatBytes(bytes: number, decimals = 2) {
@@ -38,6 +43,7 @@ export function SystemMonitorWidget() {
     { label: "GPU", value: stats?.gpuUsage, max: 100 },
     { label: "RAM", value: stats?.memUsage, max: stats?.memTotal, capacity: true },
     { label: "VRAM", value: stats?.gpuMemUsage, max: stats?.gpuMemTotal, capacity: true },
+    { label: zh ? "磁盘" : "Disk", value: stats?.diskUsage, max: stats?.diskTotal, capacity: true },
   ];
 
   return (
@@ -60,6 +66,14 @@ export function SystemMonitorWidget() {
       <footer className="garden-widget-network">
         <span title={zh ? "上传" : "Upload"}><ArrowUp aria-hidden="true" />{stats ? `${formatBytes(stats.netUp, 1)}/s` : "—"}</span>
         <span title={zh ? "下载" : "Download"}><ArrowDown aria-hidden="true" />{stats ? `${formatBytes(stats.netDown, 1)}/s` : "—"}</span>
+        {stats && (stats.batteryPercent != null || stats.acPower != null) ? (
+          <span title={zh ? "电池 / 电源" : "Battery / power"}>
+            {stats.batteryPercent != null
+              ? (stats.batteryCharging ? <BatteryCharging aria-hidden="true" /> : <Battery aria-hidden="true" />)
+              : <PlugZap aria-hidden="true" />}
+            {stats.batteryPercent != null ? `${stats.batteryPercent}%` : "AC"}
+          </span>
+        ) : null}
       </footer>
     </section>
   );

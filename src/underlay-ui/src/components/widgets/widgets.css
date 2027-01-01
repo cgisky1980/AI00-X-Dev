@@ -1,0 +1,597 @@
+/* 桌面小组件（Phase 3）：外壳控制条 + 时钟/日历/天气/待办/番茄钟 + 磁吸高亮 */
+
+.garden-widget.desktop-widget {
+  position: relative;
+  overflow: hidden;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  box-sizing: border-box;
+}
+
+.desktop-widget__subtitle {
+  margin-inline-start: auto;
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: var(--garden-widget-secondary);
+}
+
+.desktop-widget__body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.desktop-widget__bar {
+  position: absolute;
+  inset-inline: var(--spacing-2);
+  inset-block-end: var(--spacing-2);
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+}
+
+.desktop-widget__controls,
+.desktop-widget__sizes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.desktop-widget__sizes {
+  margin-inline-start: auto;
+}
+
+.desktop-widget__bar button,
+.dw-calendar__nav button,
+.dw-weather__city-form button,
+.dw-pomodoro__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--spacing-1) / 2);
+  padding: calc(var(--spacing-1) / 2) var(--spacing-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.desktop-widget__bar button:hover,
+.dw-calendar__nav button:hover,
+.dw-weather__city-form button:hover,
+.dw-pomodoro__action:hover {
+  border-color: var(--color-accent-500);
+  color: var(--color-accent-500);
+}
+
+.desktop-widget__bar button.is-active,
+.dw-calendar__nav button[aria-pressed='true'] {
+  border-color: var(--color-accent-500);
+  color: var(--color-accent-500);
+  background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+}
+
+.desktop-widget__bar svg,
+.dw-calendar__nav svg,
+.dw-pomodoro__action svg {
+  width: var(--spacing-3);
+  height: var(--spacing-3);
+}
+
+.dw-widget-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--spacing-2);
+  font-size: var(--font-size-xs);
+  text-align: center;
+  color: var(--garden-widget-secondary);
+}
+
+/* ---------- 时钟 ---------- */
+
+.dw-clock {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+}
+
+.dw-clock__time {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-5xl);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--garden-widget-text);
+}
+
+.dw-clock__seconds {
+  margin-inline-start: var(--spacing-1);
+  font-size: var(--font-size-lg);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-clock__date {
+  font-size: var(--font-size-sm);
+  color: var(--garden-widget-text);
+}
+
+.dw-clock__lunar {
+  font-size: var(--font-size-xs);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-clock--flip {
+  gap: var(--spacing-2);
+}
+
+.dw-clock__flip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.dw-clock__flip-card {
+  display: grid;
+  place-items: center;
+  min-width: var(--spacing-16);
+  padding: var(--spacing-1) var(--spacing-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--garden-track);
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-4xl);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--garden-widget-text);
+}
+
+.dw-clock__flip-sep {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xl);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-clock__flip-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--font-size-xs);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-clock__flip-seconds {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-sm);
+  color: var(--garden-widget-text);
+}
+
+.dw-clock__analog {
+  flex: 1;
+  width: 100%;
+  max-width: 160px;
+  min-height: 0;
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 1;
+}
+
+.dw-clock__dial {
+  fill: var(--garden-track);
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+}
+
+.dw-clock__tick {
+  stroke: color-mix(in oklab, currentColor 36%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.dw-clock__hour {
+  stroke: var(--garden-widget-text);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.dw-clock__minute {
+  stroke: var(--garden-widget-text);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.dw-clock__second {
+  stroke: var(--color-accent-500);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.dw-clock__cap {
+  fill: var(--color-accent-500);
+}
+
+.dw-clock__analog-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--spacing-1) / 2);
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-xs);
+  color: var(--garden-widget-secondary);
+}
+
+/* ---------- 农历节气日历 ---------- */
+
+.dw-calendar {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  font-size: var(--font-size-xs);
+}
+
+.dw-calendar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.dw-calendar__title {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--garden-widget-text);
+}
+
+.dw-calendar__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing-1) / 2);
+}
+
+.dw-calendar__nav button {
+  padding: calc(var(--spacing-1) / 2);
+}
+
+.dw-calendar__weekdays,
+.dw-calendar__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: calc(var(--spacing-1) / 2);
+}
+
+.dw-calendar__weekdays {
+  font-size: var(--font-size-2xs);
+  text-align: center;
+  color: var(--garden-widget-secondary);
+}
+
+.dw-calendar__grid {
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.dw-calendar__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--spacing-1) / 4);
+  min-height: var(--spacing-8);
+  border-radius: var(--radius-sm);
+  line-height: 1.05;
+}
+
+.dw-calendar__cell--blank {
+  min-height: 0;
+}
+
+.dw-calendar__cell b {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--garden-widget-text);
+}
+
+.dw-calendar__cell small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-2xs);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-calendar__cell.is-term small {
+  color: var(--color-accent-500);
+}
+
+.dw-calendar__cell.is-today {
+  background: color-mix(in oklab, var(--color-accent-500) 16%, transparent);
+}
+
+.dw-calendar__cell.is-today b {
+  color: var(--color-accent-500);
+}
+
+/* ---------- 天气 ---------- */
+
+.dw-weather {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.dw-weather__now {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+
+.dw-weather__now strong {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-5xl);
+  line-height: 1;
+  color: var(--garden-widget-text);
+}
+
+.dw-weather__now-meta {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-1) / 2);
+  font-size: var(--font-size-sm);
+  color: var(--garden-widget-text);
+}
+
+.dw-weather__now-meta small {
+  font-size: var(--font-size-xs);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-weather__details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  font-size: var(--font-size-xs);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-weather__details span {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing-1) / 2);
+}
+
+.dw-weather__details svg {
+  width: var(--spacing-3);
+  height: var(--spacing-3);
+}
+
+.dw-weather__daily {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: calc(var(--spacing-1) / 2);
+  font-size: var(--font-size-xs);
+}
+
+.dw-weather__daily li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: calc(var(--spacing-1) / 2) var(--spacing-2);
+  border-radius: var(--radius-sm);
+  background: var(--garden-track);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-weather__daily small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dw-weather__daily b {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--garden-widget-text);
+}
+
+.dw-weather__city-form {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.dw-weather__city-form input {
+  width: 96px;
+  padding: calc(var(--spacing-1) / 2) var(--spacing-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+}
+
+/* ---------- 待办 ---------- */
+
+.dw-todo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dw-todo__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: calc(var(--spacing-1) / 2);
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.dw-todo__item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+}
+
+.dw-todo__item:hover {
+  background: var(--garden-track);
+}
+
+.dw-todo__check {
+  flex: none;
+  width: var(--spacing-4);
+  height: var(--spacing-4);
+  padding: 0;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.dw-todo__check:hover {
+  border-color: var(--color-accent-500);
+  background: color-mix(in oklab, var(--color-accent-500) 18%, transparent);
+}
+
+.dw-todo__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--garden-widget-text);
+}
+
+.dw-todo__due {
+  flex: none;
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-2xs);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-todo__due.is-overdue {
+  color: var(--color-error);
+}
+
+/* ---------- 番茄钟 ---------- */
+
+.dw-pomodoro {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+
+.dw-pomodoro__time {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-5xl);
+  line-height: 1;
+  color: var(--garden-widget-text);
+}
+
+.dw-pomodoro__bar {
+  width: 100%;
+  height: var(--spacing-1);
+  border-radius: var(--radius-full);
+  background: var(--garden-track);
+  overflow: hidden;
+}
+
+.dw-pomodoro__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent-500);
+}
+
+.dw-pomodoro__meta {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-1);
+  font-size: var(--font-size-xs);
+  text-align: center;
+  color: var(--garden-widget-secondary);
+}
+
+.dw-pomodoro__action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- 磁吸目标呼吸光晕 ---------- */
+
+.grid-stack-item-content.widget-magnetic-target {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent-500) 55%, transparent);
+  animation: widgetMagneticBreath 1.2s ease-in-out infinite;
+}
+
+@keyframes widgetMagneticBreath {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent-500) 28%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent-500) 62%, transparent);
+  }
+}
+
+html[data-motion='reduced'] .grid-stack-item-content.widget-magnetic-target {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-stack-item-content.widget-magnetic-target {
+    animation: none;
+  }
+}
