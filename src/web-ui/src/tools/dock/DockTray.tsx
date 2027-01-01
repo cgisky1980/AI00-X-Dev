@@ -5,7 +5,7 @@
  * 时钟：前端每秒刷新；点击展开月历面板（由 Dock 统一管理 open 状态以维持自动隐身）。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react'
 import { createLogger } from '@/shared/utils/logger'
 import { trayApi, type TrayIconInfo } from './trayApi'
 
@@ -66,10 +66,11 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
         type="button"
         className="ai-dock__tray-btn ai-dock__tray-toggle"
         title={expanded ? '收起系统托盘' : '展开系统托盘'}
+        aria-label={expanded ? '收起系统托盘' : '展开系统托盘'}
         aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
       >
-        »
+        <ChevronUp aria-hidden="true" />
       </button>
       {expanded &&
         icons.map((icon) => (
@@ -140,7 +141,7 @@ export const DockClock: React.FC<DockClockProps> = ({ open, onOpenChange }) => {
   }, [viewMonth])
 
   const timeText = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`
-  const dateText = `${now.getMonth() + 1}月${now.getDate()}日`
+  const dateText = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`
   const fullText = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[now.getDay()]} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`
 
   const shiftMonth = useCallback((delta: number) => {

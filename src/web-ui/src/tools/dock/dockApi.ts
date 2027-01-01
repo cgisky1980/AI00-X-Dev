@@ -55,6 +55,17 @@ export interface DockAppearance {
   showLauncher: boolean
 }
 
+/** 系统状态水滴快照（输入法 / 音量 / Wi-Fi / 电池）。 */
+export interface DockStatusSnapshot {
+  ime: 'zh' | 'ja' | 'ko' | 'en' | string
+  volume: number | null
+  muted: boolean | null
+  wifiSupported: boolean
+  wifiConnected: boolean | null
+  batteryPercent: number | null
+  batteryCharging: boolean | null
+}
+
 export const DOCK_DEFAULT_APPEARANCE: DockAppearance = {
   iconScale: 'standard',
   autoHide: true,
@@ -94,4 +105,11 @@ export const dockApi = {
     }),
   getPref: (key: string) => invoke<string | null>('pref_get', { key }),
   setPref: (key: string, value: string) => invoke<void>('pref_set', { key, value }),
+  statusSnapshot: () => invoke<DockStatusSnapshot>('dock_status_snapshot'),
+  openStart: () => invoke<void>('dock_open_start'),
+  openTaskView: () => invoke<void>('dock_open_task_view'),
+  openNotifications: () => invoke<void>('dock_open_notifications'),
+  showDesktop: () => invoke<void>('dock_show_desktop'),
+  toggleIme: () => invoke<void>('dock_toggle_ime'),
+  openTaskManager: () => invoke<void>('dock_open_task_manager'),
 }

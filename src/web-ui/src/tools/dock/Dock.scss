@@ -1,40 +1,35 @@
-// Dock 底栏（Windows 专属，overlay 层浮层）。
+// 水滴任务栏（Windows 专属 overlay 浮层）。
+// 五段独立水滴：按 1600 画板比例 222 / 388 / 246 / 212 / 440 分配宽度，高 68，间隙 12。
 // 颜色/间距/字号/层级全部走 design-system token；浮层允许 backdrop-blur（规范：仅浮层可玻璃）。
 
 .ai-dock {
-  // 图标/按钮尺寸档（data-icon-scale 覆盖）
-  --dock-item-size: var(--size-gap-12);
-  --dock-icon-size: var(--size-gap-8);
+  --dock-h: calc(var(--size-gap-14) + var(--size-gap-3));
+  --dock-item-size: var(--size-gap-10);
+  --dock-icon-size: var(--size-gap-7);
 
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-chrome-overlay);
   display: flex;
-  align-items: center;
-  gap: var(--size-gap-1);
-  padding: var(--size-gap-2) var(--size-gap-3);
-  border-radius: var(--size-radius-2xl);
-  border: 1px solid var(--border-subtle);
-  background: color-mix(in oklab, var(--color-bg-overlay) 78%, transparent);
-  box-shadow: var(--shadow-2xl);
-  backdrop-filter: blur(24px) saturate(1.35);
-  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  align-items: stretch;
+  gap: var(--size-gap-3);
+  width: min(1600px, calc(100vw - var(--size-gap-6)));
+  height: var(--dock-h);
   color: var(--color-text-primary);
   user-select: none;
-  pointer-events: auto;
   transition:
     transform var(--motion-base) var(--easing-standard),
     opacity var(--motion-base) var(--easing-standard);
 
   &[data-icon-scale='compact'] {
-    --dock-item-size: var(--size-gap-10);
+    --dock-item-size: var(--size-gap-8);
     --dock-icon-size: var(--size-gap-6);
   }
 
   &[data-icon-scale='large'] {
-    --dock-item-size: var(--size-gap-14);
-    --dock-icon-size: var(--size-gap-10);
+    --dock-item-size: calc(var(--size-gap-10) + var(--size-gap-1));
+    --dock-icon-size: var(--size-gap-8);
   }
 
   &--hidden {
@@ -44,13 +39,178 @@
   }
 }
 
+// ---- 水滴本体（独立轮廓 + 上缘微光 + 软阴影；缝隙透出桌面） ----
+
+.ai-dock-drop {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--size-gap-3);
+  border: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
+  border-radius: calc(var(--dock-h) / 2);
+  background: color-mix(in oklab, var(--color-bg-overlay) 74%, transparent);
+  box-shadow:
+    0 10px 28px color-mix(in oklab, var(--color-bg-base) 62%, transparent),
+    inset 0 1px 0 color-mix(in oklab, var(--color-text-primary) 16%, transparent);
+  backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  pointer-events: auto;
+
+  &--system {
+    flex: 222 1 0;
+  }
+
+  &--apps {
+    flex: 388 1 0;
+  }
+
+  &--ai {
+    flex: 246 1 0;
+    justify-content: center;
+    gap: var(--size-gap-2);
+    border-color: color-mix(in oklab, var(--color-accent-500) 26%, transparent);
+    color: var(--color-text-primary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      border-color var(--motion-fast) var(--easing-standard),
+      background-color var(--motion-fast) var(--easing-standard);
+
+    svg {
+      width: var(--size-gap-6);
+      height: var(--size-gap-6);
+      flex: none;
+    }
+
+    &:hover {
+      border-color: color-mix(in oklab, var(--color-accent-500) 55%, transparent);
+      background: color-mix(in oklab, var(--color-accent-500) 12%, transparent);
+    }
+  }
+
+  &--tray {
+    flex: 212 1 0;
+    gap: 0;
+  }
+
+  &--status {
+    flex: 440 1 0;
+    gap: var(--size-gap-1);
+    padding-right: var(--size-gap-2);
+  }
+}
+
+.ai-dock__ai-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// ---- 通用图标按钮（开始 / 任务视图 / 状态区） ----
+
+.ai-dock__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: calc(var(--size-gap-8) + var(--size-gap-1));
+  height: calc(var(--size-gap-8) + var(--size-gap-1));
+  padding: 0;
+  border: none;
+  border-radius: var(--size-radius-lg);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--easing-standard),
+    color var(--motion-fast) var(--easing-standard),
+    transform 90ms var(--easing-standard);
+
+  svg {
+    width: calc(var(--size-gap-5) - var(--size-gap-0-5));
+    height: calc(var(--size-gap-5) - var(--size-gap-0-5));
+  }
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 1px;
+  }
+}
+
+.ai-dock__start {
+  color: var(--color-text-primary);
+}
+
+// ---- 1 开始 / 搜索 / 任务视图 ----
+
+.ai-dock__search {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1-5);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: calc(var(--size-gap-8) + var(--size-gap-1));
+  padding: 0 var(--size-gap-3);
+  border: none;
+  border-radius: var(--size-radius-full);
+  background: color-mix(in oklab, var(--color-text-primary) 8%, transparent);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--easing-standard),
+    color var(--motion-fast) var(--easing-standard);
+
+  svg {
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+    flex: none;
+  }
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-text-primary) 14%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 1px;
+  }
+}
+
+.ai-dock__search-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// ---- 2 固定与运行窗口 ----
+
 .ai-dock__items {
   display: flex;
   align-items: center;
   gap: var(--size-gap-1);
-  max-width: 72vw;
-  // 不做滚动裁剪：悬停放大（scale 1.22）的图标需要向上溢出条体
-  overflow: visible;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .ai-dock__item {
@@ -72,37 +232,21 @@
 
   &:hover,
   &.ai-dock__item--hovered {
-    background: color-mix(in oklab, var(--color-text-primary) 9%, transparent);
-    transform: translateY(var(--motion-lift));
+    background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
   }
 
   &:active {
-    transform: translateY(0) scale(0.96);
+    transform: scale(0.95);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 1px;
   }
 
   &.ai-dock__item--active {
-    background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+    background: color-mix(in oklab, var(--color-accent-500) 12%, transparent);
   }
-}
-
-// 光标靠近图标时的邻域放大（纯 CSS :has，无逐帧 JS；reduced-motion 下面关闭）
-.ai-dock[data-magnify='true'] .ai-dock__item {
-  transform-origin: center bottom;
-}
-
-.ai-dock[data-magnify='true'] .ai-dock__item:hover {
-  transform: translateY(var(--motion-lift)) scale(1.22);
-  z-index: var(--z-decoration);
-}
-
-.ai-dock[data-magnify='true'] .ai-dock__item:hover + .ai-dock__item,
-.ai-dock[data-magnify='true'] .ai-dock__item:has(+ .ai-dock__item:hover) {
-  transform: translateY(var(--motion-lift)) scale(1.1);
-}
-
-.ai-dock[data-magnify='true'] .ai-dock__item:hover + .ai-dock__item + .ai-dock__item,
-.ai-dock[data-magnify='true'] .ai-dock__item:has(+ .ai-dock__item + .ai-dock__item:hover) {
-  transform: translateY(var(--motion-lift)) scale(1.04);
 }
 
 .ai-dock__icon {
@@ -122,7 +266,7 @@
   border-radius: var(--size-radius-base);
   background: var(--color-accent-500);
   color: var(--color-accent-foreground);
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-sm);
   font-weight: 600;
   pointer-events: none;
 }
@@ -149,24 +293,26 @@
 
 .ai-dock__indicator {
   position: absolute;
-  bottom: 3px;
+  bottom: 2px;
   left: 50%;
   width: var(--size-gap-1);
   height: var(--size-gap-1);
   border-radius: var(--size-radius-full);
   background: var(--color-text-muted);
-  transform: translateX(-50%) scale(0.75);
+  transform: translateX(-50%);
   opacity: 0.7;
   transition:
-    transform var(--motion-fast) var(--easing-standard),
+    width var(--motion-fast) var(--easing-standard),
+    height var(--motion-fast) var(--easing-standard),
     background-color var(--motion-fast) var(--easing-standard),
     opacity var(--motion-fast) var(--easing-standard);
   pointer-events: none;
 }
 
 .ai-dock__item--active .ai-dock__indicator {
+  width: var(--size-gap-4);
+  height: 3px;
   background: var(--color-accent-500);
-  transform: translateX(-50%) scale(1.15);
   opacity: 1;
 }
 
@@ -175,52 +321,294 @@
 }
 
 .ai-dock__empty {
-  padding: var(--size-gap-2) var(--size-gap-3);
-  font-size: var(--font-size-sm);
+  padding: 0 var(--size-gap-3);
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   white-space: nowrap;
 }
 
-.ai-dock__divider {
-  width: 1px;
-  height: var(--size-gap-8);
-  background: var(--border-subtle);
-  flex: 0 0 auto;
+// ---- 4 系统托盘（箭头管溢出 + 按需展开的固定图标） ----
+
+.ai-dock__tray {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
-.ai-dock__apps-btn {
+.ai-dock__tray-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: var(--size-gap-10);
-  height: var(--size-gap-10);
+  width: calc(var(--size-gap-8) + var(--size-gap-1));
+  height: calc(var(--size-gap-8) + var(--size-gap-1));
   padding: 0;
   border: none;
-  border-radius: var(--size-radius-lg);
+  border-radius: var(--size-radius-base);
   background: transparent;
   color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
   cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--easing-standard),
-    color var(--motion-fast) var(--easing-standard),
-    transform var(--motion-fast) var(--easing-standard);
+    color var(--motion-fast) var(--easing-standard);
 
   svg {
-    width: var(--size-gap-5);
-    height: var(--size-gap-5);
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
   }
 
   &:hover {
     background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
     color: var(--color-text-primary);
-    transform: translateY(var(--motion-lift));
   }
 
-  &.ai-dock__apps-btn--active {
-    color: var(--color-accent-500);
-    background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+  &:active {
+    transform: scale(0.94);
   }
+}
+
+.ai-dock__tray-toggle {
+  color: var(--color-text-primary);
+}
+
+// ---- 5 系统状态 ----
+
+.ai-dock__ime {
+  width: var(--size-gap-10);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  letter-spacing: 0.02em;
+}
+
+.ai-dock__status-icon {
+  width: var(--size-gap-8);
+  height: var(--size-gap-8);
+
+  svg {
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+  }
+
+  &.is-off {
+    color: var(--color-text-muted);
+  }
+}
+
+.ai-dock__battery {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--size-gap-1) / 2);
+  flex: 0 0 auto;
+  height: var(--size-gap-8);
+  padding: 0 var(--size-gap-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+
+  svg {
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+  }
+}
+
+.ai-dock__battery-percent {
+  line-height: 1;
+}
+
+.ai-dock__status-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: var(--size-gap-5);
+  margin: 0 var(--size-gap-1);
+  background: var(--border-subtle);
+}
+
+.ai-dock__showdesktop {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--size-gap-4);
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 2px;
+    width: 4px;
+    height: var(--size-gap-7);
+    border-radius: var(--size-radius-full);
+    background: color-mix(in oklab, var(--color-text-primary) 40%, transparent);
+    transform: translateY(-50%);
+    transition:
+      background-color var(--motion-fast) var(--easing-standard),
+      height var(--motion-fast) var(--easing-standard);
+  }
+
+  &:hover::after,
+  &:focus-visible::after {
+    height: var(--size-gap-8);
+    background: var(--color-accent-500);
+  }
+}
+
+// ---- 时钟 + 日历浮层 ----
+
+.ai-dock__clock-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.ai-dock__clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-gap-0-5);
+  padding: calc(var(--size-gap-1) / 2) var(--size-gap-2);
+  border: none;
+  border-radius: var(--size-radius-base);
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--easing-standard);
+
+  &:hover,
+  &.ai-dock__clock--active {
+    background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 1px;
+  }
+}
+
+.ai-dock__clock-time {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.ai-dock__clock-date {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-2xs);
+  line-height: 1.1;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.ai-dock__calendar {
+  position: absolute;
+  bottom: calc(100% + var(--size-gap-3));
+  right: 0;
+  z-index: var(--z-chrome-popup);
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-2);
+  width: 280px;
+  padding: var(--size-gap-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--size-radius-xl);
+  background: color-mix(in oklab, var(--color-bg-overlay) 84%, transparent);
+  box-shadow: var(--shadow-2xl);
+  backdrop-filter: blur(28px) saturate(1.4);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  animation: ai-dock-enter var(--motion-fast) var(--easing-decelerate);
+}
+
+.ai-dock__calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-gap-2);
+}
+
+.ai-dock__calendar-title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.ai-dock__calendar-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-gap-7);
+  height: var(--size-gap-7);
+  padding: 0;
+  border: none;
+  border-radius: var(--size-radius-base);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+
+  svg {
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+  }
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
+    color: var(--color-text-primary);
+  }
+}
+
+.ai-dock__calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: calc(var(--size-gap-1) / 2);
+  text-align: center;
+}
+
+.ai-dock__calendar-weekday {
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-muted);
+  padding: calc(var(--size-gap-1) / 2) 0;
+}
+
+.ai-dock__calendar-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  border-radius: var(--size-radius-base);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+
+  &--empty {
+    visibility: hidden;
+  }
+
+  &--today {
+    background: var(--color-accent-500);
+    color: var(--color-accent-foreground);
+    font-weight: 700;
+  }
+}
+
+.ai-dock__calendar-time {
+  padding-top: var(--size-gap-1);
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-tertiary);
+  text-align: center;
 }
 
 // ---- 右键菜单（Radix portal 渲染到 body，抬到浮层之上并纳入命中区） ----
@@ -241,7 +629,7 @@ body .ai-dock__menu {
 
 .ai-dock__preview {
   position: absolute;
-  bottom: calc(100% + var(--size-gap-2));
+  bottom: calc(100% + var(--size-gap-3));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -437,409 +825,67 @@ body .ai-dock__menu {
   }
 }
 
-// ---- 应用启动面板（毛玻璃浮层，含固定图钉） ----
-
-.ai-dock__launcher {
-  position: absolute;
-  bottom: calc(100% + var(--size-gap-2));
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-gap-2);
-  width: min(420px, 80vw);
-  max-height: 60vh;
-  padding: var(--size-gap-3);
-  border-radius: var(--size-radius-xl);
-  border: 1px solid var(--border-subtle);
-  background: color-mix(in oklab, var(--color-bg-overlay) 86%, transparent);
-  box-shadow: var(--shadow-2xl);
-  backdrop-filter: blur(28px) saturate(1.4);
-  -webkit-backdrop-filter: blur(28px) saturate(1.4);
-  animation: ai-dock-enter var(--motion-fast) var(--easing-decelerate);
-  pointer-events: auto;
-}
-
-.ai-dock__launcher-search {
-  display: flex;
-  align-items: center;
-  gap: var(--size-gap-2);
-  padding: var(--size-gap-2) var(--size-gap-3);
-  border-radius: var(--size-radius-base);
-  border: 1px solid var(--border-subtle);
-  background: color-mix(in oklab, var(--color-bg-sunken) 60%, transparent);
-  color: var(--color-text-muted);
-
-  svg {
-    width: var(--size-gap-4);
-    height: var(--size-gap-4);
-    flex: 0 0 auto;
-  }
-}
-
-.ai-dock__launcher-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-base);
-
-  &::placeholder {
-    color: var(--color-text-muted);
-  }
-}
-
-.ai-dock__launcher-count {
-  flex: 0 0 auto;
-  font-size: var(--font-size-xxs);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
-
-.ai-dock__launcher-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-gap-0-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-y: auto;
-}
-
-.ai-dock__launcher-empty {
-  padding: var(--size-gap-3);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  text-align: center;
-}
-
-.ai-dock__launcher-row {
-  display: flex;
-  align-items: center;
-  gap: var(--size-gap-1);
-}
-
-.ai-dock__launcher-item {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--size-gap-2);
-  padding: var(--size-gap-2);
-  border: none;
-  border-radius: var(--size-radius-base);
-  background: transparent;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-sm);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--motion-fast) var(--easing-standard);
-
-  &:hover {
-    background: color-mix(in oklab, var(--color-text-primary) 9%, transparent);
-  }
-}
-
-.ai-dock__launcher-pin {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--size-gap-6);
-  height: var(--size-gap-6);
-  padding: 0;
-  border: none;
-  border-radius: var(--size-radius-base);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast) var(--easing-standard),
-    color var(--motion-fast) var(--easing-standard);
-
-  svg {
-    width: var(--size-gap-4);
-    height: var(--size-gap-4);
-  }
-
-  &:hover {
-    background: color-mix(in oklab, var(--color-text-primary) 12%, transparent);
-    color: var(--color-text-primary);
-  }
-
-  &.ai-dock__launcher-pin--active {
-    color: var(--color-accent-500);
-  }
-}
-
-.ai-dock__launcher-icon {
-  flex: 0 0 auto;
-  width: var(--size-gap-6);
-  height: var(--size-gap-6);
-  object-fit: contain;
-  border-radius: var(--size-radius-sm);
-}
-
-.ai-dock__launcher-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-dock__launcher-system {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--size-gap-2);
-  margin-top: var(--size-gap-1);
-  padding: var(--size-gap-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--size-radius-base);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast) var(--easing-standard),
-    color var(--motion-fast) var(--easing-standard);
-
-  svg {
-    width: var(--size-gap-4);
-    height: var(--size-gap-4);
-  }
-
-  &:hover {
-    background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
-    color: var(--color-accent-500);
-  }
-}
-
-// ---- 系统托盘图标 + 时钟（接管任务栏后的功能补全） ----
-
-.ai-dock__tray {
-  display: flex;
-  align-items: center;
-  gap: var(--size-gap-1);
-  flex: 0 0 auto;
-  max-width: 220px;
-  overflow: hidden;
-  padding-left: var(--size-gap-2);
-  margin-left: var(--size-gap-1);
-  border-left: 1px solid var(--border-subtle);
-}
-
-.ai-dock__tray-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--size-gap-7);
-  height: var(--size-gap-7);
-  padding: 0;
-  border: none;
-  border-radius: var(--size-radius-base);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast) var(--easing-standard),
-    color var(--motion-fast) var(--easing-standard);
-
-  &:hover {
-    background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-    color: var(--color-text-primary);
-  }
-
-  &:active {
-    transform: scale(0.94);
-  }
-}
-
-.ai-dock__clock-wrap {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-}
-
-.ai-dock__clock {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 0;
-  padding: var(--size-gap-1) var(--size-gap-2);
-  border: none;
-  border-radius: var(--size-radius-base);
-  background: transparent;
-  color: var(--color-text-primary);
-  line-height: 1.15;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast) var(--easing-standard),
-    color var(--motion-fast) var(--easing-standard);
-
-  &:hover,
-  &.ai-dock__clock--active {
-    background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-  }
-}
-
-.ai-dock__clock-time {
-  font-family: var(--font-family-mono);
-  font-size: var(--font-size-base);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-}
-
-.ai-dock__clock-date {
-  font-size: var(--font-size-xxs);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-
-.ai-dock__calendar {
-  position: absolute;
-  bottom: calc(100% + var(--size-gap-2));
-  right: var(--size-gap-2);
-  width: 264px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-gap-2);
-  padding: var(--size-gap-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--size-radius-xl);
-  background: color-mix(in oklab, var(--color-bg-overlay) 86%, transparent);
-  box-shadow: var(--shadow-2xl);
-  backdrop-filter: blur(28px) saturate(1.4);
-  -webkit-backdrop-filter: blur(28px) saturate(1.4);
-  animation: ai-dock-pop var(--motion-fast) var(--easing-decelerate);
-  pointer-events: auto;
-}
-
-.ai-dock__calendar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--size-gap-2);
-}
-
-.ai-dock__calendar-title {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.ai-dock__calendar-nav {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--size-gap-6);
-  height: var(--size-gap-6);
-  padding: 0;
-  border: none;
-  border-radius: var(--size-radius-base);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-
-  svg {
-    width: var(--size-gap-4);
-    height: var(--size-gap-4);
-  }
-
-  &:hover {
-    background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-    color: var(--color-text-primary);
-  }
-}
-
-.ai-dock__calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: var(--size-gap-1);
-  text-align: center;
-}
-
-.ai-dock__calendar-weekday {
-  padding: var(--size-gap-1) 0;
-  font-size: var(--font-size-xxs);
-  color: var(--color-text-muted);
-}
-
-.ai-dock__calendar-day {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  border-radius: var(--size-radius-full);
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-primary);
-
-  &.ai-dock__calendar-day--today {
-    background: var(--color-accent-500);
-    color: var(--color-accent-foreground);
-    font-weight: 600;
-  }
-}
-
-.ai-dock__calendar-time {
-  padding-top: var(--size-gap-2);
-  border-top: 1px solid var(--border-subtle);
-  text-align: center;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-@keyframes ai-dock-pop {
-  from {
-    opacity: 0;
-    transform: translateY(var(--size-gap-1));
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes ai-dock-enter {
   from {
     opacity: 0;
     transform: translate(-50%, var(--size-gap-2));
   }
-
   to {
     opacity: 1;
     transform: translate(-50%, 0);
   }
 }
 
-// 减少动态效果：只留颜色变化
-html[data-motion='reduced'] .ai-dock,
-html[data-motion='reduced'] .ai-dock__item,
-html[data-motion='reduced'] .ai-dock__apps-btn {
-  transition: none;
+// ---- 紧凑适配（遵守“禁止整条等比缩小”：先藏次要文案，保持图标尺寸） ----
+
+@media (max-width: 1180px) {
+  .ai-dock {
+    gap: var(--size-gap-2);
+    width: calc(100vw - var(--size-gap-4));
+  }
+
+  .ai-dock-drop {
+    padding: 0 var(--size-gap-2);
+  }
+
+  .ai-dock__search {
+    flex: 0 0 auto;
+    width: calc(var(--size-gap-8) + var(--size-gap-1));
+    padding: 0;
+    justify-content: center;
+  }
+
+  .ai-dock__search-label,
+  .ai-dock__ai-label,
+  .ai-dock__clock-date,
+  .ai-dock__battery-percent {
+    display: none;
+  }
 }
 
-html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:hover,
-html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:hover + .ai-dock__item,
-html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:has(+ .ai-dock__item:hover),
-html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:hover + .ai-dock__item + .ai-dock__item,
-html[data-motion='reduced'] .ai-dock[data-magnify='true'] .ai-dock__item:has(+ .ai-dock__item + .ai-dock__item:hover) {
-  transform: none;
+@media (max-width: 900px) {
+  .ai-dock__taskview,
+  .ai-dock__status-sep {
+    display: none;
+  }
+
+  .ai-dock-drop--ai {
+    justify-content: center;
+  }
 }
 
-html[data-motion='reduced'] .ai-dock__preview,
-html[data-motion='reduced'] .ai-dock__launcher {
-  animation: none;
+@media (prefers-reduced-motion: reduce) {
+  .ai-dock,
+  .ai-dock-drop,
+  .ai-dock__btn,
+  .ai-dock__item,
+  .ai-dock__indicator,
+  .ai-dock__showdesktop::after {
+    transition: none;
+  }
+
+  .ai-dock__calendar,
+  .ai-dock__preview {
+    animation: none;
+  }
 }

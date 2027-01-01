@@ -54,6 +54,21 @@ pub struct DockOverlayMonitor {
     pub scale_factor: f64,
 }
 
+/// 系统状态水滴（输入法 / 网络 / 音量 / 电池）快照。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockStatusSnapshot {
+    /// 当前输入语言："zh" | "ja" | "ko" | "en"。
+    pub ime: String,
+    /// 系统音量 0..=100；不可用时为 None。
+    pub volume: Option<f32>,
+    pub muted: Option<bool>,
+    pub wifi_supported: bool,
+    pub wifi_connected: Option<bool>,
+    pub battery_percent: Option<u8>,
+    pub battery_charging: Option<bool>,
+}
+
 // ---------------------------------------------------------------------------
 // Tauri commands
 // ---------------------------------------------------------------------------
@@ -148,6 +163,48 @@ pub async fn dock_resolve_shortcut(path: String) -> Option<String> {
         .unwrap_or(None)
 }
 
+/// 系统状态水滴快照：输入法语言 / 音量 / Wi-Fi / 电池。
+#[tauri::command]
+pub async fn dock_status_snapshot() -> Result<DockStatusSnapshot, String> {
+    Ok(status_snapshot().await)
+}
+
+/// 打开系统开始菜单（模拟 Win 键）。
+#[tauri::command]
+pub async fn dock_open_start() -> Result<(), String> {
+    open_start()
+}
+
+/// 打开任务视图 / 虚拟桌面（Win+Tab）。
+#[tauri::command]
+pub async fn dock_open_task_view() -> Result<(), String> {
+    open_task_view()
+}
+
+/// 打开系统通知中心（Win+N）。
+#[tauri::command]
+pub async fn dock_open_notifications() -> Result<(), String> {
+    open_notifications()
+}
+
+/// 显示 / 恢复桌面（Win+D）。
+#[tauri::command]
+pub async fn dock_show_desktop() -> Result<(), String> {
+    show_desktop()
+}
+
+/// 切换输入法（Win+Space）。
+#[tauri::command]
+pub async fn dock_toggle_ime() -> Result<(), String> {
+    toggle_ime()
+}
+
+/// 打开任务管理器。
+#[tauri::command]
+pub async fn dock_open_task_manager() -> Result<(), String> {
+    open_task_manager()
+}
+
 // ---------------------------------------------------------------------------
 // Windows implementation
 // ---------------------------------------------------------------------------
@@ -189,7 +246,7 @@ mod imp {
         SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_CLOSE, WS_EX_TOOLWINDOW,
     };
 
-    use super::{DockOverlayMonitor, DockScreenState, DockWindowItem};
+    use super::{DockOverlayMonitor, DockScreenState, DockStatusSnapshot, DockWindowItem};
 
     /// Dock 最多保留的窗口数（同应用多窗口都保留，供聚合与预览）。
     const MAX_DOCK_WINDOWS: usize = 80;
@@ -902,12 +959,142 @@ mod imp {
             }
         }
     }
+
+    // ── 水滴任务栏：系统入口与状态 ─────────────────────────────────────
+
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        keybd_event, GetKeyboardLayout, KEYEVENTF_KEYUP, VK_LWIN, VK_N,
+    };
+
+    fn send_lwin() {
+        // SAFETY: 向系统发送 Win 键按下/抬起，打开开始菜单。
+        unsafe {
+            keybd_event(VK_LWIN.0 as u8, 0, Default::default(), 0);
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
+
+    fn send_win_combo(vk: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) {
+        // SAFETY: 发送 Win + vk 组合键（按下 → 抬起，最后释放 Win 防止粘连）。
+        unsafe {
+            keybd_event(VK_LWIN.0 as u8, 0, Default::default(), 0);
+            std::thread::sleep(std::time::Duration::from_millis(12));
+            keybd_event(vk.0 as u8, 0, Default::default(), 0);
+            std::thread::sleep(std::time::Duration::from_millis(18));
+            keybd_event(vk.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+            keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
+
+    pub(super) fn open_start() -> Result<(), String> {
+        send_lwin();
+        Ok(())
+    }
+
+    pub(super) fn open_task_view() -> Result<(), String> {
+        send_win_combo(windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB);
+        Ok(())
+    }
+
+    pub(super) fn open_notifications() -> Result<(), String> {
+        send_win_combo(VK_N);
+        Ok(())
+    }
+
+    pub(super) fn show_desktop() -> Result<(), String> {
+        send_win_combo(windows::Win32::UI::Input::KeyboardAndMouse::VK_D);
+        Ok(())
+    }
+
+    pub(super) fn toggle_ime() -> Result<(), String> {
+        send_win_combo(windows::Win32::UI::Input::KeyboardAndMouse::VK_SPACE);
+        Ok(())
+    }
+
+    pub(super) fn open_task_manager() -> Result<(), String> {
+        std::process::Command::new("taskmgr.exe")
+            .spawn()
+            .map_err(|error| format!("打开任务管理器失败：{error}"))?;
+        Ok(())
+    }
+
+    fn ime_language() -> String {
+        // SAFETY: 只读前台窗口线程的键盘布局。
+        unsafe {
+            let fg = GetForegroundWindow();
+            let tid = if fg.is_invalid() {
+                0
+            } else {
+                GetWindowThreadProcessId(fg, None)
+            };
+            let hkl = GetKeyboardLayout(tid);
+            if hkl.is_invalid() {
+                return "en".to_string();
+            }
+            let lang_id = (hkl.0 as usize & 0xFFFF) as u16;
+            match lang_id & 0x3FF {
+                0x04 => "zh".to_string(),
+                0x11 => "ja".to_string(),
+                0x12 => "ko".to_string(),
+                _ => "en".to_string(),
+            }
+        }
+    }
+
+    fn battery_status() -> (Option<u8>, Option<bool>) {
+        // SAFETY: 只读系统电源状态。
+        unsafe {
+            let mut status = SYSTEM_POWER_STATUS::default();
+            if GetSystemPowerStatus(&mut status).is_err() {
+                return (None, None);
+            }
+            // BatteryFlag = 128 表示无电池；BatteryLifePercent = 255 表示未知。
+            if status.BatteryFlag == 128 || status.BatteryLifePercent == 255 {
+                return (None, None);
+            }
+            (
+                Some(status.BatteryLifePercent.min(100)),
+                Some(status.BatteryFlag & 8 != 0),
+            )
+        }
+    }
+
+    pub(super) async fn status_snapshot() -> DockStatusSnapshot {
+        let (volume, muted, wifi_supported, wifi_connected) =
+            match crate::control_center::control_center_snapshot().await {
+                Ok(snapshot) => (
+                    snapshot.volume,
+                    snapshot.muted,
+                    snapshot.wifi_supported,
+                    snapshot.wifi_connected,
+                ),
+                Err(_) => (None, None, false, None),
+            };
+        let (battery_percent, battery_charging) = tokio::task::spawn_blocking(battery_status)
+            .await
+            .unwrap_or((None, None));
+        let ime = tokio::task::spawn_blocking(ime_language)
+            .await
+            .unwrap_or_else(|_| "en".to_string());
+        DockStatusSnapshot {
+            ime,
+            volume,
+            muted,
+            wifi_supported,
+            wifi_connected,
+            battery_percent,
+            battery_charging,
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
 use imp::{
-    activate_window, app_icon, close_window, list_windows, minimize_window, overlay_monitor,
-    resolve_shortcut, screen_state, window_thumbnail,
+    activate_window, app_icon, close_window, list_windows, minimize_window, open_notifications,
+    open_start, open_task_manager, open_task_view, overlay_monitor, resolve_shortcut, screen_state,
+    show_desktop, status_snapshot, toggle_ime, window_thumbnail,
 };
 
 // ---------------------------------------------------------------------------
@@ -960,4 +1147,47 @@ fn overlay_monitor(_app: &tauri::AppHandle) -> Option<DockOverlayMonitor> {
 #[cfg(not(target_os = "windows"))]
 fn resolve_shortcut(_path: &str) -> Option<String> {
     None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_start() -> Result<(), String> {
+    Err("Dock 仅支持 Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_task_view() -> Result<(), String> {
+    Err("Dock 仅支持 Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_notifications() -> Result<(), String> {
+    Err("Dock 仅支持 Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn show_desktop() -> Result<(), String> {
+    Err("Dock 仅支持 Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn toggle_ime() -> Result<(), String> {
+    Err("Dock 仅支持 Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_task_manager() -> Result<(), String> {
+    Err("Dock 仅支持 Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+async fn status_snapshot() -> DockStatusSnapshot {
+    DockStatusSnapshot {
+        ime: "en".to_string(),
+        volume: None,
+        muted: None,
+        wifi_supported: false,
+        wifi_connected: None,
+        battery_percent: None,
+        battery_charging: None,
+    }
 }

@@ -390,6 +390,20 @@
     "pinnedCount": "{{n}} pinned",
     "minimizeAll": "Minimize all",
     "closeAll": "Close all",
-    "systemManager": "System Manager"
+    "systemManager": "System Manager",
+    "start": "Start",
+    "search": "Search",
+    "taskView": "Task view",
+    "aiWorkbench": "Ai00-X workspace",
+    "controlCenter": "Control center",
+    "ime": "Input method",
+    "wifi": "Network",
+    "volume": "Volume",
+    "battery": "Battery",
+    "notifications": "Notifications",
+    "showDesktop": "Show desktop",
+    "taskManager": "Task Manager",
+    "taskbarSettings": "Taskbar settings",
+    "restoreTaskbar": "Restore Windows taskbar"
   }
 }

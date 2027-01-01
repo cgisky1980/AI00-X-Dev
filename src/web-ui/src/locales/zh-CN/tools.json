@@ -390,6 +390,20 @@
     "pinnedCount": "已固定 {{n}} 个",
     "minimizeAll": "全部最小化",
     "closeAll": "全部关闭",
-    "systemManager": "系统管理器"
+    "systemManager": "系统管理器",
+    "start": "开始",
+    "search": "搜索",
+    "taskView": "任务视图",
+    "aiWorkbench": "Ai00-X 工作台",
+    "controlCenter": "控制中心",
+    "ime": "输入法",
+    "wifi": "网络",
+    "volume": "音量",
+    "battery": "电池",
+    "notifications": "通知",
+    "showDesktop": "显示桌面",
+    "taskManager": "任务管理器",
+    "taskbarSettings": "任务栏设置",
+    "restoreTaskbar": "恢复 Windows 任务栏"
   }
 }
