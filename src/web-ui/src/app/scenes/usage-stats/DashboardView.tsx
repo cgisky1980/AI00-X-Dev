@@ -19,7 +19,7 @@
 
 import { motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Boxes, Layers3, Monitor, Moon, Timer } from 'lucide-react';
+import { Boxes, Keyboard, Layers3, Monitor, Moon, MousePointerClick, Route, Timer } from 'lucide-react';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
 import {
@@ -31,6 +31,7 @@ import {
 import type {
   Category,
   DaySummary,
+  InputSummary,
   TimelineItem,
   TopAppItem,
   TrendItem,
@@ -47,6 +48,13 @@ import {
   periodWindow,
   weekdayShortLabels,
 } from './shared/rangeReadModel';
+import {
+  formatCompact,
+  formatDistance,
+  lapsFromPx,
+  pagesFromKeys,
+  pxToMeters,
+} from './shared/inputReadModel';
 import { useIconThemeColors } from './shared/useIconThemeColors';
 import { useCountUp } from './shared/useCountUp';
 import HourlyActivityChart from './shared/HourlyActivityChart';
@@ -117,6 +125,7 @@ const DashboardView: React.FC = () => {
     days: [],
     trends: [],
   });
+  const [inputToday, setInputToday] = useState<InputSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hourlyMode, setHourlyMode] = useState<HourlyActivityChartMode>('total');
@@ -128,7 +137,7 @@ const DashboardView: React.FC = () => {
       const today = todayDateStr();
       const yesterday = daysAgoDateStr(1);
       const week = periodWindow('week', new Date());
-      const [s, ys, tl, ta, cats, wt] = await Promise.all([
+      const [s, ys, tl, ta, cats, wt, input] = await Promise.all([
         usageStatsApi.daySummary(),
         usageStatsApi.daySummary(yesterday).catch(() => null),
         usageStatsApi.timeline(),
@@ -137,6 +146,7 @@ const DashboardView: React.FC = () => {
           .catch(() => [] as TopAppItem[]),
         usageStatsApi.listCategories().catch(() => [] as Category[]),
         usageStatsApi.trends(week.start, week.end).catch(() => [] as TrendItem[]),
+        usageStatsApi.inputSummary(today, today).catch(() => null),
       ]);
       setSummary(s);
       setYesterdaySummary(ys);
@@ -144,6 +154,7 @@ const DashboardView: React.FC = () => {
       setTopApps(ta);
       setCategories(cats);
       setWeekData({ days: week.days, trends: wt });
+      setInputToday(input);
     } catch (e) {
       log.error('Failed to load dashboard data', e);
       setError(String(e));
@@ -286,6 +297,14 @@ const DashboardView: React.FC = () => {
         : t('usageStats.dayDeltaSame', { defaultValue: 'Same as yesterday' });
   const visibleCategoryDist = buildFocusCategoryDist(categoryDist, focusCategoryLimit);
 
+  const nf = new Intl.NumberFormat(locale);
+  const inputKeys = inputToday?.total_keys ?? 0;
+  const inputClicks = inputToday
+    ? inputToday.clicks_left + inputToday.clicks_right + inputToday.clicks_middle
+    : 0;
+  const inputMeters = pxToMeters(inputToday?.mouse_px ?? 0);
+  const inputHasData = inputKeys > 0 || inputClicks > 0 || inputMeters > 0.01;
+
   return (
     <div className="qp-dashboard">
       <QuietPageHeader
@@ -341,6 +360,53 @@ const DashboardView: React.FC = () => {
           </strong>
         </div>
       </section>
+
+      {/* Input strip: keys / clicks / cursor distance (Echo home style) */}
+      {inputHasData && (
+        <section className="qp-dash-stats qp-dash-input">
+          <div className="qp-dash-stats__item">
+            <span className="qp-dash-stats__label">
+              <Keyboard size={13} />
+              {t('usageStats.todayKeys', { defaultValue: 'Keys today' })}
+            </span>
+            <strong className="qp-dash-stats__value">{nf.format(inputKeys)}</strong>
+            <span className="qp-dash-stats__note">
+              {t('usageStats.keysConversion', {
+                defaultValue: '≈ {{pages}} pages of manuscript',
+                pages: formatCompact(pagesFromKeys(inputKeys)),
+              })}
+            </span>
+          </div>
+          <div className="qp-dash-stats__item">
+            <span className="qp-dash-stats__label">
+              <MousePointerClick size={13} />
+              {t('usageStats.todayClicks', { defaultValue: 'Clicks today' })}
+            </span>
+            <strong className="qp-dash-stats__value">{nf.format(inputClicks)}</strong>
+            <span className="qp-dash-stats__note">
+              {t('usageStats.clicksBreakdown', {
+                defaultValue: 'Left {{left}} · Right {{right}} · Middle {{middle}}',
+                left: nf.format(inputToday?.clicks_left ?? 0),
+                right: nf.format(inputToday?.clicks_right ?? 0),
+                middle: nf.format(inputToday?.clicks_middle ?? 0),
+              })}
+            </span>
+          </div>
+          <div className="qp-dash-stats__item">
+            <span className="qp-dash-stats__label">
+              <Route size={13} />
+              {t('usageStats.todayMouse', { defaultValue: 'Mouse today' })}
+            </span>
+            <strong className="qp-dash-stats__value">{formatDistance(inputMeters)}</strong>
+            <span className="qp-dash-stats__note">
+              {t('usageStats.mouseConversion', {
+                defaultValue: '≈ {{laps}} laps of a 400m track',
+                laps: formatCompact(lapsFromPx(inputToday?.mouse_px ?? 0), 2),
+              })}
+            </span>
+          </div>
+        </section>
+      )}
 
       {/* Row: top apps | this week */}
       <div className="qp-dash-grid qp-dash-grid--2">

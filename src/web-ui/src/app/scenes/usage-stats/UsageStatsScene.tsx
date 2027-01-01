@@ -20,6 +20,7 @@ import {
   Calendar,
   Boxes,
   FileText,
+  Keyboard,
   Settings as SettingsIcon,
   Loader2,
   AlertTriangle,
@@ -43,17 +44,19 @@ import {
 import DashboardView from './DashboardView';
 import HistoryView from './HistoryView';
 import DataTrendsView from './DataTrendsView';
+import InputStatsView from './InputStatsView';
 import ReportView from './ReportView';
 import './UsageStatsScene.scss';
 
 const log = createLogger('UsageStatsScene');
 
-type TabId = 'today' | 'history' | 'data' | 'report' | 'apps' | 'settings';
+type TabId = 'today' | 'history' | 'data' | 'input' | 'report' | 'apps' | 'settings';
 
 const TABS: { id: TabId; icon: typeof BarChart3 }[] = [
   { id: 'today', icon: Clock },
   { id: 'history', icon: Calendar },
   { id: 'data', icon: BarChart3 },
+  { id: 'input', icon: Keyboard },
   { id: 'report', icon: FileText },
   { id: 'apps', icon: Boxes },
   { id: 'settings', icon: SettingsIcon },
@@ -94,6 +97,7 @@ const UsageStatsScene: React.FC = () => {
         {activeTab === 'today' && <DashboardView />}
         {activeTab === 'history' && <HistoryView />}
         {activeTab === 'data' && <DataTrendsView />}
+        {activeTab === 'input' && <InputStatsView />}
         {activeTab === 'report' && <ReportView />}
         {activeTab === 'apps' && <AppsView />}
         {activeTab === 'settings' && <SettingsView />}

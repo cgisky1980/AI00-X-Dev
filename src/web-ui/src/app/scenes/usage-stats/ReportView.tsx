@@ -16,8 +16,12 @@ import {
   Clock3,
   Download,
   FileText,
+  Keyboard,
   Monitor,
   Moon,
+  Mouse,
+  MousePointerClick,
+  Route,
   Timer,
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
@@ -29,6 +33,7 @@ import {
 import type {
   AppDailyItem,
   HeatmapCell,
+  InputSummary,
   TopAppItem,
   TrendItem,
 } from '@/infrastructure/api/usageStatsApi';
@@ -54,6 +59,14 @@ import {
   weekdayShortLabels,
 } from './shared/rangeReadModel';
 import type { PeriodKind } from './shared/rangeReadModel';
+import {
+  formatCompact,
+  formatDistance,
+  lapsFromPx,
+  pagesFromKeys,
+  pxToMeters,
+  screensFromWheel,
+} from './shared/inputReadModel';
 
 const log = createLogger('ReportView');
 
@@ -73,6 +86,7 @@ const ReportView: React.FC = () => {
   const [appDaily, setAppDaily] = useState<AppDailyItem[]>([]);
   const [topApps, setTopApps] = useState<TopAppItem[]>([]);
   const [heatmap, setHeatmap] = useState<HeatmapCell[]>([]);
+  const [inputSummary, setInputSummary] = useState<InputSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -85,18 +99,20 @@ const ReportView: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [tr, prevTr, daily, ta, hm] = await Promise.all([
+      const [tr, prevTr, daily, ta, hm, input] = await Promise.all([
         usageStatsApi.trends(window.start, window.end),
         usageStatsApi.trends(window.prevStart, window.prevEnd),
         usageStatsApi.appDaily(window.start, window.end),
         usageStatsApi.topApps(window.start, window.end, 12),
         usageStatsApi.heatmap(window.start, window.end).catch(() => [] as HeatmapCell[]),
+        usageStatsApi.inputSummary(window.start, window.end).catch(() => null),
       ]);
       setTrends(tr);
       setPrevTrends(prevTr);
       setAppDaily(daily);
       setTopApps(ta);
       setHeatmap(hm);
+      setInputSummary(input);
     } catch (e) {
       log.error('Failed to load report data', e);
       setError(String(e));
@@ -165,6 +181,7 @@ const ReportView: React.FC = () => {
     [trends],
   );
 
+  const nfReport = new Intl.NumberFormat(locale);
   const rangeLabel = formatPeriodRangeLabel(period, window, locale);
   const atCurrentPeriod = isCurrentPeriod(period, anchor);
   const periodLabel =
@@ -500,6 +517,91 @@ const ReportView: React.FC = () => {
           <section className="qp-report__section">
             <h2 className="qp-report__section-title">
               <span className="qp-report__section-index">04</span>
+              {t('usageStats.reportKeyboardSection', {
+                defaultValue: 'Keyboard & mouse',
+              })}
+            </h2>
+            {inputSummary &&
+            (inputSummary.total_keys > 0 ||
+              inputSummary.clicks_left + inputSummary.clicks_right + inputSummary.clicks_middle >
+                0 ||
+              inputSummary.mouse_px > 0) ? (
+              <div className="qp-report__metrics qp-report__metrics--four">
+                <div className="qp-report__metric">
+                  <span className="qp-report__metric-label">
+                    <Keyboard size={12} />
+                    {t('usageStats.totalKeys', { defaultValue: 'Total keystrokes' })}
+                  </span>
+                  <strong className="qp-report__metric-value">
+                    {nfReport.format(inputSummary.total_keys)}
+                  </strong>
+                  <span className="qp-report__metric-note">
+                    {t('usageStats.keysConversion', {
+                      defaultValue: '≈ {{pages}} pages of manuscript',
+                      pages: formatCompact(pagesFromKeys(inputSummary.total_keys)),
+                    })}
+                  </span>
+                </div>
+                <div className="qp-report__metric">
+                  <span className="qp-report__metric-label">
+                    <MousePointerClick size={12} />
+                    {t('usageStats.totalClicks', { defaultValue: 'Total clicks' })}
+                  </span>
+                  <strong className="qp-report__metric-value">
+                    {nfReport.format(
+                      inputSummary.clicks_left +
+                        inputSummary.clicks_right +
+                        inputSummary.clicks_middle,
+                    )}
+                  </strong>
+                  <span className="qp-report__metric-note">
+                    {t('usageStats.clicksBreakdown', {
+                      defaultValue: 'Left {{left}} · Right {{right}} · Middle {{middle}}',
+                      left: nfReport.format(inputSummary.clicks_left),
+                      right: nfReport.format(inputSummary.clicks_right),
+                      middle: nfReport.format(inputSummary.clicks_middle),
+                    })}
+                  </span>
+                </div>
+                <div className="qp-report__metric">
+                  <span className="qp-report__metric-label">
+                    <Mouse size={12} />
+                    {t('usageStats.wheelLabel', { defaultValue: 'Wheel' })}
+                  </span>
+                  <strong className="qp-report__metric-value">
+                    {nfReport.format(inputSummary.wheel)}
+                  </strong>
+                  <span className="qp-report__metric-note">
+                    {t('usageStats.wheelConversion', {
+                      defaultValue: '≈ {{screens}} screens of web pages',
+                      screens: formatCompact(screensFromWheel(inputSummary.wheel)),
+                    })}
+                  </span>
+                </div>
+                <div className="qp-report__metric">
+                  <span className="qp-report__metric-label">
+                    <Route size={12} />
+                    {t('usageStats.mouseDistance', { defaultValue: 'Mouse distance' })}
+                  </span>
+                  <strong className="qp-report__metric-value">
+                    {formatDistance(pxToMeters(inputSummary.mouse_px))}
+                  </strong>
+                  <span className="qp-report__metric-note">
+                    {t('usageStats.mouseConversion', {
+                      defaultValue: '≈ {{laps}} laps of a 400m track',
+                      laps: formatCompact(lapsFromPx(inputSummary.mouse_px), 2),
+                    })}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="qp-report__empty">{emptyLine}</p>
+            )}
+          </section>
+
+          <section className="qp-report__section">
+            <h2 className="qp-report__section-title">
+              <span className="qp-report__section-index">05</span>
               {t('usageStats.reportSummarySection', { defaultValue: 'Summary' })}
             </h2>
             {summaryLines.length > 0 ? (
