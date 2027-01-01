@@ -35,10 +35,10 @@ import {
   buildTopKeys,
   formatCompact,
   formatDistance,
+  formatPagesFromKeys,
   inputRange,
   keyCountMap,
   lapsFromPx,
-  pagesFromKeys,
   pxToMeters,
   screensFromWheel,
 } from './shared/inputReadModel';
@@ -188,7 +188,7 @@ const InputStatsView: React.FC = () => {
               <span className="qp-data__summary-note">
                 {t('usageStats.keysConversion', {
                   defaultValue: '≈ {{pages}} pages of manuscript',
-                  pages: formatCompact(pagesFromKeys(totalKeys)),
+                  pages: formatPagesFromKeys(totalKeys),
                 })}
               </span>
             </div>

@@ -62,8 +62,8 @@ import type { PeriodKind } from './shared/rangeReadModel';
 import {
   formatCompact,
   formatDistance,
+  formatPagesFromKeys,
   lapsFromPx,
-  pagesFromKeys,
   pxToMeters,
   screensFromWheel,
 } from './shared/inputReadModel';
@@ -538,7 +538,7 @@ const ReportView: React.FC = () => {
                   <span className="qp-report__metric-note">
                     {t('usageStats.keysConversion', {
                       defaultValue: '≈ {{pages}} pages of manuscript',
-                      pages: formatCompact(pagesFromKeys(inputSummary.total_keys)),
+                      pages: formatPagesFromKeys(inputSummary.total_keys),
                     })}
                   </span>
                 </div>

@@ -61,6 +61,7 @@ pub mod selection_translate;
 pub mod server;
 pub mod share;
 pub mod system_monitor;
+pub mod taskbar;
 pub mod theme;
 pub mod tool_session;
 pub mod tts;
@@ -235,8 +236,8 @@ pub async fn run() {
         .manage(api::gesture_api::GestureState::default())
         .setup(move |app| {
             components::initialize();
-            // Dock 隐藏过系统任务栏但上次异常退出：启动时先恢复，避免任务栏永久消失
-            dock::recover_taskbar_if_marked();
+            // Dock 接管过系统任务栏但上次异常退出：启动时先恢复，避免任务栏永久消失
+            taskbar::recover_if_marked();
             tokio::spawn(embedding::relations::run());
             // 岛内 Computer Use：低频记录最后一个非本应用前台窗口，
             // 用户点开岛输入后仍能定位到刚才在看的窗口。
@@ -532,7 +533,7 @@ pub async fn run() {
             dock::dock_window_thumbnail,
             dock::dock_overlay_monitor,
             dock::dock_resolve_shortcut,
-            dock::dock_set_taskbar_hidden,
+            taskbar::dock_set_taskbar_hidden,
             fluid_cursor::fluid_cursor_get_config,
             fluid_cursor::fluid_cursor_set_config,
             fluid_cursor::fluid_cursor_apply_preset,
@@ -1187,6 +1188,8 @@ fn setup_panic_hook() {
 
         // 流体光标若已替换系统光标槽位，panic 退出前立即恢复，避免桌面光标残留空白
         crate::fluid_cursor::emergency_restore_cursors();
+        // 任务栏若处于 Dock 接管状态，panic 退出前立即还原，避免桌面没有任务栏
+        crate::taskbar::restore_on_exit();
 
         // Known wry bug: WKWebView.URL() returns nil after navigating to an
         // invalid address, causing url_from_webview to panic on unwrap().

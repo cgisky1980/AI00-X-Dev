@@ -148,26 +148,6 @@ pub async fn dock_resolve_shortcut(path: String) -> Option<String> {
         .unwrap_or(None)
 }
 
-/// 隐藏 / 恢复系统任务栏（Dock 贴底替代任务栏；退出/关闭时恢复）。
-#[tauri::command]
-pub async fn dock_set_taskbar_hidden(hidden: bool) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || set_taskbar_hidden(hidden))
-        .await
-        .map_err(|error| format!("dock taskbar task failed: {error}"))?
-}
-
-/// 应用退出清理：若仍处于隐藏任务栏状态则恢复系统任务栏。
-pub fn restore_taskbar_on_exit() {
-    #[cfg(target_os = "windows")]
-    imp::restore_on_exit();
-}
-
-/// 启动恢复：上次异常退出遗留的隐藏任务栏标记存在时，恢复系统任务栏。
-pub fn recover_taskbar_if_marked() {
-    #[cfg(target_os = "windows")]
-    imp::recover_if_marked();
-}
-
 // ---------------------------------------------------------------------------
 // Windows implementation
 // ---------------------------------------------------------------------------
@@ -178,14 +158,11 @@ mod imp {
     use std::ffi::{c_void, OsString};
     use std::io::Cursor;
     use std::path::Path;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Mutex, OnceLock};
-    use std::time::Duration;
 
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use image::{ImageBuffer, Rgba};
     use tauri::Manager;
-    use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows::Win32::Graphics::Gdi::{
@@ -204,17 +181,12 @@ mod imp {
     use windows::Win32::UI::Shell::PropertiesSystem::{
         IPropertyStore, SHGetPropertyStoreForWindow,
     };
-    use windows::Win32::UI::Shell::{
-        SHAppBarMessage, ABM_SETSTATE, ABS_ALWAYSONTOP, ABS_AUTOHIDE, APPBARDATA,
-    };
     use windows::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumChildWindows, EnumWindows, FindWindowW, GetClassNameW,
-        GetForegroundWindow, GetSystemMetrics, GetTopWindow, GetWindow, GetWindowLongW,
-        GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
-        IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SetForegroundWindow, ShowWindow,
-        SwitchToThisWindow, SystemParametersInfoW, GWL_EXSTYLE, GW_HWNDNEXT, GW_OWNER, SM_CXSCREEN,
-        SM_CYSCREEN, SPIF_SENDCHANGE, SPI_SETWORKAREA, SW_HIDE, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
-        WM_CLOSE, WS_EX_TOOLWINDOW,
+        BringWindowToTop, EnumChildWindows, GetClassNameW, GetForegroundWindow, GetTopWindow,
+        GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+        GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW,
+        SetForegroundWindow, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, GW_HWNDNEXT, GW_OWNER,
+        SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_CLOSE, WS_EX_TOOLWINDOW,
     };
 
     use super::{DockOverlayMonitor, DockScreenState, DockWindowItem};
@@ -646,169 +618,6 @@ mod imp {
             .map(|target| target.to_string_lossy().to_string())
     }
 
-    // ---- 系统任务栏隐藏 / 恢复（Dock 贴底替代任务栏，参考 LucDock SetTaskbarMode） ----
-
-    static TASKBAR_HIDDEN: AtomicBool = AtomicBool::new(false);
-    static TASKBAR_WATCHDOG_RUNNING: AtomicBool = AtomicBool::new(false);
-
-    /// 标记文件：正常退出/恢复时删除；若进程异常退出遗留下来，下次启动据此恢复任务栏。
-    fn taskbar_marker_path() -> Option<std::path::PathBuf> {
-        Some(
-            ai00_x_core::infrastructure::get_path_manager_arc()
-                .user_data_dir()
-                .join(".dock_taskbar_hidden"),
-        )
-    }
-
-    fn write_taskbar_marker(hidden: bool) {
-        let Some(path) = taskbar_marker_path() else {
-            return;
-        };
-        if hidden {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let _ = std::fs::write(&path, b"1");
-        } else {
-            let _ = std::fs::remove_file(&path);
-        }
-    }
-
-    /// 收集主任务栏 `Shell_TrayWnd` 与所有副屏任务栏 `Shell_SecondaryTrayWnd`。
-    unsafe fn tray_windows() -> Vec<HWND> {
-        let mut trays = Vec::new();
-        if let Ok(primary) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) {
-            if !primary.is_invalid() {
-                trays.push(primary);
-            }
-        }
-        struct Search {
-            trays: Vec<HWND>,
-        }
-        unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
-            let search = unsafe { &mut *(lparam.0 as *mut Search) };
-            let mut buffer = [0u16; 128];
-            let len = unsafe { GetClassNameW(hwnd, &mut buffer) };
-            if len > 0 {
-                let class = String::from_utf16_lossy(&buffer[..len as usize]);
-                if class == "Shell_SecondaryTrayWnd" {
-                    search.trays.push(hwnd);
-                }
-            }
-            true.into()
-        }
-        let mut search = Search { trays: Vec::new() };
-        // SAFETY: 只读枚举顶层窗口并记录副屏任务栏句柄。
-        let _ = unsafe {
-            EnumWindows(
-                Some(callback),
-                LPARAM((&mut search as *mut Search) as isize),
-            )
-        };
-        trays.extend(search.trays);
-        trays
-    }
-
-    unsafe fn apply_taskbar_state(hidden: bool) {
-        let trays = tray_windows();
-        let Some(primary) = trays.first().copied() else {
-            return;
-        };
-        let mut abd = APPBARDATA {
-            cbSize: std::mem::size_of::<APPBARDATA>() as u32,
-            hWnd: primary,
-            uCallbackMessage: 0,
-            uEdge: 0,
-            rc: RECT::default(),
-            lParam: LPARAM(if hidden {
-                (ABS_AUTOHIDE | ABS_ALWAYSONTOP) as isize
-            } else {
-                ABS_ALWAYSONTOP as isize
-            }),
-        };
-        // 切换任务栏 AppBar 状态：隐藏时先改自动隐藏以释放 Windows 为任务栏保留的工作区
-        let _ = SHAppBarMessage(ABM_SETSTATE, &mut abd);
-        for tray in &trays {
-            let _ = ShowWindow(*tray, if hidden { SW_HIDE } else { SW_SHOW });
-        }
-        if hidden {
-            // 立即把主屏工作区铺满，让最大化窗口贴到屏幕底边（LucDock 同款处理）
-            let width = GetSystemMetrics(SM_CXSCREEN);
-            let height = GetSystemMetrics(SM_CYSCREEN);
-            if width > 0 && height > 0 {
-                let mut rect = RECT {
-                    left: 0,
-                    top: 0,
-                    right: width,
-                    bottom: height,
-                };
-                let _ = SystemParametersInfoW(
-                    SPI_SETWORKAREA,
-                    0,
-                    Some((&mut rect as *mut RECT).cast::<c_void>()),
-                    SPIF_SENDCHANGE,
-                );
-            }
-        }
-    }
-
-    /// 任务栏守护线程：隐藏期间若被 Explorer / 截图工具等唤出，静默再隐藏。
-    fn ensure_taskbar_watchdog() {
-        if TASKBAR_WATCHDOG_RUNNING.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        std::thread::spawn(|| loop {
-            std::thread::sleep(Duration::from_millis(1000));
-            if !TASKBAR_HIDDEN.load(Ordering::SeqCst) {
-                continue;
-            }
-            // SAFETY: 只检查并隐藏任务栏窗口。
-            unsafe {
-                for tray in tray_windows() {
-                    if IsWindowVisible(tray).as_bool() {
-                        let _ = ShowWindow(tray, SW_HIDE);
-                    }
-                }
-            }
-        });
-    }
-
-    pub(super) fn set_taskbar_hidden(hidden: bool) -> Result<(), String> {
-        TASKBAR_HIDDEN.store(hidden, Ordering::SeqCst);
-        // SAFETY: 只操作 Shell 任务栏窗口状态并调整主屏工作区。
-        unsafe { apply_taskbar_state(hidden) }
-        write_taskbar_marker(hidden);
-        if hidden {
-            ensure_taskbar_watchdog();
-        }
-        log::info!("[dock] taskbar hidden={hidden}");
-        Ok(())
-    }
-
-    pub(super) fn restore_on_exit() {
-        if !TASKBAR_HIDDEN.swap(false, Ordering::SeqCst) {
-            return;
-        }
-        // SAFETY: 应用退出时恢复任务栏可见与工作区。
-        unsafe { apply_taskbar_state(false) }
-        write_taskbar_marker(false);
-        log::info!("[dock] taskbar restored on exit");
-    }
-
-    pub(super) fn recover_if_marked() {
-        let Some(path) = taskbar_marker_path() else {
-            return;
-        };
-        if !path.exists() {
-            return;
-        }
-        log::warn!("[dock] previous run left taskbar hidden, restoring");
-        TASKBAR_HIDDEN.store(false, Ordering::SeqCst);
-        // SAFETY: 仅恢复上一次运行遗留的隐藏任务栏。
-        unsafe { apply_taskbar_state(false) }
-        let _ = std::fs::remove_file(&path);
-    }
-
     unsafe fn window_text(hwnd: HWND) -> String {
         let length = GetWindowTextLengthW(hwnd);
         if length <= 0 {
@@ -1098,7 +907,7 @@ mod imp {
 #[cfg(target_os = "windows")]
 use imp::{
     activate_window, app_icon, close_window, list_windows, minimize_window, overlay_monitor,
-    resolve_shortcut, screen_state, set_taskbar_hidden, window_thumbnail,
+    resolve_shortcut, screen_state, window_thumbnail,
 };
 
 // ---------------------------------------------------------------------------
@@ -1151,9 +960,4 @@ fn overlay_monitor(_app: &tauri::AppHandle) -> Option<DockOverlayMonitor> {
 #[cfg(not(target_os = "windows"))]
 fn resolve_shortcut(_path: &str) -> Option<String> {
     None
-}
-
-#[cfg(not(target_os = "windows"))]
-fn set_taskbar_hidden(_hidden: bool) -> Result<(), String> {
-    Ok(())
 }

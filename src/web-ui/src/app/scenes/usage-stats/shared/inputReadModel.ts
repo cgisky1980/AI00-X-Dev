@@ -60,6 +60,13 @@ export function pagesFromKeys(keys: number): number {
   return Math.max(0, keys) / KEYS_PER_PAGE;
 }
 
+/** Page count label: "<1" for a handful of keys instead of a bare 0. */
+export function formatPagesFromKeys(keys: number): string {
+  const pages = pagesFromKeys(keys);
+  if (keys > 0 && pages < 1) return '<1';
+  return formatCompact(pages);
+}
+
 /** Laps around a standard 400 m track. */
 export function lapsFromPx(px: number): number {
   return pxToMeters(px) / TRACK_LAP_METERS;

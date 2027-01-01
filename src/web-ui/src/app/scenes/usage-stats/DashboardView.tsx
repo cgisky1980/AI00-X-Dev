@@ -51,8 +51,8 @@ import {
 import {
   formatCompact,
   formatDistance,
+  formatPagesFromKeys,
   lapsFromPx,
-  pagesFromKeys,
   pxToMeters,
 } from './shared/inputReadModel';
 import { useIconThemeColors } from './shared/useIconThemeColors';
@@ -373,7 +373,7 @@ const DashboardView: React.FC = () => {
             <span className="qp-dash-stats__note">
               {t('usageStats.keysConversion', {
                 defaultValue: '≈ {{pages}} pages of manuscript',
-                pages: formatCompact(pagesFromKeys(inputKeys)),
+                pages: formatPagesFromKeys(inputKeys),
               })}
             </span>
           </div>

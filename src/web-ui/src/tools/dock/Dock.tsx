@@ -320,6 +320,7 @@ export const Dock: React.FC = () => {
   const [pinnedApps, setPinnedApps] = useState<DockAppTarget[]>([])
   const [appearance, setAppearance] = useState<DockAppearance>(DOCK_DEFAULT_APPEARANCE)
   const [hideTaskbar, setHideTaskbar] = useState(true)
+  const [taskbarActive, setTaskbarActive] = useState(false)
   const [resolvedPaths, setResolvedPaths] = useState<Record<string, string | null>>({})
   const [windows, setWindows] = useState<DockWindowItem[]>([])
   const [screenState, setScreenState] = useState<DockScreenState>({ fullscreen: false, maximized: false })
@@ -467,21 +468,28 @@ export const Dock: React.FC = () => {
     return () => window.removeEventListener('resize', refreshMonitor)
   }, [supported, enabled, refreshMonitor])
 
-  // --- 系统任务栏隐藏 / 恢复：Dock 贴底替代任务栏（关闭、卸载、退出时恢复） ---
+  // --- 系统任务栏接管 / 还原：Dock 贴底替代任务栏（保存原状态，退出/关闭/崩溃兜底恢复） ---
   useEffect(() => {
     if (!supported) return
     const shouldHide = enabled && hideTaskbar
     void dockApi
       .setTaskbarHidden(shouldHide)
-      .then(() => {
-        // 任务栏隐藏会改变工作区（释放 48px 预留），稍后重取显示器几何
+      .then((active) => {
+        setTaskbarActive(active)
+        // 任务栏接管会改变工作区（释放 48px 预留），稍后重取显示器几何
         window.setTimeout(refreshMonitor, 250)
         window.setTimeout(refreshMonitor, 900)
       })
-      .catch((error) => log.debug('set taskbar hidden failed', { error: String(error) }))
+      .catch((error) => {
+        setTaskbarActive(false)
+        log.debug('set taskbar hidden failed', { error: String(error) })
+      })
     return () => {
       if (shouldHide) {
-        void dockApi.setTaskbarHidden(false).catch(() => {})
+        void dockApi
+          .setTaskbarHidden(false)
+          .then(() => setTaskbarActive(false))
+          .catch(() => {})
       }
     }
   }, [supported, enabled, hideTaskbar, refreshMonitor])
@@ -529,11 +537,11 @@ export const Dock: React.FC = () => {
         : ''
     const gapCss = Number.parseFloat(gapRaw) || 8
     if (!monitor) return gapCss
-    if (enabled && hideTaskbar) return gapCss
+    if (enabled && hideTaskbar && taskbarActive) return gapCss
     const taskbarPhysical = Math.max(0, monitor.y + monitor.height - (monitor.workY + monitor.workHeight))
     const scale = monitor.scaleFactor || window.devicePixelRatio || 1
     return Math.round(taskbarPhysical / scale) + gapCss
-  }, [monitor, enabled, hideTaskbar])
+  }, [monitor, enabled, hideTaskbar, taskbarActive])
 
   // 自动隐身时：贴底 / 悬停 Dock 才探出；离开后延迟收回
   useEffect(() => {
