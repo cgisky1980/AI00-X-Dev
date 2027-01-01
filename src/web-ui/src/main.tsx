@@ -278,10 +278,14 @@ async function initializeAfterRender(): Promise<void> {
       const { initWinrustSkinSync } = await import('./infrastructure/theme/integrations/WinrustSkinSync');
       initWinrustSkinSync();
     })(),
+    (async () => {
+      const { initFluidCursorSkinSync } = await import('./infrastructure/theme/integrations/FluidCursorSkinSync');
+      initFluidCursorSkinSync();
+    })(),
   ]);
 
   initResults.forEach((result, index) => {
-    const names = ['Tools', 'ContextMenu', 'Editors', 'WinRust skin sync'];
+    const names = ['Tools', 'ContextMenu', 'Editors', 'WinRust skin sync', 'Fluid cursor skin sync'];
     if (result.status === 'rejected') {
       log.warn('Initialization failed', { module: names[index], error: result.reason });
     }

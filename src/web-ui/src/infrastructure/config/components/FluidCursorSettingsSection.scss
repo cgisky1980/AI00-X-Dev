@@ -1,0 +1,48 @@
+.ai00-x-fluid-cursor-settings {
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--size-gap-1);
+  }
+
+  &__chip {
+    padding: var(--size-gap-1) var(--size-gap-2);
+    border: 1px solid var(--border-base);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+    transition: color var(--motion-fast) var(--easing-standard),
+      border-color var(--motion-fast) var(--easing-standard);
+
+    &:hover {
+      color: var(--color-text-primary);
+      border-color: var(--color-accent-500);
+    }
+
+    &--active {
+      background: var(--color-accent-500);
+      border-color: var(--color-accent-500);
+      color: var(--color-accent-foreground);
+    }
+  }
+
+  &__range {
+    display: flex;
+    align-items: center;
+    gap: var(--size-gap-2);
+
+    input[type='range'] {
+      width: 180px;
+      accent-color: var(--color-accent-500);
+    }
+  }
+
+  &__range-value,
+  &__status {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+}

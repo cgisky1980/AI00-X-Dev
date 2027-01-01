@@ -79,59 +79,6 @@ function parseDockAppearance(raw: string | null): DockAppearancePref {
   }
 }
 
-type FluidPreset = 'mist' | 'skydive' | 'fluid' | 'obsidian' | 'invert' | 'custom';
-type FluidCursorStyle = 'skydive' | 'classic' | 'osu' | 'dot' | 'paperplane' | 'lightning' | 'native';
-type FluidTrailStyle = 'comet' | 'neon' | 'beads' | 'minimal' | 'fluid';
-type FluidInvertMode = 'off' | 'color' | 'bw';
-
-interface FluidCursorConfig {
-  enabled: boolean;
-  preset: FluidPreset;
-  cursorStyle: FluidCursorStyle;
-  trailStyle: FluidTrailStyle;
-  morphAnimation: 'grow' | 'spin';
-  invertMode: FluidInvertMode;
-  hideSystemCursor: boolean;
-  arrowSize: number;
-  trailWidth: number;
-  trailDurationMs: number;
-  trailOpacity: number;
-  arrowOpacity: number;
-  glowStrength: number;
-  glowWidth: number;
-  shadowOpacity: number;
-  shadowBlur: number;
-  morphStartSpeed: number;
-  morphFullSpeed: number;
-  morphInMs: number;
-  morphOutMs: number;
-  maxTrailNodes: number;
-  enableTrail: boolean;
-  enableMorph: boolean;
-  rainbowCursor: boolean;
-  breathingEffect: boolean;
-  speedColors: boolean;
-  slashEffect: boolean;
-  sparkParticles: boolean;
-  physicsMotionBlur: boolean;
-  clickPulse: boolean;
-  shakeToLocate: boolean;
-  shakeMaxScale: number;
-  autoHideDelaySec: number;
-  customColor: string;
-  customAccent: string;
-  customTrailColor: string;
-}
-
-interface FluidCursorStatus {
-  supported: boolean;
-  active: boolean;
-}
-
-const FLUID_PRESETS: FluidPreset[] = ['invert', 'skydive', 'mist', 'fluid', 'obsidian'];
-const FLUID_CURSOR_STYLES: FluidCursorStyle[] = ['skydive', 'classic', 'osu', 'dot', 'paperplane', 'lightning', 'native'];
-const FLUID_TRAIL_STYLES: FluidTrailStyle[] = ['comet', 'neon', 'beads', 'minimal', 'fluid'];
-const FLUID_INVERT_MODES: FluidInvertMode[] = ['color', 'bw', 'off'];
 
 const SmartDesktopConfig: React.FC = () => {
   const { t } = useTranslation('settings/basics');
@@ -146,12 +93,6 @@ const SmartDesktopConfig: React.FC = () => {
   const [dockAppearance, setDockAppearance] = useState<DockAppearancePref>(DEFAULT_DOCK_APPEARANCE);
   const [dockPinnedCount, setDockPinnedCount] = useState(0);
   const [dockHideTaskbar, setDockHideTaskbar] = useState(true);
-  /** Windows 专属流体光标（Rust 原生复刻 FluidCursor）：配置由后端命令读写并持久化。 */
-  const [fluidSupported, setFluidSupported] = useState(false);
-  const [fluidConfig, setFluidConfig] = useState<FluidCursorConfig | null>(null);
-  const [fluidActive, setFluidActive] = useState(false);
-  const fluidConfigRef = useRef<FluidCursorConfig | null>(null);
-  const fluidSaveTimerRef = useRef<number | null>(null);
 
   // Single / default background state
   const [bgMode, setBgMode] = useState<'single' | 'per-monitor'>('single');
@@ -338,61 +279,6 @@ const SmartDesktopConfig: React.FC = () => {
     }
   }, []);
 
-  // Windows 专属流体光标：加载配置与运行状态（非 Windows 不显示该分区）
-  useEffect(() => {
-    const isWindows = typeof navigator?.platform === 'string' && /WIN/i.test(navigator.platform);
-    setFluidSupported(isWindows);
-    if (!isWindows) return;
-    invoke<FluidCursorConfig>('fluid_cursor_get_config')
-      .then((cfg) => {
-        fluidConfigRef.current = cfg;
-        setFluidConfig(cfg);
-        return invoke<FluidCursorStatus>('fluid_cursor_status');
-      })
-      .then((status) => setFluidActive(Boolean(status?.active)))
-      .catch((err) => console.error('Failed to load fluid cursor config:', err));
-    return () => {
-      if (fluidSaveTimerRef.current !== null) {
-        window.clearTimeout(fluidSaveTimerRef.current);
-        fluidSaveTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  /** 即时更新本地状态并防抖持久化（滑块连续拖动只提交最后一次）。 */
-  const queueFluidConfig = useCallback((patch: Partial<FluidCursorConfig>) => {
-    const current = fluidConfigRef.current;
-    if (!current) return;
-    const next = { ...current, ...patch };
-    fluidConfigRef.current = next;
-    setFluidConfig(next);
-    if (fluidSaveTimerRef.current !== null) window.clearTimeout(fluidSaveTimerRef.current);
-    fluidSaveTimerRef.current = window.setTimeout(() => {
-      fluidSaveTimerRef.current = null;
-      void (async () => {
-        try {
-          const saved = await invoke<FluidCursorConfig>('fluid_cursor_set_config', { config: next });
-          fluidConfigRef.current = saved;
-          setFluidConfig(saved);
-          const status = await invoke<FluidCursorStatus>('fluid_cursor_status');
-          setFluidActive(Boolean(status?.active));
-        } catch (err) {
-          console.error('Failed to save fluid cursor config:', err);
-        }
-      })();
-    }, 120);
-  }, []);
-
-  const applyFluidPreset = useCallback(async (preset: FluidPreset) => {
-    try {
-      const saved = await invoke<FluidCursorConfig>('fluid_cursor_apply_preset', { preset });
-      fluidConfigRef.current = saved;
-      setFluidConfig(saved);
-    } catch (err) {
-      console.error('Failed to apply fluid cursor preset:', err);
-    }
-  }, []);
-
   const syncBackground = useCallback(async (enabled: boolean, cfg: BackgroundConfig) => {
     try {
       const nextUnderlay = { ...underlayBaseRef.current, enabled, background: cfg };
@@ -532,49 +418,6 @@ const SmartDesktopConfig: React.FC = () => {
     );
   };
 
-  /** 渲染流体光标数值滑块行。 */
-  const renderFluidRange = (
-    labelKey: string,
-    field: keyof FluidCursorConfig,
-    min: number,
-    max: number,
-    step: number,
-    digits = 0,
-  ) => {
-    if (!fluidConfig) return null;
-    const raw = fluidConfig[field];
-    const value = typeof raw === 'number' ? raw : min;
-    return (
-      <ConfigPageRow label={t(labelKey)}>
-        <div className="ai00-x-smart-desktop-config__range">
-          <input
-            type="range"
-            min={min}
-            max={max}
-            step={step}
-            value={value}
-            onChange={e => queueFluidConfig({ [field]: Number(e.target.value) } as Partial<FluidCursorConfig>)}
-          />
-          <span className="ai00-x-smart-desktop-config__range-value">{value.toFixed(digits)}</span>
-        </div>
-      </ConfigPageRow>
-    );
-  };
-
-  /** 渲染流体光标布尔开关行。 */
-  const renderFluidToggle = (labelKey: string, hintKey: string, field: keyof FluidCursorConfig) => {
-    if (!fluidConfig) return null;
-    const value = Boolean(fluidConfig[field]);
-    return (
-      <ConfigPageRow label={t(labelKey)} description={t(hintKey)} align="center">
-        <Switch
-          checked={value}
-          onChange={e => queueFluidConfig({ [field]: e.target.checked } as Partial<FluidCursorConfig>)}
-        />
-      </ConfigPageRow>
-    );
-  };
-
   return (
     <ConfigPageLayout className="ai00-x-smart-desktop-config">
       <ConfigPageHeader title={t('smartDesktop.title')} subtitle={t('smartDesktop.subtitle')} />
@@ -634,102 +477,6 @@ const SmartDesktopConfig: React.FC = () => {
                     </button>
                   </ConfigPageRow>
                 )}
-              </>
-            )}
-          </ConfigPageSection>
-        )}
-
-        {/* --- Windows 专属流体光标（Rust 原生复刻 FluidCursor） --- */}
-        {fluidSupported && fluidConfig && (
-          <ConfigPageSection title={t('smartDesktop.fluidCursor.title')} description={t('smartDesktop.fluidCursor.description')}>
-            <ConfigPageRow label={t('smartDesktop.fluidCursor.enabled')} description={t('smartDesktop.fluidCursor.enabledHint')} align="center">
-              <Switch checked={fluidConfig.enabled} onChange={e => queueFluidConfig({ enabled: e.target.checked })} disabled={isLoading} />
-            </ConfigPageRow>
-            {fluidConfig.enabled && (
-              <>
-                <ConfigPageRow label={t('smartDesktop.fluidCursor.status')} align="center">
-                  <span className="ai00-x-smart-desktop-config__status">
-                    {fluidActive ? t('smartDesktop.fluidCursor.running') : t('smartDesktop.fluidCursor.idle')}
-                  </span>
-                </ConfigPageRow>
-
-                <ConfigPageRow label={t('smartDesktop.fluidCursor.preset')} description={t('smartDesktop.fluidCursor.presetHint')}>
-                  <div className="ai00-x-smart-desktop-config__chips">
-                    {FLUID_PRESETS.map(p => (
-                      <button
-                        key={p}
-                        type="button"
-                        className={`ai00-x-smart-desktop-config__chip${fluidConfig.preset === p ? ' ai00-x-smart-desktop-config__chip--active' : ''}`}
-                        onClick={() => { void applyFluidPreset(p); }}
-                      >
-                        {t(`smartDesktop.fluidCursor.presets.${p}`)}
-                      </button>
-                    ))}
-                  </div>
-                </ConfigPageRow>
-
-                <ConfigPageRow label={t('smartDesktop.fluidCursor.cursorStyle')} description={t('smartDesktop.fluidCursor.cursorStyleHint')}>
-                  <div className="ai00-x-smart-desktop-config__chips">
-                    {FLUID_CURSOR_STYLES.map(style => (
-                      <button
-                        key={style}
-                        type="button"
-                        className={`ai00-x-smart-desktop-config__chip${fluidConfig.cursorStyle === style ? ' ai00-x-smart-desktop-config__chip--active' : ''}`}
-                        onClick={() => queueFluidConfig({ cursorStyle: style, preset: 'custom' })}
-                      >
-                        {t(`smartDesktop.fluidCursor.cursorStyles.${style}`)}
-                      </button>
-                    ))}
-                  </div>
-                </ConfigPageRow>
-
-                <ConfigPageRow label={t('smartDesktop.fluidCursor.trailStyle')} description={t('smartDesktop.fluidCursor.trailStyleHint')}>
-                  <div className="ai00-x-smart-desktop-config__chips">
-                    {FLUID_TRAIL_STYLES.map(style => (
-                      <button
-                        key={style}
-                        type="button"
-                        className={`ai00-x-smart-desktop-config__chip${fluidConfig.trailStyle === style ? ' ai00-x-smart-desktop-config__chip--active' : ''}`}
-                        onClick={() => queueFluidConfig({ trailStyle: style, preset: 'custom' })}
-                      >
-                        {t(`smartDesktop.fluidCursor.trailStyles.${style}`)}
-                      </button>
-                    ))}
-                  </div>
-                </ConfigPageRow>
-
-                <ConfigPageRow label={t('smartDesktop.fluidCursor.invertMode')} description={t('smartDesktop.fluidCursor.invertModeHint')}>
-                  <div className="ai00-x-smart-desktop-config__chips">
-                    {FLUID_INVERT_MODES.map(mode => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className={`ai00-x-smart-desktop-config__chip${fluidConfig.invertMode === mode ? ' ai00-x-smart-desktop-config__chip--active' : ''}`}
-                        onClick={() => queueFluidConfig({ invertMode: mode, preset: 'custom' })}
-                      >
-                        {t(`smartDesktop.fluidCursor.invertModes.${mode}`)}
-                      </button>
-                    ))}
-                  </div>
-                </ConfigPageRow>
-
-                {renderFluidRange('smartDesktop.fluidCursor.arrowSize', 'arrowSize', 12, 56, 1, 0)}
-                {renderFluidRange('smartDesktop.fluidCursor.trailWidth', 'trailWidth', 3, 32, 0.5, 1)}
-                {renderFluidRange('smartDesktop.fluidCursor.trailOpacity', 'trailOpacity', 0.05, 1, 0.01, 2)}
-                {renderFluidRange('smartDesktop.fluidCursor.trailDuration', 'trailDurationMs', 60, 600, 5, 0)}
-                {renderFluidRange('smartDesktop.fluidCursor.glowWidth', 'glowWidth', 0.3, 3, 0.1, 2)}
-
-                {renderFluidToggle('smartDesktop.fluidCursor.hideSystemCursor', 'smartDesktop.fluidCursor.hideSystemCursorHint', 'hideSystemCursor')}
-                {renderFluidToggle('smartDesktop.fluidCursor.enableTrail', 'smartDesktop.fluidCursor.enableTrailHint', 'enableTrail')}
-                {renderFluidToggle('smartDesktop.fluidCursor.enableMorph', 'smartDesktop.fluidCursor.enableMorphHint', 'enableMorph')}
-                {renderFluidToggle('smartDesktop.fluidCursor.clickPulse', 'smartDesktop.fluidCursor.clickPulseHint', 'clickPulse')}
-                {renderFluidToggle('smartDesktop.fluidCursor.shakeToLocate', 'smartDesktop.fluidCursor.shakeToLocateHint', 'shakeToLocate')}
-                {renderFluidToggle('smartDesktop.fluidCursor.breathingEffect', 'smartDesktop.fluidCursor.breathingEffectHint', 'breathingEffect')}
-                {renderFluidToggle('smartDesktop.fluidCursor.speedColors', 'smartDesktop.fluidCursor.speedColorsHint', 'speedColors')}
-                {renderFluidToggle('smartDesktop.fluidCursor.slashEffect', 'smartDesktop.fluidCursor.slashEffectHint', 'slashEffect')}
-                {renderFluidToggle('smartDesktop.fluidCursor.sparkParticles', 'smartDesktop.fluidCursor.sparkParticlesHint', 'sparkParticles')}
-                {renderFluidToggle('smartDesktop.fluidCursor.physicsMotionBlur', 'smartDesktop.fluidCursor.physicsMotionBlurHint', 'physicsMotionBlur')}
-                {renderFluidToggle('smartDesktop.fluidCursor.rainbowCursor', 'smartDesktop.fluidCursor.rainbowCursorHint', 'rainbowCursor')}
               </>
             )}
           </ConfigPageSection>

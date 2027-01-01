@@ -550,6 +550,7 @@ pub async fn run() {
             fluid_cursor::fluid_cursor_set_config,
             fluid_cursor::fluid_cursor_apply_preset,
             fluid_cursor::fluid_cursor_status,
+            fluid_cursor::fluid_cursor_set_skin_palette,
             underlay::open_underlay_force,
             underlay::close_underlay,
             underlay::is_underlay_open,

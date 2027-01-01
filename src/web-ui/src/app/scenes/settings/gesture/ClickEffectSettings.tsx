@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ConfigPageLayout, ConfigPageContent, ConfigPageHeader, ConfigPageSection, ConfigPageRow } from '../../../../infrastructure/config/components/common'
 import { useInteractionStore } from '@/tools/vrm/store/interactionStore'
+import FluidCursorSettingsSection from '../../../../infrastructure/config/components/FluidCursorSettingsSection'
 import './ClickEffectSettings.scss'
 
 const ClickEffectSettings: React.FC = () => {
@@ -187,6 +188,8 @@ const ClickEffectSettings: React.FC = () => {
             </div>
           </div>
         </ConfigPageSection>
+
+        <FluidCursorSettingsSection />
 
         <ConfigPageSection title="">
           <div className="click-effect-settings__section-body">
