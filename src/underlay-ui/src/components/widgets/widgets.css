@@ -569,6 +569,169 @@
   cursor: default;
 }
 
+/* ---------- 正在播放（系统媒体 SMTC + loopback 频谱） ---------- */
+
+.dw-music {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.dw-music__main {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+.dw-music__art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--spacing-12);
+  height: var(--spacing-12);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--garden-track);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-music__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dw-music__art svg {
+  width: var(--spacing-5);
+  height: var(--spacing-5);
+}
+
+.dw-music__meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-1) / 2);
+}
+
+.dw-music__meta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--garden-widget-text);
+}
+
+.dw-music__meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  color: var(--garden-widget-secondary);
+}
+
+.dw-music__progress {
+  height: var(--spacing-1);
+  border-radius: var(--radius-full);
+  background: var(--garden-track);
+  overflow: hidden;
+}
+
+.dw-music__progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent-500);
+}
+
+.dw-music__spectrum {
+  flex: 1;
+  min-height: var(--spacing-6);
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--spacing-1) / 2);
+}
+
+.dw-music__spectrum span {
+  flex: 1;
+  height: 100%;
+  transform-origin: bottom;
+  border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--color-accent-500) 70%, transparent);
+  transition: transform 70ms linear;
+}
+
+.dw-music__actions,
+.dw-music__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+}
+
+.dw-music__actions button,
+.dw-music__controls button {
+  display: grid;
+  place-items: center;
+  width: var(--spacing-8);
+  height: var(--spacing-8);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--garden-widget-secondary);
+  cursor: pointer;
+}
+
+.dw-music__actions button:hover,
+.dw-music__controls button:hover {
+  background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
+  color: var(--color-accent-500);
+}
+
+.dw-music__actions button.is-primary {
+  background: var(--color-accent-500);
+  color: var(--color-accent-foreground);
+}
+
+.dw-music__actions svg,
+.dw-music__controls svg {
+  width: var(--spacing-4);
+  height: var(--spacing-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dw-music__spectrum span {
+    transition: none;
+  }
+}
+
+/* ---------- 冰箱贴便签 ---------- */
+
+.dw-notes__input {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--garden-widget-text);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.dw-notes__input::placeholder {
+  color: var(--garden-widget-secondary);
+}
+
 /* ---------- 磁吸目标呼吸光晕 ---------- */
 
 .grid-stack-item-content.widget-magnetic-target {

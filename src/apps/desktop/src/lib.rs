@@ -46,6 +46,7 @@ pub mod llama_server_manager;
 pub mod logging;
 pub mod machine_id;
 pub mod macos_menubar;
+pub mod media_bridge;
 pub mod mirror_hosts;
 pub mod model_checker;
 pub mod model_init;
@@ -327,6 +328,8 @@ pub async fn run() {
             ai00_x_webdriver::maybe_start(app_handle.clone());
             system_monitor::spawn_system_monitor(app.handle().clone());
             spotlight::spawn_hotkey_thread(app.handle().clone());
+            media_bridge::spawn_media_watcher(app.handle().clone());
+            media_bridge::spawn_spectrum_thread(app.handle().clone());
 
             // VRAM manager: event sink + initial policy load + engine registry.
             vram_manager::set_app_handle(app.handle().clone());
@@ -559,6 +562,8 @@ pub async fn run() {
             control_center::control_center_set_mute,
             control_center::control_center_set_brightness,
             control_center::control_center_set_night_light,
+            media_bridge::media_bridge_snapshot,
+            media_bridge::media_bridge_control,
             sysmon::sysmon_snapshot,
             sysmon::sysmon_kill_process,
             sysmon::sysmon_set_process_priority,

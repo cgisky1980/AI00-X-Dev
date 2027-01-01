@@ -7,6 +7,8 @@ import { resolveLocalChatRef } from '@/infrastructure/config/services/modelClass
 import { useIslandStore } from '../store/islandStore'
 import { useAudioPlaybackStore } from '../../vrm/store/audioPlaybackStore'
 import { MusicActivity } from './activities/MusicActivity'
+import { SystemMediaActivity } from './activities/SystemMediaActivity'
+import { useSystemMediaState } from './activities/useSystemMediaState'
 import { NetworkRadio, RadioIslandRow, useRadioState } from '../../music-window/NetworkRadio'
 import { useI18n } from '@/infrastructure/i18n'
 import { ToolsActivity } from './activities/ToolsActivity'
@@ -122,6 +124,12 @@ export const DynamicIsland: React.FC = () => {
   const gestures = useIslandGesture(level, enabled, pendingAttention, state === 'voice' ? voiceMode : 'idle', voiceEmotion)
   const animation = gestures.active
   const { config: islandWidgets } = useIslandWidgetsConfig()
+  const systemMedia = useSystemMediaState()
+  const systemMediaActive = Boolean(
+    systemMedia?.available &&
+      (systemMedia.title || systemMedia.artist) &&
+      (systemMedia.status === 'playing' || systemMedia.status === 'paused')
+  )
   const measureRef = useRef<HTMLDivElement>(null)
   const [compactWidth, setCompactWidth] = React.useState<number | null>(null)
 
@@ -518,7 +526,11 @@ export const DynamicIsland: React.FC = () => {
               />
 
               {state !== 'voice' && (overview || panel === 'radio') && <div className="dynamic-island__row dynamic-island__row--music">
-                {hasOtherBgm && radio.status === 'idle' ? <MusicActivity onOpenWindow={openMusicWindow} /> : <RadioIslandRow onBrowse={overview ? () => openPanel('radio') : undefined} />}
+                {hasOtherBgm && radio.status === 'idle'
+                  ? <MusicActivity onOpenWindow={openMusicWindow} />
+                  : systemMediaActive && systemMedia
+                    ? <SystemMediaActivity media={systemMedia} playing={systemMedia.status === 'playing'} />
+                    : <RadioIslandRow onBrowse={overview ? () => openPanel('radio') : undefined} />}
               </div>}
               {state !== 'voice' && state === 'expanded' && panel === 'radio' && <section id="island-radio-cards" className="island-sound-panel" aria-label={t('networkRadio.title')} onClick={event => event.stopPropagation()}>
                 <NetworkRadio island />

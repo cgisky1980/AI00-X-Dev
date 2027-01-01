@@ -1,12 +1,14 @@
 import type React from "react";
 import type { LucideIcon } from "lucide-react";
-import { CalendarDays, CloudSun, Clock, ListChecks, Timer } from "lucide-react";
+import { CalendarDays, CloudSun, Clock, ListChecks, Music2, StickyNote, Timer } from "lucide-react";
 import type { DesktopWidgetProps } from "./WidgetFrame";
 import { WidgetClock } from "./WidgetClock";
 import { WidgetCalendar } from "./WidgetCalendar";
 import { WidgetWeather } from "./WidgetWeather";
 import { WidgetTodo } from "./WidgetTodo";
 import { WidgetPomodoro } from "./WidgetPomodoro";
+import { WidgetMusic } from "./WidgetMusic";
+import { WidgetNotes } from "./WidgetNotes";
 
 export interface DesktopWidgetDef {
   path: string;
@@ -25,6 +27,8 @@ export const DESKTOP_WIDGETS: DesktopWidgetDef[] = [
   { path: "widget:weather", label: "天气", labelEn: "Weather", icon: CloudSun, defaultW: 4, defaultH: 4, Component: WidgetWeather },
   { path: "widget:todo", label: "待办", labelEn: "To-do", icon: ListChecks, defaultW: 4, defaultH: 4, Component: WidgetTodo },
   { path: "widget:pomodoro", label: "番茄钟", labelEn: "Pomodoro", icon: Timer, defaultW: 3, defaultH: 3, Component: WidgetPomodoro },
+  { path: "widget:music", label: "正在播放", labelEn: "Now playing", icon: Music2, defaultW: 4, defaultH: 3, Component: WidgetMusic },
+  { path: "widget:notes", label: "冰箱贴", labelEn: "Note", icon: StickyNote, defaultW: 3, defaultH: 3, Component: WidgetNotes },
 ];
 
 export const DESKTOP_WIDGET_MAP: Record<string, DesktopWidgetDef> = Object.fromEntries(
