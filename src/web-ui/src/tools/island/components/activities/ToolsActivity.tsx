@@ -17,7 +17,7 @@ import './ToolsActivity.scss'
  * `#ai00-island-slot`（overlay:island hook，与宿主按钮同行）。
  * 按钮少时居中；溢出时可拖动或滚轮左右滑动。
  */
-export const ToolsActivity: React.FC = () => {
+export const ToolsActivity: React.FC<{ placement?: 'dock' | 'plugins' | 'island' }> = ({ placement = 'island' }) => {
   // Desktop pet visibility (local toggle state; migrated from MusicActivity
   // where it crowded the playback controls).
   const [underlayVisible, setUnderlayVisible] = useState(false)
@@ -77,7 +77,7 @@ export const ToolsActivity: React.FC = () => {
         onWheel={scroll.onWheel}
       >
         <div className="tools-activity__dock-inner">
-          {actions.map((a) => (
+          {placement !== 'plugins' && actions.map((a) => (
             <button
               key={a.key}
               className="tools-activity__btn"
@@ -93,7 +93,7 @@ export const ToolsActivity: React.FC = () => {
             </button>
           ))}
           {/* Plugin extension slot (overlay:island hook) */}
-          <div id="ai00-island-slot" className="tools-activity__plugin-slot" />
+          {placement !== 'dock' && <div id="ai00-island-slot" className="tools-activity__plugin-slot" />}
         </div>
       </div>
     </div>

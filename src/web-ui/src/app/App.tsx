@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/infrastructure/i18n';
 import { ChatProvider } from '../infrastructure';
 import { ViewModeProvider } from '../infrastructure/contexts/ViewModeProvider';
@@ -20,6 +20,7 @@ import { AgentTheaterWidget } from './components/AgentTheater/AgentTheaterWidget
 import { SessionChatPanels } from './components/AgentTheater/SessionChatPanels';
 
 function App() {
+  const [dockEnabled, setDockEnabled] = useState(false);
   const { t } = useI18n('common');
   const mainWindowShownRef = useRef(false);
 
@@ -200,9 +201,9 @@ function App() {
               Plugin DOM marks itself `.no-penetrate` to gain mouse capture. */}
           <div id="ai00-plugin-layer" style={{ position: 'fixed', inset: 0, zIndex: 50000, pointerEvents: 'none' }} />
           <TodoOverlay />
-          <DynamicIsland />
+          <DynamicIsland dockEnabled={dockEnabled} />
           {/* Windows 专属 Dock 底栏（overlay 层，组件内按平台 + window label 门控） */}
-          <Dock />
+          <Dock onEnabledChange={setDockEnabled} />
           {/* 桌面文件 QuickLook 浮层（由 underlay 桌面选中文件后空格/中键触发） */}
           <DesktopQuickLook />
           {/* Windows 专属 Spotlight 全局搜索（Alt+Space 热键唤起） */}

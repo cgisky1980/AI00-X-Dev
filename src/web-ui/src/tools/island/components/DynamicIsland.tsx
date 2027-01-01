@@ -48,7 +48,7 @@ const REACTION_MOOD = {
 } as const
 type IslandReaction = keyof typeof REACTION_EYES
 
-export const DynamicIsland: React.FC = () => {
+export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled }) => {
   const { t } = useI18n('vrm')
   const enabled = useIslandEnabled()
   const radio = useRadioState()
@@ -516,7 +516,7 @@ export const DynamicIsland: React.FC = () => {
                 <SfxSection />
               </section>}
               <div hidden={state === 'voice' || (!overview && panel !== 'tools')} className="dynamic-island__row dynamic-island__row--tools">
-                <ToolsActivity />
+                <ToolsActivity placement={dockEnabled ? 'plugins' : 'island'} />
               </div>
             </div>
           </div>

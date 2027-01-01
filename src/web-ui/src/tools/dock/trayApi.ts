@@ -6,7 +6,7 @@ export interface TrayIconInfo {
 }
 
 export const trayApi = {
-  list: () => invoke<TrayIconInfo[]>('tray_list_icons'),
+  list: (includeOverflow = false) => invoke<TrayIconInfo[]>('tray_list_icons', { includeOverflow }),
   trigger: (name: string, isOverflow: boolean, rightClick: boolean) =>
     invoke<void>('tray_trigger_icon', { name, isOverflow, rightClick }),
 }

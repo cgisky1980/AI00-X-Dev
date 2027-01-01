@@ -22,7 +22,6 @@ import {
   BatteryCharging,
   Bell,
   Layers,
-  LayoutGrid,
   Minus,
   Pin,
   PinOff,
@@ -40,7 +39,11 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
 } from '@ai00-x/design-system/react'
+import { ToolsActivity } from '../island/components/activities/ToolsActivity'
 import { useI18n } from '@/infrastructure/i18n'
 import { refreshRegions } from '@/infrastructure/overlay'
 import { WindowAPI } from '@/infrastructure/windows/WindowAPI'
@@ -342,7 +345,7 @@ const IME_LABELS: Record<string, string> = {
   en: 'EN',
 }
 
-export const Dock: React.FC = () => {
+export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = ({ onEnabledChange }) => {
   const { t } = useI18n('tools')
   const [supported, setSupported] = useState(false)
   const [enabled, setEnabled] = useState(false)
@@ -360,6 +363,33 @@ export const Dock: React.FC = () => {
   const [previewAnchor, setPreviewAnchor] = useState<number | null>(null)
   const dockRef = useRef<HTMLDivElement | null>(null)
   const [clockOpen, setClockOpen] = useState(false)
+  const [panel, setPanel] = useState<'start' | 'tray' | null>(null)
+  const [apps, setApps] = useState<DockAppTarget[]>([])
+  const [query, setQuery] = useState('')
+  const [appState, setAppState] = useState<'loading' | 'error' | 'ready'>('loading')
+  useEffect(() => {
+    onEnabledChange?.(supported && enabled)
+  }, [supported, enabled, onEnabledChange])
+  useEffect(() => {
+    if (panel !== 'start') return
+    void getCurrentWindow().setFocus().catch(() => {})
+    let current = true
+    setAppState('loading')
+    dockApi.listApps().then((items) => {
+      if (!current) return
+      setApps(items)
+      setAppState('ready')
+    }).catch(() => {
+      if (current) setAppState('error')
+    })
+    return () => { current = false }
+  }, [panel])
+  const matches = useMemo(() => {
+    const key = query.trim().toLowerCase()
+    const pinned = new Set(pinnedApps.map(app => app.id))
+    return [...pinnedApps, ...apps.filter(app => !pinned.has(app.id))]
+      .filter(app => app.label.toLowerCase().includes(key))
+  }, [apps, pinnedApps, query])
   const [status, setStatus] = useState<DockStatusSnapshot | null>(null)
   const [monitor, setMonitor] = useState<DockOverlayMonitor | null>(null)
   const monitorBottomRef = useRef(0)
@@ -570,7 +600,7 @@ export const Dock: React.FC = () => {
   const visible =
     supported &&
     enabled &&
-    (!autoHide || peek || hoveringDock || previewKey !== null || clockOpen)
+    (!autoHide || peek || hoveringDock || previewKey !== null || clockOpen || panel !== null)
 
   // Dock 距屏幕底边的距离：
   // - 隐藏系统任务栏时直接贴底（仅留 --size-gap-3 间距）；
@@ -605,6 +635,7 @@ export const Dock: React.FC = () => {
   // 隐藏时收起浮层
   useEffect(() => {
     if (!visible) {
+      setPanel(null)
       setPreviewKey(null)
       setClockOpen(false)
     }
@@ -614,7 +645,7 @@ export const Dock: React.FC = () => {
   useEffect(() => {
     if (!supported) return
     refreshRegions()
-  }, [supported, visible, previewKey, clockOpen, windows, pinnedApps])
+  }, [supported, visible, previewKey, clockOpen, windows, pinnedApps, panel, appState, query])
 
   useEffect(() => {
     return () => {
@@ -810,11 +841,13 @@ export const Dock: React.FC = () => {
   )
 
   // ---- 水滴任务栏系统入口 ----
-  const handleStart = useCallback(() => {
+  const changePanel = (next: 'start' | 'tray' | null) => {
     clearCloseTimer()
     setPreviewKey(null)
-    void dockApi.openStart().catch((error) => log.debug('open start failed', { error: String(error) }))
-  }, [clearCloseTimer])
+    setClockOpen(false)
+    setQuery('')
+    setPanel(next)
+  }
 
   const handleSearch = useCallback(() => {
     clearCloseTimer()
@@ -910,15 +943,56 @@ export const Dock: React.FC = () => {
         >
           {/* 1 开始 / 搜索 / 任务视图 */}
           <div className={`ai-dock-drop ai-dock-drop--system${dropHit}`}>
-            <button
-              type="button"
-              className="ai-dock__btn ai-dock__start"
-              title={t('dock.start', { defaultValue: 'Start' })}
-              aria-label={t('dock.start', { defaultValue: 'Start' })}
-              onClick={handleStart}
-            >
-              <LayoutGrid aria-hidden="true" />
-            </button>
+            <Popover open={panel === 'start'} onOpenChange={open => changePanel(open ? 'start' : null)}>
+              <PopoverTrigger asChild>
+                <button type="button" className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始">
+                  <BrandMark variant="seal" size={24} />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" align="start" sideOffset={24} collisionPadding={12}
+                onCloseAutoFocus={event => event.preventDefault()}
+                className="ai-dock-panel no-penetrate" aria-label="Ai00-X 开始">
+                <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong>
+                  <button onClick={() => { changePanel(null); handleSearch() }}>全局搜索</button>
+                </header>
+                <input type="search" autoFocus placeholder="搜索应用" aria-label="搜索应用" value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && matches[0]) {
+                      handleLaunch(matches[0])
+                      changePanel(null)
+                    }
+                  }} />
+                <div className="ai-dock-panel__list" key={query}>
+                  {matches.map((app, index) => {
+                    const pinned = pinnedApps.some(item => item.id === app.id)
+                    return (
+                      <React.Fragment key={app.id}>
+                        {(index === 0 || (!query && index === pinnedApps.length)) && (
+                          <strong>{query ? '搜索结果' : pinned ? '已固定' : '所有应用'}</strong>
+                        )}
+                        <div className="ai-dock-panel__row">
+                          <button title={app.label} onClick={() => { handleLaunch(app); changePanel(null) }}>
+                            <AppIconView name={app.label} path={app.path} className="ai-dock__icon" />
+                            <span>{app.label}</span>
+                          </button>
+                          <button title={pinned ? '取消固定' : '固定到任务栏'} aria-label={pinned ? '取消固定' : '固定到任务栏'}
+                            onClick={() => persistPinned(pinned ? pinnedApps.filter(item => item.id !== app.id) : [...pinnedApps, app])}>
+                            {pinned ? <PinOff size={16} /> : <Pin size={16} />}
+                          </button>
+                        </div>
+                      </React.Fragment>
+                    )
+                  })}
+                  {appState === 'loading' ? '正在读取应用…' : appState === 'error' ? '应用列表读取失败，请重新打开' : !matches.length && '没有匹配的应用'}
+                </div>
+                <footer>
+                  <button onClick={() => { changePanel(null); void WindowAPI.open('workbench').catch(error => log.debug('open workbench failed', error)) }}>工作台</button>
+                  <button onClick={() => { changePanel(null); handleOpenControlCenter() }}>控制中心</button>
+                  <button onClick={() => { changePanel(null); void dockApi.openStart().catch(error => log.debug('open start failed', error)) }}>Windows 开始</button>
+                </footer>
+              </PopoverContent>
+            </Popover>
             <button
               type="button"
               className="ai-dock__search"
@@ -1012,26 +1086,13 @@ export const Dock: React.FC = () => {
           </div>
 
           {/* 3 Ai00-X 工作台 */}
-          <button
-            type="button"
-            className={`ai-dock-drop ai-dock-drop--ai${dropHit}`}
-            title={t('dock.aiWorkbench', { defaultValue: 'Ai00-X workspace' })}
-            aria-label={t('dock.aiWorkbench', { defaultValue: 'Ai00-X workspace' })}
-            onClick={() => {
-              void WindowAPI.open('workbench').catch((error) =>
-                log.debug('open workbench failed', { error: String(error) })
-              )
-            }}
-          >
-            <BrandMark variant="seal" size={22} />
-            <span className="ai-dock__ai-label">
-              {t('dock.aiWorkbench', { defaultValue: 'Ai00-X workspace' })}
-            </span>
-          </button>
+          <div className={`ai-dock-drop ai-dock-drop--ai${dropHit}`} role="group" aria-label="Ai00-X 工具">
+            <ToolsActivity placement="dock" />
+          </div>
 
           {/* 4 系统托盘 */}
           <div className={`ai-dock-drop ai-dock-drop--tray${dropHit}`}>
-            <TrayIcons active={visible} />
+            <TrayIcons active={visible} open={panel === 'tray'} onOpenChange={open => changePanel(open ? 'tray' : null)} />
           </div>
 
           {/* 5 系统状态 */}

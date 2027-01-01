@@ -23,8 +23,8 @@ pub struct TrayIconInfo {
 
 /// 列出系统托盘图标（隐藏任务栏不可见时通过 0x0 区域桥接读取）。
 #[tauri::command]
-pub async fn tray_list_icons() -> Result<Vec<TrayIconInfo>, String> {
-    tokio::task::spawn_blocking(list_icons_impl)
+pub async fn tray_list_icons(include_overflow: Option<bool>) -> Result<Vec<TrayIconInfo>, String> {
+    tokio::task::spawn_blocking(move || list_icons_impl(include_overflow.unwrap_or(false)))
         .await
         .map_err(|error| format!("tray list task failed: {error}"))?
 }
@@ -332,6 +332,7 @@ mod win {
     struct OverflowSession {
         uia: UIAutomation,
         tray: Option<HWND>,
+        tray_was_visible: bool,
         overflow: Option<HWND>,
         chevron: Option<UIElement>,
         opened_by_us: bool,
@@ -349,11 +350,14 @@ mod win {
                 return Err("未找到系统任务栏窗口".to_string());
             };
             // 先裁 0x0 再显示：完全不可见、不可点击；NOACTIVATE 不抢前台焦点
-            apply_zero_region(tray);
-            unsafe {
-                let _ = ShowWindow(tray, SW_SHOWNOACTIVATE);
+            let tray_was_visible = unsafe { IsWindowVisible(tray).as_bool() };
+            if !tray_was_visible {
+                apply_zero_region(tray);
+                unsafe {
+                    let _ = ShowWindow(tray, SW_SHOWNOACTIVATE);
+                }
+                std::thread::sleep(Duration::from_millis(35));
             }
-            std::thread::sleep(Duration::from_millis(35));
 
             let mut chevron = None;
             let mut overflow = visible_overflow_window();
@@ -369,10 +373,12 @@ mod win {
                     }
                 }
                 let Some(found_chevron) = chevron else {
-                    unsafe {
-                        let _ = ShowWindow(tray, SW_HIDE);
+                    if !tray_was_visible {
+                        unsafe {
+                            let _ = ShowWindow(tray, SW_HIDE);
+                        }
+                        restore_region(tray);
                     }
-                    restore_region(tray);
                     return Err("未找到系统托盘溢出按钮（可能不是 Windows 11 任务栏）".to_string());
                 };
                 chevron = Some(found_chevron.clone());
@@ -425,6 +431,7 @@ mod win {
             Ok(Self {
                 uia,
                 tray: Some(tray),
+                tray_was_visible,
                 overflow,
                 chevron,
                 opened_by_us,
@@ -442,7 +449,7 @@ mod win {
                 }
                 self.opened_by_us = false;
             }
-            if let Some(tray) = self.tray.take() {
+            if let Some(tray) = self.tray.take().filter(|_| !self.tray_was_visible) {
                 unsafe {
                     let _ = ShowWindow(tray, SW_HIDE);
                 }
@@ -456,7 +463,7 @@ mod win {
         fn drop(&mut self) {
             if !self.keep_overflow_for_menu {
                 self.close();
-            } else if let Some(tray) = self.tray.take() {
+            } else if let Some(tray) = self.tray.take().filter(|_| !self.tray_was_visible) {
                 unsafe {
                     let _ = ShowWindow(tray, SW_HIDE);
                 }
@@ -481,10 +488,10 @@ mod win {
         None
     }
 
-    pub(super) fn list_icons() -> Result<Vec<TrayIconInfo>, String> {
+    pub(super) fn list_icons(include_overflow: bool) -> Result<Vec<TrayIconInfo>, String> {
         let _lock = lock_bridge();
         let _busy = BusyGuard::new();
-        let session = OverflowSession::open(false)?;
+        let session = OverflowSession::open(include_overflow)?;
         let mut icons: Vec<TrayIconInfo> = Vec::new();
         // 主托盘优先，其次溢出区；跨根节点按名称去重
         let sources: [(Option<HWND>, bool); 2] = [(session.tray, false), (session.overflow, true)];
@@ -590,8 +597,8 @@ mod win {
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "windows")]
-fn list_icons_impl() -> Result<Vec<TrayIconInfo>, String> {
-    win::list_icons()
+fn list_icons_impl(include_overflow: bool) -> Result<Vec<TrayIconInfo>, String> {
+    win::list_icons(include_overflow)
 }
 
 #[cfg(target_os = "windows")]
@@ -600,7 +607,7 @@ fn trigger_icon_impl(name: &str, is_overflow: bool, right_click: bool) -> Result
 }
 
 #[cfg(not(target_os = "windows"))]
-fn list_icons_impl() -> Result<Vec<TrayIconInfo>, String> {
+fn list_icons_impl(_include_overflow: bool) -> Result<Vec<TrayIconInfo>, String> {
     Ok(Vec::new())
 }
 

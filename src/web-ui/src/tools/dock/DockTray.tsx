@@ -6,6 +6,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react'
+import { Popover, PopoverContent, PopoverTrigger } from '@ai00-x/design-system/react'
+import { refreshRegions } from '@/infrastructure/overlay'
 import { createLogger } from '@/shared/utils/logger'
 import { trayApi, type TrayIconInfo } from './trayApi'
 
@@ -27,24 +29,45 @@ function trayGlyph(name: string): string {
 
 const TRAY_REFRESH_MS = 30000
 
-export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
+export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange: (open: boolean) => void }> = ({ active, open, onOpenChange }) => {
   const [icons, setIcons] = useState<TrayIconInfo[]>([])
-  const [expanded, setExpanded] = useState(true)
+  const [all, setAll] = useState<TrayIconInfo[]>([])
+  const [message, setMessage] = useState('')
+  const [retry, setRetry] = useState(0)
   const activeRef = useRef(active)
   activeRef.current = active
   const refresh = useCallback(async () => {
     try {
       const list = await trayApi.list()
-      setIcons(list)
+      setIcons(list.filter(icon => !icon.isOverflow))
     } catch (error) {
       log.debug('list tray icons failed', { error: String(error) })
     }
   }, [])
 
-  // 水滴任务栏：固定托盘图标外露（设计稿「箭头管溢出」），仅被动读取固定区，
-  // 不再点开隐藏图标浮层；箭头按钮可收起/展开这排图标。
+  // 仅在主动打开列表时读取隐藏区，后台刷新绝不触发系统溢出窗口。
   useEffect(() => {
-    if (!expanded || !active) return
+    if (!open) return
+    let current = true
+    setMessage('正在读取托盘…')
+    setAll([])
+    trayApi.list(true).then(list => {
+      if (!current) return
+      setAll(list)
+      setMessage(list.length ? '' : '暂无托盘图标')
+    }).catch(() => {
+      if (current) setMessage('隐藏区不可用，以下为常驻图标')
+    })
+    return () => { current = false }
+  }, [open, retry])
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(refreshRegions)
+    return () => cancelAnimationFrame(frame)
+  }, [open, all, icons, message])
+
+  useEffect(() => {
+    if (!active || open) return
     let disposed = false
     let timer: number | undefined
     const loop = async () => {
@@ -56,7 +79,7 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
       disposed = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [expanded, active, refresh])
+  }, [active, open, refresh])
 
   const trigger = useCallback(
     async (icon: TrayIconInfo, rightClick: boolean) => {
@@ -74,17 +97,35 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
 
   return (
     <>
-      <button
-        type="button"
-        className="ai-dock__tray-btn ai-dock__tray-toggle"
-        title={expanded ? '收起系统托盘' : '展开系统托盘'}
-        aria-label={expanded ? '收起系统托盘' : '展开系统托盘'}
-        aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
-      >
-        <ChevronUp aria-hidden="true" />
-      </button>
-      {expanded && icons.length > 0 && (
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger asChild>
+          <button type="button" className="ai-dock__tray-btn ai-dock__tray-toggle"
+            title="全部托盘图标" aria-label="全部托盘图标"><ChevronUp aria-hidden="true" /></button>
+        </PopoverTrigger>
+        <PopoverContent side="top" align="center" sideOffset={24} collisionPadding={12}
+          className="ai-dock-panel no-penetrate" aria-label="系统托盘" onCloseAutoFocus={event => event.preventDefault()}>
+          <header><strong>系统托盘</strong><button onClick={() => setRetry(value => value + 1)}>刷新</button></header>
+          {message && <span role="status">{message}</span>}
+          <div className="ai-dock-panel__list">
+            {(all.length ? all : icons).map(icon => (
+              <div key={icon.name} className="ai-dock-panel__row">
+                <button title={icon.name} onClick={() => { onOpenChange(false); void trigger(icon, false) }}
+                  onContextMenu={event => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    onOpenChange(false)
+                    void trigger(icon, true)
+                  }}>
+                  <span>{icon.name}</span>
+                  <small>{icon.isOverflow ? '隐藏' : '常驻'}</small>
+                </button>
+                <button aria-label={icon.name + ' 菜单'} onClick={() => { onOpenChange(false); void trigger(icon, true) }}>菜单</button>
+              </div>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
+      {icons.length > 0 && (
         <div className="ai-dock__tray" role="group" aria-label="系统托盘">
           {icons.map((icon) => (
             <button
@@ -96,6 +137,7 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
               onClick={() => void trigger(icon, false)}
               onContextMenu={(event) => {
                 event.preventDefault()
+                event.stopPropagation()
                 void trigger(icon, true)
               }}
             >
