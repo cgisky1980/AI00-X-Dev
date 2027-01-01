@@ -157,6 +157,61 @@
   gap: var(--spacing-1);
 }
 
+/* 今日键鼠输入三格：按键 / 点击 / 鼠标里程（4×4 小挂件里的紧凑横条） */
+.garden-widget-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-1);
+  flex: none;
+}
+
+.garden-widget-input {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--spacing-1) / 2);
+  min-width: 0;
+  padding: var(--spacing-1) calc(var(--spacing-1) / 2);
+  border-radius: var(--radius-md);
+  background: var(--garden-track);
+  outline: none;
+  cursor: default;
+}
+
+.garden-widget-input:hover,
+.garden-widget-input:focus-visible {
+  background: var(--garden-widget-rail, var(--color-bg-sunken));
+}
+
+.garden-widget .garden-widget-input-label {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing-1) / 2);
+  max-width: 100%;
+  font-size: var(--font-size-2xs);
+  line-height: 1.1;
+  color: var(--garden-widget-secondary);
+  white-space: nowrap;
+}
+
+.garden-widget .garden-widget-input-label svg {
+  width: var(--spacing-3);
+  height: var(--spacing-3);
+}
+
+.garden-widget-input b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--garden-widget-text);
+}
+
 .garden-widget-focus-longest {
   text-align: center;
 }
