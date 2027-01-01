@@ -1,0 +1,82 @@
+// 灵动岛紧凑态组件槽（参考 Lumedesktop compact_widget_catalog）
+.island-compact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-gap-2);
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--size-gap-12);
+  min-width: 7rem;
+  padding-inline: var(--size-gap-3);
+}
+
+.island-compact-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  min-width: 0;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  line-height: 1;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+
+  &:empty {
+    display: none;
+  }
+
+  &--eyes {
+    flex: none;
+    justify-content: center;
+    .island-eyes-action {
+      padding: 0;
+    }
+  }
+}
+
+.island-widget {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  font-variant-numeric: tabular-nums;
+
+  svg {
+    flex: none;
+  }
+
+  &__muted {
+    color: var(--color-text-muted);
+  }
+
+  &__bar {
+    display: inline-block;
+    width: calc(var(--size-gap-6) + var(--size-gap-1));
+    height: var(--size-gap-1);
+    border-radius: var(--size-radius-full);
+    background: color-mix(in oklab, var(--color-text-primary) 16%, transparent);
+    overflow: hidden;
+  }
+
+  &__bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-accent);
+  }
+}
+
+// 隐藏探针：始终渲染在 island-shell 内，用来测量紧凑胶囊的自然宽度。
+// 岛本体折叠/展开时用测量值做内联 width，才能让 width 过渡从固定值平滑插值。
+.island-compact-measure {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+
+  .island-compact-row {
+    width: max-content;
+  }
+}

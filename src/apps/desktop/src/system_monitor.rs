@@ -2,7 +2,7 @@
 //! "system-stats" event to the frontend.
 
 use serde::Serialize;
-use sysinfo::{CpuRefreshKind, MemoryRefreshKind, Networks, RefreshKind, System};
+use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, Networks, RefreshKind, System};
 use tauri::{AppHandle, Emitter};
 use tokio::time::{interval, Duration};
 
@@ -21,6 +21,71 @@ pub struct SystemStats {
     pub gpu_mem_total: Option<u64>,
     pub net_up: u64,
     pub net_down: u64,
+    pub disk_usage: Option<u64>,
+    pub disk_total: Option<u64>,
+    pub battery_percent: Option<u8>,
+    pub battery_charging: Option<bool>,
+    pub ac_power: Option<bool>,
+}
+
+/// 取系统盘（当前 exe 所在分区，回退首个磁盘）的已用/总容量。
+fn system_disk_usage(disks: &Disks) -> (Option<u64>, Option<u64>) {
+    let exe_lower = std::env::current_exe()
+        .ok()
+        .map(|path| path.to_string_lossy().to_lowercase());
+    let mut best: Option<(&sysinfo::Disk, usize)> = None;
+    for disk in disks.list() {
+        let Some(exe_lower) = exe_lower.as_deref() else {
+            break;
+        };
+        let mount = disk.mount_point().to_string_lossy().to_lowercase();
+        if !mount.is_empty() && exe_lower.starts_with(&mount) {
+            let better = best.map(|(_, score)| mount.len() > score).unwrap_or(true);
+            if better {
+                best = Some((disk, mount.len()));
+            }
+        }
+    }
+    let disk = best.map(|(disk, _)| disk).or_else(|| disks.list().first());
+    disk.map(|disk| {
+        let total = disk.total_space();
+        (
+            Some(total.saturating_sub(disk.available_space())),
+            Some(total),
+        )
+    })
+    .unwrap_or((None, None))
+}
+
+/// 电池与电源状态（桌面无电池时 battery 为 None，仅返回 AC 状态）。
+#[cfg(target_os = "windows")]
+fn power_status() -> (Option<u8>, Option<bool>, Option<bool>) {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut status = SYSTEM_POWER_STATUS::default();
+    if unsafe { GetSystemPowerStatus(&mut status) }.is_err() {
+        return (None, None, None);
+    }
+    let ac_power = match status.ACLineStatus {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    };
+    // BatteryFlag 128 = 无系统电池，255 = 未知；BatteryLifePercent 255 = 未知
+    let battery_percent = if status.BatteryFlag == 128
+        || status.BatteryFlag == 255
+        || status.BatteryLifePercent == 255
+    {
+        None
+    } else {
+        Some(status.BatteryLifePercent)
+    };
+    let charging = battery_percent.map(|_| status.BatteryFlag & 8 != 0);
+    (battery_percent, charging, ac_power)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn power_status() -> (Option<u8>, Option<bool>, Option<bool>) {
+    (None, None, None)
 }
 
 struct NetSnapshot {
@@ -49,6 +114,7 @@ pub fn spawn_system_monitor(app: AppHandle) {
                 .with_memory(MemoryRefreshKind::nothing().with_ram()),
         );
         let mut networks = Networks::new_with_refreshed_list();
+        let mut disks = Disks::new_with_refreshed_list();
 
         // Initial wait + first refresh so CPU usage has a baseline.
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -68,6 +134,9 @@ pub fn spawn_system_monitor(app: AppHandle) {
             sys.refresh_cpu_usage();
             sys.refresh_memory();
             networks.refresh(false);
+            disks.refresh(true);
+            let (disk_usage, disk_total) = system_disk_usage(&disks);
+            let (battery_percent, battery_charging, ac_power) = power_status();
 
             let cpu_usage = sys.global_cpu_usage();
             let mem_usage = sys.used_memory();
@@ -125,6 +194,11 @@ pub fn spawn_system_monitor(app: AppHandle) {
                 gpu_mem_total: gpu_mem.map(|m| m.total_bytes),
                 net_up,
                 net_down,
+                disk_usage,
+                disk_total,
+                battery_percent,
+                battery_charging,
+                ac_power,
             };
 
             // Feed the VRAM tier state machine (High/Normal/Low adaptation).

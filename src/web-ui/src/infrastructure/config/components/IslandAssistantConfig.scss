@@ -290,3 +290,32 @@
     height: $size-gap-3;
   }
 }
+
+// 灵动岛紧凑组件槽预览（设置页）
+.ai00-x-island-assistant-config__compact-preview {
+  display: inline-flex;
+  align-items: center;
+  border: var(--style-stroke-width, 1px) solid var(--border-subtle);
+  border-radius: var(--size-radius-full);
+  background: var(--color-bg-secondary);
+  overflow: hidden;
+
+  .island-compact-row {
+    width: max-content;
+  }
+}
+
+.island-compact-preview-eyes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-gap-3);
+
+  &::before,
+  &::after {
+    content: '';
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+    border-radius: var(--size-radius-full);
+    background: var(--color-accent);
+  }
+}

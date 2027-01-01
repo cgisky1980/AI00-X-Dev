@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useCallback } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
@@ -28,7 +28,9 @@ import { useIslandGesture } from '../hooks/useIslandGesture'
 import { useIslandQuestions, type IslandAsk } from './IslandQuestion'
 import { askKeyOf, useIslandAskStore } from '../store/islandAskStore'
 import { useIslandEnabled } from '../store/islandSettings'
-import { dismissIslandNotice, runIslandNotice, useIslandNoticeStore } from '../store/islandNoticeStore'
+import { dismissIslandNotice, runIslandNotice, startIslandFeedBridge, useIslandNoticeStore } from '../store/islandNoticeStore'
+import { IslandCompactRow } from '../widgets/IslandCompactWidget'
+import { useIslandWidgetsConfig } from '../widgets/islandWidgets'
 import { useIslandTopicStore } from '../store/islandTopicStore'
 import { summonMaterial, useIslandMaterials, type IslandSummon } from '../store/islandMaterials'
 import './DynamicIsland.scss'
@@ -119,6 +121,30 @@ export const DynamicIsland: React.FC = () => {
   const level: 1 | 2 | 3 = state === 'compact' ? 1 : state === 'voice' || panel ? 3 : 2
   const gestures = useIslandGesture(level, enabled, pendingAttention, state === 'voice' ? voiceMode : 'idle', voiceEmotion)
   const animation = gestures.active
+  const { config: islandWidgets } = useIslandWidgetsConfig()
+  const measureRef = useRef<HTMLDivElement>(null)
+  const [compactWidth, setCompactWidth] = React.useState<number | null>(null)
+
+  // 紧凑胶囊的自然宽度由隐藏探针测量：带槽位时宽度随内容变化，展开/收起才能对 width 做连续过渡。
+  useLayoutEffect(() => {
+    if (!enabled) return
+    const probe = measureRef.current?.firstElementChild as HTMLElement | null
+    if (!probe) return
+    const update = () => {
+      const next = Math.ceil(probe.getBoundingClientRect().width)
+      if (next > 0) setCompactWidth(prev => (prev === next ? prev : next))
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(probe)
+    return () => observer.disconnect()
+  }, [enabled, islandWidgets.left, islandWidgets.right, islandWidgets.weatherCity])
+
+  // 外部消息源 feed（Rust island_feed 事件）→ 岛内通知。
+  useEffect(() => {
+    if (!enabled) return
+    return startIslandFeedBridge()
+  }, [enabled])
 
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const expansionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -353,6 +379,14 @@ export const DynamicIsland: React.FC = () => {
   const listNotices = currentAsk ? sortedNotices : sortedNotices.slice(1)
   const extraPending = listAsks.length + listNotices.length
 
+  const eyesButton = (
+    <button ref={eyes} type="button" className="island-eyes-action"
+      aria-label={panel ? '返回功能组' : state === 'compact' ? '展开灵动岛' : '开启语音对话'}
+      aria-expanded={state !== 'compact'}
+      onPointerDown={e => e.stopPropagation()}
+      onClick={() => panel ? setPanel(null) : setState('voice')}><IslandEyes playing={isPlaying} expression={animation?.action.eyes} /></button>
+  )
+
   if (!enabled) return null
 
   return createPortal(
@@ -362,6 +396,7 @@ export const DynamicIsland: React.FC = () => {
         <div
           ref={islandRef}
           className={`dynamic-island no-penetrate ${stateClass}${playingClass}${attentionClass}`}
+          style={state === 'compact' && compactWidth ? { width: `${compactWidth}px` } : undefined}
           data-sounds-open={state === 'expanded' && panel !== null}
           data-sounds-touched={soundsTouched}
           onMouseEnter={onMouseEnter}
@@ -382,7 +417,7 @@ export const DynamicIsland: React.FC = () => {
               runtime discovers it once at startup and must not lose it. */}
           <div className="dynamic-island__content">
             <div className="dynamic-island__rows">
-              <div className="island-level-head" onPointerDown={startDrag} onPointerMove={moveDrag}
+              <div className={`island-level-head${state === 'compact' ? ' island-level-head--compact' : ''}`} onPointerDown={startDrag} onPointerMove={moveDrag}
                 onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}
                 onClickCapture={event => {
                   if (event.detail && suppressClick.current) {
@@ -404,13 +439,11 @@ export const DynamicIsland: React.FC = () => {
                       }}><Settings size={16} aria-hidden="true" /></button>
                     </div>
                   </div>
+                ) : state === 'compact' ? (
+                  <IslandCompactRow config={islandWidgets} center={eyesButton} />
                 ) : (
                   <>
-                    <button ref={eyes} type="button" className="island-eyes-action"
-                      aria-label={panel ? '返回功能组' : state === 'compact' ? '展开灵动岛' : '开启语音对话'}
-                      aria-expanded={state !== 'compact'}
-                      onPointerDown={e => e.stopPropagation()}
-                      onClick={() => panel ? setPanel(null) : setState('voice')}><IslandEyes playing={isPlaying} expression={animation?.action.eyes} /></button>
+                    {eyesButton}
                     {panel && <strong>{{ radio: '音乐电台', sounds: '环境音效', tools: '工具' }[panel]}</strong>}
                   </>
                 )}
@@ -541,6 +574,13 @@ export const DynamicIsland: React.FC = () => {
             : voiceMode === 'speaking' && (voiceEmotion === 'concerned' || voiceEmotion === 'curious' || voiceEmotion === 'calm') ? voiceEmotion
             : voiceMode}
         />}
+        </div>
+        {/* 隐藏探针：测量紧凑态自然宽度（含左右组件槽），供折叠/展开的 width 过渡插值。 */}
+        <div ref={measureRef} className="island-compact-measure" aria-hidden="true">
+          <IslandCompactRow
+            config={islandWidgets}
+            center={<span className="island-compact-probe-eyes"><IslandEyes playing={isPlaying} /></span>}
+          />
         </div>
       </div>
       {openAskKey && (

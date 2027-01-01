@@ -67,6 +67,12 @@ import { readDeclarativeSkills, summarizeDeclarativeCapability, type Declarative
 import { clearAutoInstallFreezeForUser, type TeacherLesson } from '../../../tools/island/store/islandCua';
 import { syncWindowCliOverrides, type WindowCliAppInfo } from '../../../tools/island/store/windowCliCatalog';
 import type { SpeakerInfo } from '../../../tools/vrm/types';
+import { IslandCompactRow } from '../../../tools/island/widgets/IslandCompactWidget';
+import {
+  ISLAND_WIDGET_TYPES,
+  useIslandWidgetsConfig,
+  type IslandWidgetType,
+} from '../../../tools/island/widgets/islandWidgets';
 import './IslandAssistantConfig.scss';
 
 const FALLBACK_SPEAKERS: SpeakerInfo[] = [
@@ -407,6 +413,15 @@ export const IslandAssistantPage: React.FC = () => {
   const { t } = useTranslation('settings');
   const enabled = useIslandEnabled();
   const persona = useIslandPersona();
+  const { config: compactWidgets, update: updateCompactWidgets, reset: resetCompactWidgets } = useIslandWidgetsConfig();
+  const compactOptions = useMemo(
+    () => ISLAND_WIDGET_TYPES.map((type) => ({
+      value: type,
+      label: t(`islandAssistant.compact.types.${type}`),
+    })),
+    [t]
+  );
+  const compactUsesWeather = compactWidgets.left === 'weather' || compactWidgets.right === 'weather';
   const [model, setModel] = useState(() => localStorage.getItem(islandModelKey) ?? undefined);
   function chooseModel(value?: string) {
     if (value) localStorage.setItem(islandModelKey, value);
@@ -661,6 +676,55 @@ export const IslandAssistantPage: React.FC = () => {
               onChange={(event) => setIslandEnabled(event.currentTarget.checked)}
               aria-label={t('islandAssistant.enable.label')}
             />
+          </ConfigPageRow>
+        </ConfigPageSection>
+
+        <ConfigPageSection title={t('islandAssistant.compact.title')} description={t('islandAssistant.compact.description')}>
+          <ConfigPageRow label={t('islandAssistant.compact.left')}>
+            <Select
+              options={compactOptions}
+              value={compactWidgets.left}
+              onChange={(value) => updateCompactWidgets({ left: String(value) as IslandWidgetType })}
+            />
+          </ConfigPageRow>
+          <ConfigPageRow label={t('islandAssistant.compact.right')}>
+            <Select
+              options={compactOptions}
+              value={compactWidgets.right}
+              onChange={(value) => updateCompactWidgets({ right: String(value) as IslandWidgetType })}
+            />
+          </ConfigPageRow>
+          {compactUsesWeather && (
+            <ConfigPageRow label={t('islandAssistant.compact.city')}>
+              <Input
+                value={compactWidgets.weatherCity}
+                onChange={(event) => updateCompactWidgets({ weatherCity: event.target.value })}
+                placeholder={t('islandAssistant.compact.cityPlaceholder')}
+                aria-label={t('islandAssistant.compact.city')}
+              />
+            </ConfigPageRow>
+          )}
+          <ConfigPageRow label={t('islandAssistant.compact.preview')} align="center">
+            <div className="ai00-x-island-assistant-config__compact-preview">
+              <IslandCompactRow
+                config={compactWidgets}
+                center={<span className="island-compact-preview-eyes" aria-hidden="true" />}
+              />
+            </div>
+          </ConfigPageRow>
+          <ConfigPageRow label={t('islandAssistant.compact.actions')} align="center">
+            <div className="ai00-x-island-assistant-config__inline">
+              <Button
+                size="small"
+                variant="secondary"
+                onClick={() => updateCompactWidgets({ left: compactWidgets.right, right: compactWidgets.left })}
+              >
+                {t('islandAssistant.compact.swap')}
+              </Button>
+              <Button size="small" variant="secondary" onClick={resetCompactWidgets}>
+                {t('islandAssistant.compact.reset')}
+              </Button>
+            </div>
           </ConfigPageRow>
         </ConfigPageSection>
 

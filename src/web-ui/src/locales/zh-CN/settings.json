@@ -130,6 +130,31 @@
       "description": "关闭后灵动岛不渲染，提问提醒回到左下角通知。",
       "label": "启用灵动岛"
     },
+    "compact": {
+      "title": "紧凑组件",
+      "description": "紧凑胶囊左右各放一个小组件，随系统数据实时更新；立即生效并跨窗口同步。",
+      "left": "左侧组件",
+      "right": "右侧组件",
+      "city": "天气城市",
+      "cityPlaceholder": "例如：北京 / Tokyo",
+      "preview": "效果预览",
+      "actions": "快捷操作",
+      "swap": "交换左右",
+      "reset": "恢复默认",
+      "types": {
+        "none": "无",
+        "date": "日期 / 星期",
+        "clock": "时钟",
+        "lunar": "农历日",
+        "dayProgress": "日进度条",
+        "net": "网速",
+        "battery": "电量",
+        "cpu": "CPU",
+        "memory": "内存",
+        "disk": "磁盘",
+        "weather": "天气温度"
+      }
+    },
     "persona": {
       "title": "人设",
       "description": "普通回答会带着这套人设；提问朗读忠实原题。",

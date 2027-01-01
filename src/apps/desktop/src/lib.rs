@@ -36,6 +36,7 @@ pub mod gguf_meta;
 pub mod headless_fetch;
 pub mod internal_api;
 pub mod island_cua;
+pub mod island_feed;
 pub mod island_launch;
 mod island_summon;
 pub mod island_telemetry;
@@ -539,6 +540,7 @@ pub async fn run() {
             taskbar::dock_set_taskbar_hidden,
             tray_bridge::tray_list_icons,
             tray_bridge::tray_trigger_icon,
+            island_feed::island_feed_push,
             sysmon::sysmon_snapshot,
             sysmon::sysmon_kill_process,
             sysmon::sysmon_set_process_priority,

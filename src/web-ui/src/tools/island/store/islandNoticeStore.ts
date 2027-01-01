@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { isTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 
 /**
  * 灵岛内任务通知（替代左下角 NotificationContainer 的任务/提醒弹窗）。
@@ -79,6 +81,47 @@ export function runIslandNotice(notice: IslandNotice): void {
   const action = notice.actions?.[0]
   dismissIslandNotice(notice.id)
   action?.onClick()
+}
+
+/** Rust `island_feed` 事件负载（外部消息源，如微信/QQ/邮件推送）。 */
+export interface IslandFeedEventPayload {
+  source: string
+  title: string
+  message: string
+  tone?: 'info' | 'warning' | 'error'
+  durationSecs?: number
+}
+
+/**
+ * 启动外部消息源 feed 桥：订阅 Rust `island_feed` 事件并转成岛内通知。
+ * 返回取消函数；非 Tauri 环境为空实现。
+ */
+export function startIslandFeedBridge(): () => void {
+  if (!isTauri()) return () => {}
+  let disposed = false
+  let unlisten: (() => void) | null = null
+  listen<IslandFeedEventPayload>('island_feed', (event) => {
+    if (disposed) return
+    const payload = event.payload
+    if (!payload) return
+    const title = (payload.title || '').trim() || (payload.source || '').trim() || '灵动岛'
+    const message = (payload.message || '').trim() || title
+    pushIslandNotice({
+      title,
+      message,
+      tone: payload.tone === 'warning' || payload.tone === 'error' ? payload.tone : 'info',
+      duration: Math.max(0, payload.durationSecs ?? 8) * 1000,
+    })
+  })
+    .then((fn) => {
+      if (disposed) fn()
+      else unlisten = fn
+    })
+    .catch(() => {})
+  return () => {
+    disposed = true
+    unlisten?.()
+  }
 }
 
 /** `notify.ts` 的接管路由：岛开启时 TodoOverlay 注册，关闭/卸载时注销。 */
