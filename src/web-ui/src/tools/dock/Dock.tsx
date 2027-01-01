@@ -15,7 +15,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { AppWindow, LayoutGrid, Minus, Pin, PinOff, Search, X } from 'lucide-react'
+import { Activity, AppWindow, LayoutGrid, Minus, Pin, PinOff, Search, X } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -25,6 +25,7 @@ import {
 } from '@ai00-x/design-system/react'
 import { useI18n } from '@/infrastructure/i18n'
 import { refreshRegions } from '@/infrastructure/overlay'
+import { WindowAPI } from '@/infrastructure/windows/WindowAPI'
 import { createLogger } from '@/shared/utils/logger'
 import {
   dockApi,
@@ -1014,6 +1015,20 @@ export const Dock: React.FC = () => {
               )
             })}
           </ul>
+          <button
+            type="button"
+            className="ai-dock__launcher-system"
+            onClick={() => {
+              setLauncherOpen(false)
+              setQuery('')
+              void WindowAPI.open('system-manager').catch((error) =>
+                log.debug('open system manager failed', { error: String(error) })
+              )
+            }}
+          >
+            <Activity aria-hidden="true" />
+            {t('dock.systemManager', { defaultValue: '系统管理器' })}
+          </button>
         </div>
       )}
     </div>

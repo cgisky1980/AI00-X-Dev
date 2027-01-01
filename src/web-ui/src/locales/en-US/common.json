@@ -709,7 +709,8 @@
       "workbench": "Workbench",
       "community": "Community",
       "music": "Music",
-      "settings": "Settings"
+      "settings": "Settings",
+      "system-manager": "System Manager"
     }
   },
   "newProject": {

@@ -83,5 +83,22 @@
     "alwaysOnTop": false,
     "skipTaskbar": false,
     "injectTheme": true
+  },
+  {
+    "id": "system-manager",
+    "label": "system-manager",
+    "title": "系统管理器",
+    "page": "system-manager",
+    "width": 1140,
+    "height": 740,
+    "minWidth": 900,
+    "minHeight": 580,
+    "resizable": true,
+    "center": true,
+    "decorations": false,
+    "transparent": false,
+    "alwaysOnTop": false,
+    "skipTaskbar": false,
+    "injectTheme": true
   }
 ]

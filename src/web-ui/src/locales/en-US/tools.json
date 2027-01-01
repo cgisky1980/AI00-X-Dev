@@ -389,6 +389,7 @@
     "unpin": "Remove from Dock",
     "pinnedCount": "{{n}} pinned",
     "minimizeAll": "Minimize all",
-    "closeAll": "Close all"
+    "closeAll": "Close all",
+    "systemManager": "System Manager"
   }
 }

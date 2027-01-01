@@ -4,7 +4,7 @@ use windows::{
     Win32::System::Performance::*,
 };
 
-pub(super) struct Sampler {
+pub(crate) struct Sampler {
     query: PDH_HQUERY,
     counter: PDH_HCOUNTER,
 }
@@ -14,7 +14,7 @@ pub(super) struct Sampler {
 unsafe impl Send for Sampler {}
 
 impl Sampler {
-    pub(super) fn new() -> Option<Self> {
+    pub(crate) fn new() -> Option<Self> {
         Self::open(w!(r"\GPU Engine(*)\Utilization Percentage"))
     }
     fn open(path: PCWSTR) -> Option<Self> {
@@ -34,7 +34,7 @@ impl Sampler {
         Some(sampler)
     }
 
-    pub(super) fn sample(&mut self) -> Option<f32> {
+    pub(crate) fn sample(&mut self) -> Option<f32> {
         let mut engines = HashMap::<String, f64>::new();
         for (name, usage) in self.values()? {
             if let Some((_, engine)) = name.split_once("_luid_") {

@@ -60,6 +60,8 @@ pub mod quote;
 pub mod selection_translate;
 pub mod server;
 pub mod share;
+pub mod sysmon;
+pub mod sysmon_probe;
 pub mod system_monitor;
 pub mod taskbar;
 pub mod theme;
@@ -534,6 +536,16 @@ pub async fn run() {
             dock::dock_overlay_monitor,
             dock::dock_resolve_shortcut,
             taskbar::dock_set_taskbar_hidden,
+            sysmon::sysmon_snapshot,
+            sysmon::sysmon_kill_process,
+            sysmon::sysmon_set_process_priority,
+            sysmon::sysmon_get_process_affinity,
+            sysmon::sysmon_set_process_affinity,
+            sysmon_probe::sysmon_connections,
+            sysmon_probe::sysmon_close_connection,
+            sysmon_probe::sysmon_services,
+            sysmon_probe::sysmon_startup_items,
+            sysmon_probe::sysmon_file_locks,
             fluid_cursor::fluid_cursor_get_config,
             fluid_cursor::fluid_cursor_set_config,
             fluid_cursor::fluid_cursor_apply_preset,

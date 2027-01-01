@@ -1,0 +1,242 @@
+// 系统管理器窗口全局样式（颜色/间距/字号/层级全部走 design-system token）。
+
+.sm-app {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  min-height: 0;
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-base);
+  overflow: hidden;
+}
+
+.sm-nav {
+  flex: 0 0 auto;
+  width: 176px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-3);
+  padding: var(--size-gap-3) var(--size-gap-2);
+  background: var(--color-bg-sunken);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.sm-nav__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  padding: var(--size-gap-1) var(--size-gap-2);
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.sm-nav__brand-icon {
+  width: var(--size-gap-5);
+  height: var(--size-gap-5);
+  color: var(--color-accent-500);
+}
+
+.sm-nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-1);
+}
+
+.sm-nav__item {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  padding: var(--size-gap-2) var(--size-gap-3);
+  border: none;
+  border-radius: var(--size-radius-base);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--easing-standard),
+    color var(--motion-fast) var(--easing-standard);
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-text-primary) 8%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &.sm-nav__item--active {
+    background: color-mix(in oklab, var(--color-accent-500) 16%, transparent);
+    color: var(--color-accent-500);
+    font-weight: 500;
+  }
+}
+
+.sm-nav__icon {
+  display: inline-flex;
+
+  svg {
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+  }
+}
+
+.sm-nav__foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-1);
+  padding: var(--size-gap-2);
+  font-size: var(--font-size-xxs);
+  color: var(--color-text-muted);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sm-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sm-topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  height: 52px;
+  padding: 0 var(--size-gap-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--color-bg-base);
+}
+
+.sm-topbar__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.sm-topbar__spacer {
+  flex: 1 1 auto;
+}
+
+.sm-topbar__error {
+  font-size: var(--font-size-xs);
+  color: var(--color-error);
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sm-topbar__icon {
+  width: var(--size-gap-4);
+  height: var(--size-gap-4);
+}
+
+.sm-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding: var(--size-gap-4);
+  overflow: hidden;
+}
+
+// ---- 图表（canvas 读取 .sm-tone-* 的解析色） ----
+
+.sm-color-probe {
+  display: none;
+}
+
+.sm-tone--accent {
+  color: var(--color-accent-500);
+}
+
+.sm-tone--accent-300 {
+  color: var(--color-accent-300);
+}
+
+.sm-tone--info {
+  color: var(--color-info);
+}
+
+.sm-tone--success {
+  color: var(--color-success);
+}
+
+.sm-tone--warning {
+  color: var(--color-warning);
+}
+
+.sm-tone--error {
+  color: var(--color-error);
+}
+
+.sm-tone--muted {
+  color: var(--color-text-muted);
+}
+
+.sm-chart {
+  position: relative;
+  width: 100%;
+  height: 56px;
+  min-height: 0;
+
+  &.sm-chart--medium {
+    height: 120px;
+  }
+
+  &.sm-chart--large {
+    height: 180px;
+  }
+}
+
+.sm-chart__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+// ---- 通用小部件 ----
+
+.sm-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0 var(--size-gap-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--size-radius-full);
+  font-size: var(--font-size-xxs);
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  background: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+  white-space: nowrap;
+
+  &.sm-badge--warn {
+    color: var(--color-warning);
+    border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
+    background: color-mix(in oklab, var(--color-warning) 12%, transparent);
+  }
+}
+
+.sm-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: var(--size-radius-sm);
+  background: color-mix(in oklab, var(--color-accent-500) 18%, transparent);
+  color: var(--color-accent-500);
+  font-size: var(--font-size-xxs);
+  font-weight: 600;
+}
+
+.sm-check {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--color-accent-500);
+  cursor: pointer;
+}

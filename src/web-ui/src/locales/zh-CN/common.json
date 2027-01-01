@@ -710,7 +710,8 @@
       "workbench": "工作台",
       "community": "社区",
       "music": "乐",
-      "settings": "设置"
+      "settings": "设置",
+      "system-manager": "系统管理器"
     }
   },
   "newProject": {

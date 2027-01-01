@@ -389,6 +389,7 @@
     "unpin": "从 Dock 移除",
     "pinnedCount": "已固定 {{n}} 个",
     "minimizeAll": "全部最小化",
-    "closeAll": "全部关闭"
+    "closeAll": "全部关闭",
+    "systemManager": "系统管理器"
   }
 }

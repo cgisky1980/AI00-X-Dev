@@ -1,0 +1,134 @@
+// 排查页（连接与端口 / 服务与启动项 / 文件占用）专用样式；通用工具栏与表格样式在 ProcessesPage.scss。
+
+.sm-probe {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-3);
+}
+
+.sm-probe__hint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.sm-probe__filter {
+  width: auto;
+  min-width: 132px;
+}
+
+.sm-probe__proc {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sm-probe__pid {
+  flex: 0 0 auto;
+  font-size: var(--font-size-xxs);
+  color: var(--color-text-muted);
+}
+
+.sm-banner {
+  flex: 0 0 auto;
+  padding: var(--size-gap-2) var(--size-gap-3);
+  border-radius: var(--size-radius-base);
+  font-size: var(--font-size-sm);
+
+  &.sm-banner--error {
+    color: var(--color-error);
+    background: var(--color-error-bg);
+    border: 1px solid var(--color-error-border);
+  }
+}
+
+.sm-badge--muted {
+  color: var(--color-text-muted);
+}
+
+.sm-table__row--static {
+  cursor: default;
+}
+
+.sm-table__col--proto {
+  width: 72px;
+}
+
+.sm-table__col--state {
+  width: 108px;
+}
+
+.sm-table__col--proc {
+  width: 190px;
+}
+
+.sm-table__col--act {
+  width: 84px;
+  text-align: right;
+}
+
+.sm-table__col--addr {
+  width: 200px;
+}
+
+.sm-table__col--svc-name {
+  width: 230px;
+}
+
+.sm-table__col--svc-id {
+  width: 190px;
+}
+
+.sm-table__col--svc-type {
+  width: 100px;
+}
+
+.sm-table__col--st-name {
+  width: 210px;
+}
+
+.sm-table__col--st-location {
+  width: 170px;
+}
+
+.sm-table__col--st-kind {
+  width: 84px;
+}
+
+.sm-table__col--lock-type {
+  width: 140px;
+}
+
+.sm-table__col--lock-pid {
+  width: 80px;
+}
+
+.sm-locks-form {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+}
+
+.sm-locks-input {
+  flex: 1 1 auto;
+  padding: var(--size-gap-2) var(--size-gap-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--size-radius-base);
+  background: var(--color-bg-sunken);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  outline: none;
+
+  &:focus {
+    border-color: var(--color-accent-500);
+  }
+}

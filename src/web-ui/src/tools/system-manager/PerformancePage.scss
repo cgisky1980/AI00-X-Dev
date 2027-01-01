@@ -1,0 +1,115 @@
+// 性能页（CPU 各核 / 内存 / 磁盘 / 网络 / GPU 详情）。
+
+.sm-perf {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--size-gap-4);
+  overflow-y: auto;
+  padding-right: var(--size-gap-1);
+
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sm-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-3);
+  min-width: 0;
+  padding: var(--size-gap-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--size-radius-lg);
+  background: var(--color-bg-card);
+
+  &.sm-card--wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.sm-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--size-gap-3);
+}
+
+.sm-card__title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.sm-card__meta {
+  margin: var(--size-gap-1) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.sm-card__value {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-3xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--color-text-primary);
+      white-space: nowrap;
+}
+
+.sm-cores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--size-gap-2) var(--size-gap-4);
+}
+
+.sm-core {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  font-size: var(--font-size-xs);
+}
+
+.sm-core__label {
+  flex: 0 0 auto;
+  width: 52px;
+  color: var(--color-text-secondary);
+}
+
+.sm-core__track {
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: var(--size-radius-full);
+  background: var(--color-bg-sunken);
+  overflow: hidden;
+}
+
+.sm-core__bar {
+  display: block;
+  height: 100%;
+  border-radius: var(--size-radius-full);
+  background: var(--color-accent-500);
+  transition: width var(--motion-base) var(--easing-standard);
+}
+
+.sm-core__value {
+  flex: 0 0 auto;
+  width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.sm-perf__footer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-gap-4);
+  padding-top: var(--size-gap-1);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}

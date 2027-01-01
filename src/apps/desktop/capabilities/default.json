@@ -9,7 +9,8 @@
     "community",
     "settings",
     "music",
-    "workbench"
+    "workbench",
+    "system-manager"
   ],
   "local": true,
   "remote": {
