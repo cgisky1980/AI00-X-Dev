@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { invoke } from "@tauri-apps/api/core"
 import { IconTooltip } from "@underlay/components/IconTooltip"
 import { GridStack } from "gridstack"
 import { useUnderlayDesktop } from "@underlay/desktop/UnderlayDesktopContext"
@@ -14,8 +15,11 @@ import { DesktopShortcut } from "@underlay/components/DesktopShortcut"
 import { SystemMonitorWidget } from "@underlay/components/SystemMonitorWidget"
 import { ClockWidget } from "@underlay/components/ClockWidget"
 import { DESKTOP_WIDGETS, DESKTOP_WIDGET_MAP } from "@underlay/components/widgets"
+import { DesktopShelf } from "@underlay/components/DesktopShelf"
 import { useGardenWidgetLanguage } from "@underlay/components/useGardenWidgetLanguage"
 import { PluginWidget } from "@underlay/components/PluginWidget"
+import { QL_STATE_EVENT, desktopSelection, toggleQuickLook } from "@underlay/lib/quicklookBridge"
+import { listen } from "@tauri-apps/api/event"
 import { isIframeHook } from "@ai00-x/shared"
 import { ItemWrapper } from "@underlay/components/ItemWrapper"
 import { storage } from "@underlay/lib/storage"
@@ -31,7 +35,7 @@ function isWidgetPath(path: string): boolean {
 }
 
 export function GridDesktop() {
-  const { gridItems, updateGridItem, openPath, save, addToGrid, allItems, removeFromGrid, categories, deleteCategory, plugins } = useUnderlayDesktop()
+  const { gridItems, updateGridItem, openPath, save, addToGrid, allItems, removeFromGrid, categories, deleteCategory, plugins, refresh } = useUnderlayDesktop()
   const zh = useGardenWidgetLanguage()
 
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -52,6 +56,109 @@ export function GridDesktop() {
 
   const [contextMenu, setContextMenu] = useState<{ path: string, locked: boolean, kind: "shortcut" | "category" | "widget" | "empty", categoryItems?: any[] } | null>(null)
   const [tooltipData, setTooltipData] = useState<{ x: number, y: number, label: string } | null>(null)
+  const [renameTarget, setRenameTarget] = useState<{ path: string; name: string } | null>(null)
+  const [renameDraft, setRenameDraft] = useState("")
+  const [renameError, setRenameError] = useState("")
+
+  // 桌面文件交互（选择 / 空格 QuickLook / 中键 QuickLook / F2 重命名 / Ctrl+V 粘贴截图）
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const openForPath = (path: string | null) => {
+      if (!path) return
+      const item = allItems.find((entry) => entry.path === path)
+      if (item?.is_dir) return
+      toggleQuickLook(path)
+    }
+    const onContainerClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement
+      const itemEl = target.closest(".grid-stack-item") as HTMLElement | null
+      container.querySelectorAll(".desktop-shortcut--selected").forEach((node) => node.classList.remove("desktop-shortcut--selected"))
+      if (!itemEl || itemEl.dataset.reserved === "true") {
+        desktopSelection.path = null
+        return
+      }
+      const path = itemEl.dataset.path || ""
+      if (!path || isWidgetPath(path)) {
+        desktopSelection.path = null
+        return
+      }
+      desktopSelection.path = path
+      itemEl.querySelector(".grid-stack-item-content")?.classList.add("desktop-shortcut--selected")
+    }
+    const onContainerAuxClick = (event: MouseEvent) => {
+      if (event.button !== 1) return
+      const itemEl = (event.target as HTMLElement).closest(".grid-stack-item") as HTMLElement | null
+      const path = itemEl?.dataset.path || desktopSelection.path
+      if (!path || isWidgetPath(path)) return
+      event.preventDefault()
+      openForPath(path)
+    }
+    const isTypingTarget = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null
+      return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isTypingTarget(event.target)) return
+      const selected = desktopSelection.path
+      if (event.key === "Escape") return
+      if (!selected) return
+      if (event.code === "Space") {
+        event.preventDefault()
+        openForPath(selected)
+      } else if (event.key === "F2") {
+        event.preventDefault()
+        const item = allItems.find((entry) => entry.path === selected)
+        if (item && !item.is_dir) {
+          setRenameError("")
+          setRenameTarget({ path: item.path, name: item.name })
+          setRenameDraft(item.name)
+        }
+      }
+    }
+    const onPaste = (event: ClipboardEvent) => {
+      if (isTypingTarget(event.target)) return
+      const items = event.clipboardData?.items
+      if (!items) return
+      for (const item of Array.from(items)) {
+        if (!item.type.startsWith("image/")) continue
+        const file = item.getAsFile()
+        if (!file) continue
+        event.preventDefault()
+        const reader = new FileReader()
+        reader.onload = () => {
+          const dataUrl = typeof reader.result === "string" ? reader.result : ""
+          if (!dataUrl) return
+          void invoke<string>("desktop_save_clipboard_image", { dataBase64: dataUrl })
+            .then(() => refresh(true))
+            .catch(() => {})
+        }
+        reader.readAsDataURL(file)
+        break
+      }
+    }
+    container.addEventListener("click", onContainerClick)
+    container.addEventListener("auxclick", onContainerAuxClick)
+    window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("paste", onPaste)
+    let disposed = false
+    let unlistenState: (() => void) | null = null
+    listen(QL_STATE_EVENT, () => {
+      // overlay 侧关闭（按钮/ESC）时刷新桌面选中态即可（打开状态由 quicklookBridge 维护）
+      container.querySelectorAll(".desktop-shortcut--selected").forEach((node) => node.classList.remove("desktop-shortcut--selected"))
+    }).then((fn) => {
+      if (disposed) fn()
+      else unlistenState = fn
+    }).catch(() => {})
+    return () => {
+      disposed = true
+      container.removeEventListener("click", onContainerClick)
+      container.removeEventListener("auxclick", onContainerAuxClick)
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("paste", onPaste)
+      unlistenState?.()
+    }
+  }, [allItems, refresh])
   const isReservingRef = useRef(false)
   const isSyncingRef = useRef(false)
   // 缓存上一次写入的列数（storage.get 是异步的，这里用 ref 保持同步读取）
@@ -737,6 +844,23 @@ export function GridDesktop() {
     setContextMenu(null)
   }
 
+  const submitRename = async () => {
+    if (!renameTarget) return
+    const next = renameDraft.trim()
+    if (!next || next === renameTarget.name) {
+      setRenameTarget(null)
+      return
+    }
+    try {
+      await invoke<string>("desktop_file_rename", { path: renameTarget.path, newName: next })
+      desktopSelection.path = null
+      setRenameTarget(null)
+      await refresh(true)
+    } catch (error) {
+      setRenameError(String(error))
+    }
+  }
+
   const handleRemove = () => {
     if (!contextMenu) return
     if (contextMenu.kind === "category") {
@@ -757,6 +881,7 @@ export function GridDesktop() {
   }
 
   return (
+    <>
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
@@ -849,5 +974,44 @@ export function GridDesktop() {
       </ContextMenuContent>
       {tooltipData && <IconTooltip x={tooltipData.x} y={tooltipData.y} label={tooltipData.label} />}
     </ContextMenu>
+    <DesktopShelf />
+    {renameTarget && (
+      <div
+        className="desktop-rename no-drag"
+        role="dialog"
+        aria-modal="true"
+        aria-label={zh ? "重命名" : "Rename"}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="desktop-rename__card">
+          <label htmlFor="desktop-rename-input">{zh ? "重命名" : "Rename"}</label>
+          <input
+            id="desktop-rename-input"
+            autoFocus
+            value={renameDraft}
+            onChange={(event) => {
+              setRenameDraft(event.target.value)
+              setRenameError("")
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                void submitRename()
+              } else if (event.key === "Escape") {
+                event.preventDefault()
+                setRenameTarget(null)
+              }
+              event.stopPropagation()
+            }}
+          />
+          {renameError ? <p className="desktop-rename__error">{renameError}</p> : null}
+          <div className="desktop-rename__actions">
+            <button type="button" onClick={() => setRenameTarget(null)}>{zh ? "取消" : "Cancel"}</button>
+            <button type="button" className="is-primary" onClick={() => void submitRename()}>{zh ? "确定" : "OK"}</button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }

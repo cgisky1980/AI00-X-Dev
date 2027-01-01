@@ -57,6 +57,7 @@ pub mod tray;
 pub use ai00_x_inference::runtime;
 pub mod chat_history_backup;
 pub mod profile_sync;
+pub mod quicklook;
 pub mod quote;
 pub mod selection_translate;
 pub mod server;
@@ -541,6 +542,11 @@ pub async fn run() {
             tray_bridge::tray_list_icons,
             tray_bridge::tray_trigger_icon,
             island_feed::island_feed_push,
+            quicklook::quicklook_probe,
+            quicklook::quicklook_thumbnail,
+            quicklook::quicklook_open_path,
+            quicklook::desktop_file_rename,
+            quicklook::desktop_save_clipboard_image,
             sysmon::sysmon_snapshot,
             sysmon::sysmon_kill_process,
             sysmon::sysmon_set_process_priority,

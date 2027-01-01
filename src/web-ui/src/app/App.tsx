@@ -10,6 +10,7 @@ import { ConfirmDialogRenderer } from '../component-library';
 import { InteractionOverlay } from '../tools/vrm/components/InteractionOverlay';
 import { DynamicIsland, LyricsOverlay } from '../tools/island';
 import { Dock } from '../tools/dock';
+import { DesktopQuickLook } from '../tools/quicklook/DesktopQuickLook';
 import { AceStepPlaybackHost } from '../tools/acestep/components/AceStepPlaybackHost';
 import { TodoOverlay } from '../tools/todo';
 import { startAudioCommandBridge } from '@/tools/vrm/services/AudioCommandBridge';
@@ -200,6 +201,8 @@ function App() {
           <DynamicIsland />
           {/* Windows 专属 Dock 底栏（overlay 层，组件内按平台 + window label 门控） */}
           <Dock />
+          {/* 桌面文件 QuickLook 浮层（由 underlay 桌面选中文件后空格/中键触发） */}
+          <DesktopQuickLook />
           {/* 播放权威常驻挂载（仅 overlay 窗口生效，组件内按 window label 门控） */}
           <AceStepPlaybackHost />
           <LyricsOverlay />

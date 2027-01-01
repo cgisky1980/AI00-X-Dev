@@ -1,0 +1,197 @@
+/* 桌面文件专区（underlay 右下角可开关画廊面板） */
+
+.desktop-shelf__toggle {
+  position: fixed;
+  top: var(--spacing-3);
+  right: var(--spacing-4);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  padding: var(--spacing-2) var(--spacing-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-card);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.desktop-shelf__toggle:hover,
+.desktop-shelf__toggle.is-active {
+  border-color: var(--color-accent-500);
+  color: var(--color-accent-500);
+}
+
+.desktop-shelf__toggle svg {
+  width: var(--spacing-4);
+  height: var(--spacing-4);
+}
+
+.desktop-shelf {
+  position: fixed;
+  top: calc(var(--spacing-12) + var(--spacing-2));
+  right: var(--spacing-4);
+  bottom: var(--spacing-6);
+  z-index: 29;
+  width: 248px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  box-sizing: border-box;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-card);
+  overflow: hidden;
+}
+
+.desktop-shelf__head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--font-size-sm);
+}
+
+.desktop-shelf__head strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.desktop-shelf__head small {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.desktop-shelf__refresh {
+  margin-inline-start: auto;
+  display: grid;
+  place-items: center;
+  width: var(--spacing-6);
+  height: var(--spacing-6);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.desktop-shelf__refresh:hover {
+  background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
+  color: var(--color-accent-500);
+}
+
+.desktop-shelf__refresh svg {
+  width: var(--spacing-4);
+  height: var(--spacing-4);
+}
+
+.desktop-shelf__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing-1) / 2);
+}
+
+.desktop-shelf__filters button {
+  padding: calc(var(--spacing-1) / 2) var(--spacing-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.desktop-shelf__filters button:hover,
+.desktop-shelf__filters button.is-active {
+  border-color: var(--color-accent-500);
+  color: var(--color-accent-500);
+}
+
+.desktop-shelf__grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--spacing-2);
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.desktop-shelf__empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.desktop-shelf__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-1) / 2);
+  padding: var(--spacing-2);
+  box-sizing: border-box;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sunken);
+  cursor: pointer;
+  outline: none;
+  overflow: hidden;
+}
+
+.desktop-shelf__card:hover,
+.desktop-shelf__card:focus-visible {
+  border-color: color-mix(in oklab, var(--color-accent-500) 55%, transparent);
+}
+
+.desktop-shelf__card.is-selected {
+  border-color: var(--color-accent-500);
+  background: color-mix(in oklab, var(--color-accent-500) 14%, var(--color-bg-sunken));
+}
+
+.desktop-shelf__thumb,
+.desktop-shelf__icon {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-card);
+}
+
+.desktop-shelf__icon {
+  object-fit: contain;
+  padding: var(--spacing-4);
+  box-sizing: border-box;
+}
+
+.desktop-shelf__placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-card);
+  color: var(--color-text-muted);
+}
+
+.desktop-shelf__placeholder svg {
+  width: var(--spacing-8);
+  height: var(--spacing-8);
+}
+
+.desktop-shelf__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  line-height: 1.3;
+  color: var(--color-text-primary);
+}

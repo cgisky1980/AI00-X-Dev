@@ -1,4 +1,31 @@
 {
+  "desktopSpotlight": {
+    "title": "Spotlight",
+    "placeholder": "Search apps, windows, settings, files, or type a calculation…",
+    "empty": "No matching results",
+    "footer": "↑↓ Select · Tab Cycle · Enter Run · Esc Close",
+    "hintRun": "Enter to run",
+    "hintOpen": "Enter to open",
+    "hintCopy": "Enter to copy",
+    "groups": {
+      "calc": "Calculator",
+      "app": "Applications",
+      "window": "Windows",
+      "setting": "System settings",
+      "file": "Files",
+      "web": "Web search",
+      "other": "Other"
+    }
+  },
+  "desktopQuickLook": {
+    "openDefault": "Open with default app",
+    "collapse": "Collapse to mini pill",
+    "expand": "Expand preview",
+    "close": "Close preview",
+    "loading": "Reading file…",
+    "truncated": "Large file — showing the first 256KB only.",
+    "unsupported": "No built-in preview for this format. Open it with the default app."
+  },
   "islandTasks": { "active": "{{count}} task tags", "stop": "Stop", "clear": "Remove tag", "openTask": "Click to open in Workbench", "viewTask": "Click to view in island", "unfocus": "Following · click to return to default", "focusing": "Following", "backToDefault": "Back to default", "noteSaved": "Added to the {{title}} task notes.",
     "openInWorkbench": "Open in Workbench",
     "historyTitle": "Conversation",

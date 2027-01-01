@@ -37,7 +37,7 @@ export interface DesktopState {
 }
 
 export interface DesktopContextType extends DesktopState {
-  refresh: () => Promise<void>
+  refresh: (forceRefresh?: boolean) => Promise<void>
   toggleDrawer: (open?: boolean) => void
   addToGrid: (path: string, pos?: Partial<Pick<GridItem, "x" | "y">>, extra?: Partial<Pick<GridItem, "w" | "h" | "kind">>) => void
   removeFromGrid: (path: string) => void

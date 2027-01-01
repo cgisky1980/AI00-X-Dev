@@ -1,4 +1,31 @@
 {
+  "desktopSpotlight": {
+    "title": "全局搜索",
+    "placeholder": "搜索应用、窗口、设置、文件，或输入算式…",
+    "empty": "没有匹配的结果",
+    "footer": "↑↓ 选择 · Tab 循环 · Enter 执行 · Esc 关闭",
+    "hintRun": "Enter 执行",
+    "hintOpen": "Enter 打开",
+    "hintCopy": "Enter 复制结果",
+    "groups": {
+      "calc": "计算",
+      "app": "应用",
+      "window": "窗口",
+      "setting": "系统设置",
+      "file": "文件",
+      "web": "网页搜索",
+      "other": "其他"
+    }
+  },
+  "desktopQuickLook": {
+    "openDefault": "用系统默认程序打开",
+    "collapse": "折叠为迷你胶囊",
+    "expand": "展开预览",
+    "close": "关闭预览",
+    "loading": "正在读取文件…",
+    "truncated": "文件较大，仅显示前 256KB 内容。",
+    "unsupported": "该格式暂不支持内置预览，可用系统默认程序打开。"
+  },
   "islandTasks": { "active": "任务标签 {{count}}", "stop": "停止", "clear": "移除标签", "openTask": "点击在工作台查看", "viewTask": "点击在岛内查看", "unfocus": "正在关注 · 点击返回默认", "focusing": "正在关注", "backToDefault": "返回默认", "noteSaved": "已记到「{{title}}」的任务说明里。",
     "openInWorkbench": "在工作台打开",
     "historyTitle": "对话记录",
