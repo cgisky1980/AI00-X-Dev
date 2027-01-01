@@ -1,8 +1,9 @@
 /**
- * AppRankTable — Echo-style app ranking table for the data view.
+ * AppRankTable — Echo-style app ranking table (data view + report).
  *
  * Columns: app (icon + name) · category · duration · share bar · sparkline.
- * Clicking a row toggles selection (synced with the treemap).
+ * When `onSelect` is provided rows are clickable and highlight the selected
+ * app (synced with the treemap); otherwise rows render as static content.
  */
 
 import React from 'react';
@@ -37,6 +38,7 @@ function buildSparklinePoints(values: number[]): string {
 
 const AppRankTable: React.FC<Props> = ({ rows, selectedKey, onSelect }) => {
   const { t } = useI18n('common');
+  const selectable = typeof onSelect === 'function';
 
   return (
     <div className="qp-app-table" role="table">
@@ -65,22 +67,10 @@ const AppRankTable: React.FC<Props> = ({ rows, selectedKey, onSelect }) => {
       </div>
       <div className="qp-app-table__body" role="rowgroup">
         {rows.map((row) => {
-          const selected = selectedKey === row.key;
+          const selected = selectable && selectedKey === row.key;
           const points = buildSparklinePoints(row.dailySecs);
-          return (
-            <button
-              key={row.key}
-              type="button"
-              role="row"
-              className={[
-                'qp-app-table__row',
-                selected && 'qp-app-table__row--selected',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              aria-pressed={selected}
-              onClick={() => onSelect?.(row.key)}
-            >
+          const cells = (
+            <>
               <span className="qp-app-table__cell qp-app-table__cell--app" role="cell">
                 <span className="qp-app-table__icon-wrap">
                   {row.icon ? (
@@ -135,6 +125,36 @@ const AppRankTable: React.FC<Props> = ({ rows, selectedKey, onSelect }) => {
                   />
                 </svg>
               </span>
+            </>
+          );
+
+          if (!selectable) {
+            return (
+              <div
+                key={row.key}
+                role="row"
+                className="qp-app-table__row qp-app-table__row--static"
+              >
+                {cells}
+              </div>
+            );
+          }
+
+          return (
+            <button
+              key={row.key}
+              type="button"
+              role="row"
+              className={[
+                'qp-app-table__row',
+                selected && 'qp-app-table__row--selected',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-pressed={selected}
+              onClick={() => onSelect?.(row.key)}
+            >
+              {cells}
             </button>
           );
         })}

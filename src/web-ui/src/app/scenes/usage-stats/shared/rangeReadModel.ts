@@ -12,6 +12,7 @@
 import { localDateStr } from '@/infrastructure/api/usageStatsApi';
 import type {
   AppDailyItem,
+  HeatmapCell,
   TopAppItem,
   TrendItem,
 } from '@/infrastructure/api/usageStatsApi';
@@ -520,6 +521,38 @@ function squarify(areas: number[], box: LayoutBox): LayoutBox[] {
     }
   }
   return boxes;
+}
+
+// ── Report highlights ───────────────────────────────────────────────────
+
+/** Busiest day in the period (highest active time), or null when empty. */
+export function buildBusiestDay(trends: TrendItem[]): TrendItem | null {
+  let best: TrendItem | null = null;
+  for (const trend of trends) {
+    if (trend.total_active_secs <= 0) continue;
+    if (!best || trend.total_active_secs > best.total_active_secs) best = trend;
+  }
+  return best;
+}
+
+/** Peak hour-of-day across the range from the 7×24 heatmap, or null when empty. */
+export function buildPeakHour(
+  heatmap: HeatmapCell[],
+): { hour: number; secs: number } | null {
+  const perHour = new Array<number>(24).fill(0);
+  for (const cell of heatmap) {
+    if (cell.hour < 0 || cell.hour > 23 || cell.total_secs <= 0) continue;
+    perHour[cell.hour] += cell.total_secs;
+  }
+  let bestHour = -1;
+  let bestSecs = 0;
+  for (let h = 0; h < 24; h++) {
+    if (perHour[h] > bestSecs) {
+      bestSecs = perHour[h];
+      bestHour = h;
+    }
+  }
+  return bestHour >= 0 ? { hour: bestHour, secs: bestSecs } : null;
 }
 
 /** Lay out treemap items (sorted by duration desc) into `width × height` rectangles. */
