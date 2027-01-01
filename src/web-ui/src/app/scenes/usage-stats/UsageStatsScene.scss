@@ -2813,12 +2813,6 @@
     height: 10px;
     background: var(--qp-track-muted);
     border-radius: 999px;
-
-    &--empty {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
   }
 
   &__empty {

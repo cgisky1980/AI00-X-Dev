@@ -24,7 +24,7 @@ function pad2(n: number): string {
 const DayRibbon: React.FC<Props> = ({ segments, emptyText }) => {
   return (
     <div className="qp-ribbon">
-      <div className={`qp-ribbon__track${segments.length === 0 ? ' qp-ribbon__track--empty' : ''}`}>
+      <div className="qp-ribbon__track">
         {segments.map((seg) => (
           <span
             key={seg.id}
@@ -47,8 +47,8 @@ const DayRibbon: React.FC<Props> = ({ segments, emptyText }) => {
             </span>
           </span>
         ))}
-        {segments.length === 0 && <span className="qp-ribbon__empty">{emptyText}</span>}
       </div>
+      {segments.length === 0 && <span className="qp-ribbon__empty">{emptyText}</span>}
       <div className="qp-ribbon__axis" aria-hidden="true">
         {AXIS_LABELS.map((label) => (
           <span key={label}>{label}</span>
