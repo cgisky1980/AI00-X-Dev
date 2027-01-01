@@ -6,6 +6,7 @@
  */
 
 const { execSync, spawn } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const {
@@ -197,6 +198,20 @@ async function main() {
       const output = tailOutput(underlayResult.stderr || underlayResult.stdout);
       if (output) printError(output);
     }
+    // 内嵌服务优先读 exe 旁的 main.zip / underlay.zip / loader.zip，每次 dev 前刷新打包并同步到 target/release，
+    // 否则会继续提供上次构建留下的旧 zip（界面改动静止）。
+    for (const name of ['main', 'underlay']) {
+      const zipResult = runSilent(`node scripts/zip-dir.mjs dist/${name} dist/${name}.zip`);
+      if (zipResult.ok) printSuccess(`${name}.zip refreshed`);
+      else printError(`zip ${name} failed (non-fatal, continuing...)`);
+    }
+    const distDir = path.join(ROOT_DIR, 'dist');
+    const outDir = path.join(ROOT_DIR, 'target', 'release');
+    fs.mkdirSync(outDir, { recursive: true });
+    for (const name of ['loader.zip', 'main.zip', 'underlay.zip']) {
+      const src = path.join(distDir, name);
+      if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, name));
+    }
   }
 
   // Final step: Start dev server
@@ -226,7 +241,8 @@ async function main() {
       // Was previously set via cross-env-shell (broken by cross-env v10).
       process.env['CARGO_INCREMENTAL'] = process.env['CARGO_INCREMENTAL'] || '0';
       process.env['AI00_X_OPEN_DEVTOOLS'] = '1';
-      process.env['AI00_X_DEV_MODE'] = '1';
+      // 不要设 AI00_X_DEV_MODE：它会把 local_web_origin() 指到 1422（vite dev server），但本脚本所有 UI 都由
+      // 内嵌 2100 提供，overlay/主窗口会因此连不上 1422 而卡在「打开主应用...」。需要 HMR 时另起 vite 再用它。
       // Point models/runtime to a directory outside target so they survive cargo clean
       process.env['AI00X_MODELS_DIR'] = path.join(ROOT_DIR, '.ai00-x-dev', 'models');
       process.env['AI00X_RUNTIME_DIR'] = path.join(ROOT_DIR, '.ai00-x-dev', 'runtime');
