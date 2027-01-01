@@ -131,7 +131,9 @@ fn minute_has_data(bucket: &MinuteBucket) -> bool {
 
 impl InputShared {
     fn lock_state(&self) -> std::sync::MutexGuard<'_, InputState> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn ensure_buckets(state: &mut InputState, now: DateTime<Utc>) {

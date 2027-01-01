@@ -566,11 +566,7 @@ impl UsageStatsStore {
     }
 
     /// Per-virtual-key counts across a range, ordered by count desc.
-    pub fn key_counts_for_range(
-        &self,
-        start: NaiveDate,
-        end: NaiveDate,
-    ) -> Result<Vec<KeyCount>> {
+    pub fn key_counts_for_range(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<KeyCount>> {
         let conn = self.pool_get_conn("key_counts_for_range")?;
         let start_str = day_start_rfc3339(start);
         let end_str = next_day_start_rfc3339(end);

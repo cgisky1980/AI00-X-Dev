@@ -122,12 +122,7 @@ pub fn run_raw_input_loop(shared: Arc<InputShared>) -> Result<()> {
     Ok(())
 }
 
-unsafe extern "system" fn wndproc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_INPUT {
         // RIDEV_INPUTSINK requires returning 0 after processing WM_INPUT.
         let _ = std::panic::catch_unwind(|| handle_raw_input(lparam));
