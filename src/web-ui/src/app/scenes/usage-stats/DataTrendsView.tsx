@@ -1,34 +1,27 @@
 /**
- * DataTrendsView — Patina-style data view.
+ * DataTrendsView — Echo-inspired week/month screen-time review.
  *
- * Layout:
+ * Layout (top → bottom, scrolls with the scene body):
  *   ┌─────────────────────────────────────────────────────────────────────┐
- *   │ PageHeader (icon + title + range selector)                          │
+ *   │ PageHeader (title + period navigator + 周/月 switch)                │
  *   ├─────────────────────────────────────────────────────────────────────┤
- *   │ Trend panel (AreaChart + inline metrics: Total / Daily Avg)         │
- *   │   + 4-column metric strip (Total / Daily Avg / Active Days / Peak)  │
+ *   │ Summary strip: total (+ neutral delta chip) · daily avg · top app   │
  *   ├─────────────────────────────────────────────────────────────────────┤
- *   │ Calendar heatmap (weeks × 7 days + month labels, GitHub style)     │
- *   │   + Top apps panel (animated bars)                                  │
+ *   │ Daily stacked bars ("每天") + legend                                │
+ *   ├─────────────────────────────────────────────────────────────────────┤
+ *   │ Time treemap ("时长拼图")                                           │
+ *   ├─────────────────────────────────────────────────────────────────────┤
+ *   │ Calendar heatmap (year, GitHub style)                               │
+ *   ├─────────────────────────────────────────────────────────────────────┤
+ *   │ App ranking table (share bars + sparklines)                         │
  *   └─────────────────────────────────────────────────────────────────────┘
  *
- * Adapted from Patina's `features/data/components/Data.tsx`. The calendar
- * heatmap is built from the trends API (per-day totals) rather than the
- * 7×24 hourly heatmap, matching Patina's GitHub-style calendar grid.
+ * Data comes from the existing API plus `usage_stats_app_daily`
+ * (per-app per-day aggregation).
  */
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { motion } from 'framer-motion';
-import { BarChart3, CalendarDays, Clock3, Monitor } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { BarChart3, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
 import {
   usageStatsApi,
@@ -37,49 +30,38 @@ import {
   daysAgoDateStr,
 } from '@/infrastructure/api/usageStatsApi';
 import type {
+  AppDailyItem,
   TopAppItem,
   TrendItem,
 } from '@/infrastructure/api/usageStatsApi';
 import { createLogger } from '@/shared/utils/logger';
-import { useIconThemeColors } from './shared/useIconThemeColors';
-import QuietChartTooltip from './shared/QuietChartTooltip';
 import QuietPageHeader from './shared/QuietPageHeader';
 import QuietSegmentedFilter from './shared/QuietSegmentedFilter';
 import type { QuietSegmentedFilterOption } from './shared/QuietSegmentedFilter';
+import RangeStackedBars from './shared/RangeStackedBars';
+import TimeTreemap from './shared/TimeTreemap';
+import AppRankTable from './shared/AppRankTable';
+import { useIconThemeColors } from './shared/useIconThemeColors';
+import {
+  DEFAULT_APP_COLOR,
+  OTHER_KEY,
+  buildAppTableRows,
+  buildDailyStacked,
+  buildRangeSummary,
+  buildTreemapItems,
+  formatPeriodRangeLabel,
+  isCurrentPeriod,
+  periodWindow,
+  shiftPeriod,
+  weekdayShortLabels,
+} from './shared/rangeReadModel';
+import type { PeriodKind } from './shared/rangeReadModel';
 
 const log = createLogger('DataTrendsView');
 
-type RangeDays = '7' | '14' | '30' | '90';
-
-const RANGE_OPTIONS: QuietSegmentedFilterOption<RangeDays>[] = [
-  { value: '7', label: '7d' },
-  { value: '14', label: '14d' },
-  { value: '30', label: '30d' },
-  { value: '90', label: '90d' },
-];
-
 // Calendar heatmap always shows a full year (GitHub-style), independent of
-// the range selector (which only drives the trend chart + top apps).
+// the selected period (which only drives the review panels above).
 const CALENDAR_DAYS = 365;
-
-function parseRangeDays(v: RangeDays): number {
-  return Number(v);
-}
-
-function formatHours(secs: number): number {
-  return Math.round((secs / 3600) * 10) / 10;
-}
-
-function formatChartHours(value: number): string {
-  if (value <= 0) return '0h';
-  if (value < 1) return '<1h';
-  return `${value}h`;
-}
-
-function formatTrendDateLabel(date: string): string {
-  // date format: "YYYY-MM-DD" → "MM/DD"
-  return date.slice(5).replace('-', '/');
-}
 
 function formatDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -90,36 +72,6 @@ function formatDateKey(date: Date): string {
 
 function formatMonthLabel(month: number, locale: string): string {
   return new Date(2000, month, 1).toLocaleString(locale, { month: 'short' });
-}
-
-// Fill in missing dates between start and end (inclusive) with zero-valued
-// TrendItems, so the trend chart shows a continuous axis instead of gaps.
-function fillMissingDates(
-  trends: TrendItem[],
-  start: string,
-  end: string,
-): TrendItem[] {
-  if (trends.length === 0) return trends;
-  const map = new Map(trends.map((t) => [t.date, t]));
-  const out: TrendItem[] = [];
-  const cursor = new Date(`${start}T00:00:00`);
-  const endD = new Date(`${end}T00:00:00`);
-  while (cursor <= endD) {
-    const key = formatDateKey(cursor);
-    const existing = map.get(key);
-    if (existing) {
-      out.push(existing);
-    } else {
-      out.push({
-        date: key,
-        total_active_secs: 0,
-        total_afk_secs: 0,
-        app_count: 0,
-      });
-    }
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return out;
 }
 
 // Calendar cell for GitHub-style heatmap (one cell = one day)
@@ -175,8 +127,7 @@ function buildCalendarWeeks(
     // Month label: show when month changes (use first in-range cell's month)
     const repCell = cells.find((c) => !c.isOutside && !c.isFuture) ?? cells[0];
     const repMonth = new Date(repCell.date).getMonth();
-    const monthLabel =
-      repMonth !== lastMonth ? formatMonthLabel(repMonth, locale) : '';
+    const monthLabel = repMonth !== lastMonth ? formatMonthLabel(repMonth, locale) : '';
     if (repMonth !== lastMonth) lastMonth = repMonth;
 
     weeks.push({ cells, monthLabel });
@@ -190,66 +141,96 @@ const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DataTrendsView: React.FC = () => {
   const { t, currentLanguage } = useI18n('common');
   const locale = currentLanguage === 'zh-CN' ? 'zh-CN' : 'en-US';
-  const [range, setRange] = useState<RangeDays>('14');
+  const [period, setPeriod] = useState<PeriodKind>('week');
+  const [anchor, setAnchor] = useState<Date>(() => new Date());
   const [trends, setTrends] = useState<TrendItem[]>([]);
-  const [calendarTrends, setCalendarTrends] = useState<TrendItem[]>([]);
+  const [prevTrends, setPrevTrends] = useState<TrendItem[]>([]);
+  const [appDaily, setAppDaily] = useState<AppDailyItem[]>([]);
   const [topApps, setTopApps] = useState<TopAppItem[]>([]);
+  const [calendarTrends, setCalendarTrends] = useState<TrendItem[]>([]);
+  const [selectedApp, setSelectedApp] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const window = useMemo(() => periodWindow(period, anchor), [period, anchor]);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const days = parseRangeDays(range);
-      const start = daysAgoDateStr(days - 1);
       const end = todayDateStr();
-      // Calendar heatmap fetches a full year independently so the grid is
-      // always "filled" (GitHub-style), regardless of the range selector.
       const calStart = daysAgoDateStr(CALENDAR_DAYS - 1);
-      const [tr, ta, calTr] = await Promise.all([
-        usageStatsApi.trends(start, end),
-        usageStatsApi.topApps(start, end, 10),
+      const [tr, prevTr, daily, ta, calTr] = await Promise.all([
+        usageStatsApi.trends(window.start, window.end),
+        usageStatsApi.trends(window.prevStart, window.prevEnd),
+        usageStatsApi.appDaily(window.start, window.end),
+        usageStatsApi.topApps(window.start, window.end, 12),
         usageStatsApi.trends(calStart, end),
       ]);
       setTrends(tr);
+      setPrevTrends(prevTr);
+      setAppDaily(daily);
       setTopApps(ta);
       setCalendarTrends(calTr);
     } catch (e) {
-      log.error('Failed to load trends data', e);
+      log.error('Failed to load range data', e);
       setError(String(e));
     } finally {
       setLoading(false);
     }
-  }, [range]);
+  }, [window]);
 
   useEffect(() => {
     void fetchData();
   }, [fetchData]);
 
-  // Chart data — fill missing dates with 0 so the area chart shows a
-  // continuous axis (no gaps at the start of the range).
-  const chartData = useMemo(() => {
-    const days = parseRangeDays(range);
-    const start = daysAgoDateStr(days - 1);
-    const end = todayDateStr();
-    const filled = fillMissingDates(trends, start, end);
-    return filled.map((d) => ({
-      label: formatTrendDateLabel(d.date),
-      date: d.date,
-      hours: formatHours(d.total_active_secs),
-      total_active_secs: d.total_active_secs,
-    }));
-  }, [trends, range]);
+  const weekdayLabels = useMemo(() => weekdayShortLabels(locale), [locale]);
+  const otherLabel = t('usageStats.treemapOther', { defaultValue: 'Other' });
 
-  const yDomain = useMemo(() => {
-    const maxHours = Math.max(1, ...chartData.map((d) => d.hours));
-    const top = Math.ceil(maxHours) + 1;
-    return { domainMax: top, ticks: [0, Math.ceil(top / 2), top] };
-  }, [chartData]);
+  const summary = useMemo(
+    () => buildRangeSummary(trends, prevTrends, topApps),
+    [trends, prevTrends, topApps],
+  );
 
-  // Calendar heatmap (GitHub style) — always a full year, independent of
-  // the range selector.
+  const iconsMap = useMemo<Record<string, string | null>>(() => {
+    const map: Record<string, string | null> = {};
+    for (const app of topApps) map[app.exe_path] = app.icon;
+    return map;
+  }, [topApps]);
+  const iconThemeColors = useIconThemeColors(iconsMap);
+
+  const colorMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const app of topApps) {
+      map[app.exe_path] = iconThemeColors[app.exe_path] ?? app.color ?? DEFAULT_APP_COLOR;
+    }
+    return map;
+  }, [topApps, iconThemeColors]);
+
+  const stacked = useMemo(
+    () =>
+      buildDailyStacked(appDaily, window.days, topApps, weekdayLabels, colorMap, otherLabel),
+    [appDaily, window.days, topApps, weekdayLabels, colorMap, otherLabel],
+  );
+
+  const tableRows = useMemo(
+    () =>
+      buildAppTableRows(
+        topApps,
+        appDaily,
+        window.days,
+        summary.totalActiveSecs,
+        colorMap,
+      ),
+    [topApps, appDaily, window.days, summary.totalActiveSecs, colorMap],
+  );
+
+  const treemapItems = useMemo(
+    () => buildTreemapItems(topApps, summary.totalActiveSecs, colorMap, otherLabel),
+    [topApps, summary.totalActiveSecs, colorMap, otherLabel],
+  );
+
+  // Calendar heatmap (GitHub style) — always a full year.
   const calendarWeeks = useMemo(
     () => buildCalendarWeeks(calendarTrends, CALENDAR_DAYS, locale),
     [calendarTrends, locale],
@@ -268,42 +249,51 @@ const DataTrendsView: React.FC = () => {
   const heatmapIntensityFor = (secs: number): number => {
     if (secs <= 0) return 0;
     const ratio = Math.min(secs / Math.max(heatmapMaxSecs, 1), 1);
-    // Patina: 0.22~0.88 continuous scale
     return Math.max(0.22, ratio * 0.88);
   };
 
-  // Metric strip aggregates — use the filled (zero-padded) range so daily
-  // average divides by the full range length, not just active days.
-  const filledTrends = useMemo(() => {
-    const days = parseRangeDays(range);
-    const start = daysAgoDateStr(days - 1);
-    const end = todayDateStr();
-    return fillMissingDates(trends, start, end);
-  }, [trends, range]);
+  const periodOptions: QuietSegmentedFilterOption<PeriodKind>[] = [
+    { value: 'week', label: t('usageStats.periodWeek', { defaultValue: 'Week' }) },
+    { value: 'month', label: t('usageStats.periodMonth', { defaultValue: 'Month' }) },
+  ];
 
-  const totalActiveSecs = useMemo(
-    () => filledTrends.reduce((s, x) => s + x.total_active_secs, 0),
-    [filledTrends],
+  const rangeLabel = formatPeriodRangeLabel(period, window, locale);
+  const atCurrentPeriod = isCurrentPeriod(period, anchor);
+
+  const headerControls = (
+    <div className="qp-data__controls">
+      <div className="qp-period-nav">
+        <button
+          type="button"
+          className="qp-period-nav__btn"
+          onClick={() => setAnchor(shiftPeriod(period, anchor, -1))}
+          aria-label={t('usageStats.previousPeriod', { defaultValue: 'Previous period' })}
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <span className="qp-period-nav__label">{rangeLabel}</span>
+        <button
+          type="button"
+          className="qp-period-nav__btn"
+          onClick={() => setAnchor(shiftPeriod(period, anchor, 1))}
+          disabled={atCurrentPeriod}
+          aria-label={t('usageStats.nextPeriod', { defaultValue: 'Next period' })}
+        >
+          <ChevronRight size={16} />
+        </button>
+      </div>
+      <QuietSegmentedFilter
+        value={period}
+        options={periodOptions}
+        onChange={(next) => {
+          setPeriod(next);
+          setAnchor(new Date());
+          setSelectedApp(null);
+        }}
+        className="qp-data__range-switch"
+      />
+    </div>
   );
-  const dailyAverageSecs =
-    filledTrends.length > 0 ? totalActiveSecs / filledTrends.length : 0;
-  const activeDays = filledTrends.filter((d) => d.total_active_secs > 60).length; // >1min
-  const peakDay = useMemo(() => {
-    if (filledTrends.length === 0) return null;
-    let peak = filledTrends[0];
-    for (const t of filledTrends) {
-      if (t.total_active_secs > peak.total_active_secs) peak = t;
-    }
-    return peak;
-  }, [filledTrends]);
-
-  // Icons
-  const iconsMap = useMemo<Record<string, string | null>>(() => {
-    const map: Record<string, string | null> = {};
-    for (const app of topApps) map[app.exe_path] = app.icon;
-    return map;
-  }, [topApps]);
-  const iconThemeColors = useIconThemeColors(iconsMap);
 
   if (loading) {
     return (
@@ -320,276 +310,208 @@ const DataTrendsView: React.FC = () => {
     );
   }
 
+  const noDataText = t('usageStats.noDataForRange', {
+    defaultValue: 'No data for this range',
+  });
+
+  const deltaAbs = formatDuration(Math.abs(summary.deltaSecs));
+  const deltaText =
+    summary.deltaSecs > 0
+      ? t('usageStats.deltaMore', {
+          defaultValue: '+{{delta}} vs previous period',
+          delta: deltaAbs,
+        })
+      : summary.deltaSecs < 0
+        ? t('usageStats.deltaLess', {
+            defaultValue: '-{{delta}} vs previous period',
+            delta: deltaAbs,
+          })
+        : t('usageStats.deltaSame', { defaultValue: 'Same as previous period' });
+  const showDelta = summary.totalActiveSecs > 0 || summary.prevTotalActiveSecs > 0;
+
   return (
     <div className="qp-data">
       <QuietPageHeader
         icon={<BarChart3 size={18} />}
         title={t('usageStats.data', { defaultValue: 'Data' })}
         subtitle={t('usageStats.dataSubtitle', {
-          defaultValue: 'Daily activity over the selected range',
+          defaultValue: 'Screen time for any week or month',
         })}
-        rightSlot={
-          <QuietSegmentedFilter
-            value={range}
-            options={RANGE_OPTIONS}
-            onChange={(v) => setRange(v)}
-            className="qp-data__range-switch"
-          />
-        }
+        rightSlot={headerControls}
       />
 
-      {/* Trend panel with inline metrics + metric strip */}
-      <div className="qp-panel qp-data__trend-card">
-        <div className="qp-data__trend-header">
-          <h3 className="qp-data__trend-title">
-            {t('usageStats.activityTrend', { defaultValue: 'Activity Trend' })}
-          </h3>
-          <div className="qp-data__trend-inline-metrics">
-            <div className="qp-data__trend-inline-metric">
-              <Clock3 size={13} />
-              <span>{t('usageStats.total', { defaultValue: 'Total' })}</span>
-              <strong>{formatDuration(totalActiveSecs)}</strong>
-            </div>
-            <div className="qp-data__trend-inline-metric">
-              <CalendarDays size={13} />
-              <span>{t('usageStats.dailyAverage', { defaultValue: 'Daily Avg' })}</span>
-              <strong>{formatDuration(dailyAverageSecs)}</strong>
-            </div>
-          </div>
+      {/* Summary strip: total + neutral delta / daily avg / most used */}
+      <section className="qp-data__summary">
+        <div className="qp-data__summary-col qp-data__summary-col--primary">
+          <span className="qp-data__summary-label">
+            {t('usageStats.totalActiveTime', { defaultValue: 'Total active time' })}
+          </span>
+          <strong className="qp-data__summary-value">
+            {summary.totalActiveSecs > 0 ? formatDuration(summary.totalActiveSecs) : '0m'}
+          </strong>
+          {showDelta && <span className="qp-delta-chip">{deltaText}</span>}
         </div>
-        <div className="qp-data__trend-chart">
-          {chartData.length === 0 ? (
-            <p className="qp-data__empty">
-              {t('usageStats.noDataForRange', { defaultValue: 'No data for this range' })}
-            </p>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData} margin={{ top: 10, right: 22, left: -18, bottom: 0 }}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="var(--qp-chart-grid)"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 11, fill: 'var(--qp-text-tertiary)' }}
-                  axisLine={false}
-                  tickLine={false}
-                  interval="preserveStartEnd"
-                  minTickGap={24}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: 'var(--qp-text-tertiary)' }}
-                  axisLine={false}
-                  tickLine={false}
-                  ticks={yDomain.ticks}
-                  domain={[0, yDomain.domainMax]}
-                  tickFormatter={(value) => formatChartHours(Number(value))}
-                />
-                <Tooltip
-                  cursor={{ stroke: 'var(--qp-accent-default)', strokeWidth: 1 }}
-                  content={(innerProps) => (
-                    <QuietChartTooltip
-                      {...innerProps}
-                      formatter={(_value, _name, item) => {
-                        const secs = Number(
-                          item?.payload &&
-                            (item.payload as { total_active_secs?: number })
-                              .total_active_secs,
-                        ) || 0;
-                        return [
-                          formatDuration(secs),
-                          t('usageStats.activeTime', {
-                            defaultValue: 'Active time',
-                          }),
-                        ];
-                      }}
-                      labelFormatter={(label) => String(label)}
-                    />
-                  )}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="hours"
-                  stroke="var(--qp-accent-default)"
-                  strokeWidth={2}
-                  fill="var(--qp-accent-default)"
-                  fillOpacity={0.12}
-                  dot={{ fill: 'var(--qp-accent-default)', r: 3 }}
-                  isAnimationActive={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+        <div className="qp-data__summary-col">
+          <span className="qp-data__summary-label">
+            {t('usageStats.dailyAverage', { defaultValue: 'Daily avg' })}
+          </span>
+          <strong className="qp-data__summary-value qp-data__summary-value--secondary">
+            {summary.recordedDays > 0 ? formatDuration(summary.dailyAverageSecs) : '—'}
+          </strong>
+          {summary.recordedDays > 0 && (
+            <span className="qp-data__summary-note">
+              {t('usageStats.dailyAverageBasis', {
+                defaultValue: 'Based on {{count}} days',
+                count: summary.recordedDays,
+              })}
+            </span>
           )}
         </div>
+        <div className="qp-data__summary-col">
+          <span className="qp-data__summary-label">
+            {t('usageStats.mostUsed', { defaultValue: 'Most used' })}
+          </span>
+          <strong
+            className="qp-data__summary-value qp-data__summary-value--secondary qp-data__summary-app"
+            title={summary.topApp?.name}
+          >
+            {summary.topApp?.name ?? '—'}
+          </strong>
+          <span className="qp-data__summary-note">
+            {summary.topApp
+              ? `${formatDuration(summary.topApp.secs)} · ${Math.round(summary.topApp.pct)}%`
+              : '—'}
+          </span>
+        </div>
+      </section>
 
-        {/* 4-column metric strip */}
-        {filledTrends.length > 0 && (
-          <div className="qp-data__metric-strip">
-            <div className="qp-data__metric">
-              <span>{t('usageStats.total', { defaultValue: 'Total' })}</span>
-              <strong>{formatDuration(totalActiveSecs)}</strong>
-            </div>
-            <div className="qp-data__metric">
-              <span>{t('usageStats.dailyAverage', { defaultValue: 'Daily Avg' })}</span>
-              <strong>{formatDuration(dailyAverageSecs)}</strong>
-            </div>
-            <div className="qp-data__metric">
-              <span>{t('usageStats.activeDays', { defaultValue: 'Active Days' })}</span>
-              <strong>{activeDays}</strong>
-            </div>
-            <div className="qp-data__metric">
-              <span>{t('usageStats.peakDay', { defaultValue: 'Peak Day' })}</span>
-              <strong>{peakDay ? formatTrendDateLabel(peakDay.date) : '—'}</strong>
-            </div>
-          </div>
+      {/* Daily stacked bars */}
+      <div className="qp-panel qp-data__daily-card">
+        <div className="qp-data__section-head">
+          <h3 className="qp-data__section-title">
+            {t('usageStats.dailyChartTitle', { defaultValue: 'Daily' })}
+          </h3>
+        </div>
+        {summary.totalActiveSecs > 0 ? (
+          <RangeStackedBars model={stacked} />
+        ) : (
+          <p className="qp-data__empty">{noDataText}</p>
         )}
       </div>
 
-      <div className="qp-data__body">
-        {/* Calendar heatmap (GitHub style) */}
-        <div className="qp-panel qp-data__heatmap-card">
-          <div className="qp-data__heatmap-header">
-            <h3 className="qp-data__heatmap-title">
-              {t('usageStats.activityHeatmap', { defaultValue: 'Activity Heatmap' })}
-            </h3>
-            <p className="qp-data__heatmap-hint">
-              {t('usageStats.activityHeatmapHint', {
-                defaultValue: 'Each cell = one day · darker = more active',
-              })}
-            </p>
-          </div>
-          <div className="qp-data__heatmap-calendar">
-            <div
-              className="qp-data__heatmap-scroll"
-              style={
-                {
-                  '--data-heatmap-week-count': calendarWeeks.length,
-                } as CSSProperties
-              }
-            >
-              <div className="qp-data__heatmap-months" aria-hidden>
-                <span />
-                {calendarWeeks.map((w, i) => (
-                  <span key={`m-${i}`}>{w.monthLabel}</span>
+      {/* Time treemap ("时长拼图") */}
+      <div className="qp-panel qp-data__treemap-card">
+        <div className="qp-data__section-head">
+          <h3 className="qp-data__section-title">
+            {t('usageStats.treemapTitle', { defaultValue: 'Time puzzle' })}
+          </h3>
+          <p className="qp-data__section-hint">
+            {t('usageStats.treemapHint', {
+              defaultValue: 'Larger tiles mean more time spent',
+            })}
+          </p>
+        </div>
+        <TimeTreemap
+          items={treemapItems}
+          emptyText={noDataText}
+          selectedKey={selectedApp}
+          onSelect={(key) => {
+            if (key === OTHER_KEY) return;
+            setSelectedApp((prev) => (prev === key ? null : key));
+          }}
+        />
+      </div>
+
+      {/* Calendar heatmap (GitHub style) */}
+      <div className="qp-panel qp-data__heatmap-card">
+        <div className="qp-data__section-head">
+          <h3 className="qp-data__section-title">
+            {t('usageStats.activityHeatmap', { defaultValue: 'Activity Heatmap' })}
+          </h3>
+          <p className="qp-data__section-hint">
+            {t('usageStats.activityHeatmapHint', {
+              defaultValue: 'Each cell = one day · darker = more active',
+            })}
+          </p>
+        </div>
+        <div className="qp-data__heatmap-calendar">
+          <div
+            className="qp-data__heatmap-scroll"
+            style={
+              {
+                '--data-heatmap-week-count': calendarWeeks.length,
+              } as CSSProperties
+            }
+          >
+            <div className="qp-data__heatmap-months" aria-hidden>
+              <span />
+              {calendarWeeks.map((w, i) => (
+                <span key={`m-${i}`}>{w.monthLabel}</span>
+              ))}
+            </div>
+            <div className="qp-data__heatmap-body">
+              <div className="qp-data__heatmap-weekdays" aria-hidden>
+                {WEEKDAY_LABELS.map((w, i) => (
+                  <span key={`${w}-${i}`}>{i % 2 === 1 ? w.slice(0, 1) : ''}</span>
                 ))}
               </div>
-              <div className="qp-data__heatmap-body">
-                <div className="qp-data__heatmap-weekdays" aria-hidden>
-                  {WEEKDAY_LABELS.map((w, i) => (
-                    <span key={`${w}-${i}`}>{i % 2 === 1 ? w.slice(0, 1) : ''}</span>
-                  ))}
-                </div>
-                <div className="qp-data__heatmap-weeks">
-                  {calendarWeeks.map((week, wi) => (
-                    <div key={`w-${wi}`} className="qp-data__heatmap-week">
-                      {week.cells.map((cell, ci) => {
-                        if (cell.isOutside) {
-                          return (
-                            <span
-                              key={`c-${wi}-${ci}`}
-                              className="qp-data__heatmap-cell qp-data__heatmap-cell--outside"
-                            />
-                          );
-                        }
+              <div className="qp-data__heatmap-weeks">
+                {calendarWeeks.map((week, wi) => (
+                  <div key={`w-${wi}`} className="qp-data__heatmap-week">
+                    {week.cells.map((cell, ci) => {
+                      if (cell.isOutside) {
                         return (
                           <span
                             key={`c-${wi}-${ci}`}
-                            className={`qp-data__heatmap-cell${
-                              cell.isFuture ? ' qp-data__heatmap-cell--future' : ''
-                            }`}
-                            style={
-                              {
-                                '--heatmap-intensity': heatmapIntensityFor(cell.secs),
-                              } as CSSProperties
-                            }
-                            title={`${cell.date} — ${formatDuration(cell.secs)}`}
+                            className="qp-data__heatmap-cell qp-data__heatmap-cell--outside"
                           />
                         );
-                      })}
-                    </div>
-                  ))}
-                </div>
+                      }
+                      return (
+                        <span
+                          key={`c-${wi}-${ci}`}
+                          className={`qp-data__heatmap-cell${
+                            cell.isFuture ? ' qp-data__heatmap-cell--future' : ''
+                          }`}
+                          style={
+                            {
+                              '--heatmap-intensity': heatmapIntensityFor(cell.secs),
+                            } as CSSProperties
+                          }
+                          title={`${cell.date} — ${formatDuration(cell.secs)}`}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Top apps panel (unchanged) */}
-        <div className="qp-panel qp-data__top-apps-card">
-          <div className="qp-data__top-apps-header">
-            <h3 className="qp-data__top-apps-title">
-              {t('usageStats.topApps', { defaultValue: 'Top Apps' })}
-            </h3>
-            <span className="qp-data__top-apps-chip">
-              {t('usageStats.topAppsBadge', {
-                defaultValue: '{{count}} apps',
-                count: topApps.length,
-              })}
-            </span>
-          </div>
-          <div className="qp-data__top-apps-list">
-            {topApps.length === 0 && (
-              <div className="qp-data__top-apps-empty">
-                <Monitor size={32} className="qp-data__empty-icon" />
-                <p>
-                  {t('usageStats.noDataForRange', {
-                    defaultValue: 'No data for this range',
-                  })}
-                </p>
-              </div>
-            )}
-            {topApps.map((app) => {
-              const accentColor =
-                iconThemeColors[app.exe_path] ??
-                app.color ??
-                'var(--qp-accent-default)';
-              const pct = (app.percentage * 100).toFixed(1);
-              return (
-                <div key={app.exe_path} className="qp-data__top-app-row">
-                  <div className="qp-data__top-app-left">
-                    <span className="qp-data__top-app-icon-wrap">
-                      {app.icon ? (
-                        <img
-                          src={app.icon}
-                          alt=""
-                          className="qp-data__top-app-img"
-                          draggable={false}
-                        />
-                      ) : (
-                        <span className="qp-data__top-app-fallback">
-                          {(app.display_name ?? app.process_name)
-                            .charAt(0)
-                            .toUpperCase()}
-                        </span>
-                      )}
-                    </span>
-                    <div className="qp-data__top-app-info">
-                      <span className="qp-data__top-app-name">
-                        {app.display_name ?? app.process_name}
-                      </span>
-                      <span className="qp-data__top-app-pct">{pct}%</span>
-                    </div>
-                  </div>
-                  <div className="qp-data__top-app-right">
-                    <span className="qp-data__top-app-duration">
-                      {formatDuration(app.total_secs)}
-                    </span>
-                    <div className="qp-data__top-app-bar">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${app.percentage * 100}%` }}
-                        transition={{ duration: 0.22, ease: 'easeOut' }}
-                        className="qp-data__top-app-bar-fill"
-                        style={{ backgroundColor: accentColor }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
+      {/* App ranking table */}
+      <div className="qp-panel qp-data__app-card">
+        <div className="qp-data__section-head">
+          <h3 className="qp-data__section-title">
+            {t('usageStats.topApps', { defaultValue: 'Top apps' })}
+          </h3>
+          <span className="qp-data__chip">
+            {t('usageStats.topAppsBadge', {
+              defaultValue: '{{count}} apps',
+              count: tableRows.length,
             })}
-          </div>
+          </span>
         </div>
+        {tableRows.length > 0 ? (
+          <AppRankTable
+            rows={tableRows}
+            selectedKey={selectedApp}
+            onSelect={(key) => setSelectedApp((prev) => (prev === key ? null : key))}
+          />
+        ) : (
+          <p className="qp-data__empty">{noDataText}</p>
+        )}
       </div>
     </div>
   );
