@@ -6,7 +6,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@ai00-x/design-system/react'
+import { Popover, PopoverContent, PopoverTrigger, TooltipContent, TooltipProvider, TooltipRoot, TooltipTrigger } from '@ai00-x/design-system/react'
 import { refreshRegions } from '@/infrastructure/overlay'
 import { createLogger } from '@/shared/utils/logger'
 import { trayApi, type TrayIconInfo } from './trayApi'
@@ -20,11 +20,13 @@ function pad2(value: number): string {
   return value < 10 ? `0${value}` : `${value}`
 }
 
-function trayGlyph(name: string): string {
-  const trimmed = name.trim()
-  if (!trimmed) return '·'
-  const first = [...trimmed][0] ?? '·'
-  return /[a-z]/.test(first) ? first.toUpperCase() : first
+function TrayGlyph({ item }: { item: TrayIconInfo }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  if (item.icon && item.icon !== failed) {
+    return <img className="ai-dock__tray-image" src={item.icon} alt="" draggable={false}
+      onError={() => setFailed(item.icon ?? null)} />
+  }
+  return <span aria-hidden="true">{Array.from(item.name.trim())[0]?.toUpperCase() ?? '·'}</span>
 }
 
 const TRAY_REFRESH_MS = 30000
@@ -35,6 +37,7 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
   const [message, setMessage] = useState('')
   const [retry, setRetry] = useState(0)
   const activeRef = useRef(active)
+  const toggleRef = useRef<HTMLButtonElement>(null)
   activeRef.current = active
   const refresh = useCallback(async () => {
     try {
@@ -82,9 +85,15 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
   }, [active, open, refresh])
 
   const trigger = useCallback(
-    async (icon: TrayIconInfo, rightClick: boolean) => {
+    async (icon: TrayIconInfo, rightClick: boolean, button = toggleRef.current) => {
       try {
-        await trayApi.trigger(icon.name, icon.isOverflow, rightClick)
+        const rect = button?.getBoundingClientRect()
+        const top = button?.closest('.ai-dock-drop')?.getBoundingClientRect().top
+        const scale = window.devicePixelRatio || 1
+        const anchor: [number, number] | undefined = rect && top !== undefined
+          ? [Math.round((rect.left + rect.width / 2) * scale), Math.round((top - 8) * scale)]
+          : undefined
+        await trayApi.trigger(icon.name, icon.isOverflow, rightClick, anchor)
         window.setTimeout(() => {
           if (activeRef.current) void refresh()
         }, 700)
@@ -99,7 +108,7 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
     <>
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
-          <button type="button" className="ai-dock__tray-btn ai-dock__tray-toggle"
+          <button ref={toggleRef} type="button" className="ai-dock__tray-btn ai-dock__tray-toggle"
             title="全部托盘图标" aria-label="全部托盘图标"><ChevronUp aria-hidden="true" /></button>
         </PopoverTrigger>
         <PopoverContent side="top" align="center" sideOffset={24} collisionPadding={12}
@@ -109,13 +118,14 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
           <div className="ai-dock-panel__list">
             {(all.length ? all : icons).map(icon => (
               <div key={icon.name} className="ai-dock-panel__row">
-                <button title={icon.name} onClick={() => { onOpenChange(false); void trigger(icon, false) }}
+                <button onClick={() => { onOpenChange(false); void trigger(icon, false) }}
                   onContextMenu={event => {
                     event.preventDefault()
                     event.stopPropagation()
                     onOpenChange(false)
                     void trigger(icon, true)
                   }}>
+                  <TrayGlyph item={icon} />
                   <span>{icon.name}</span>
                   <small>{icon.isOverflow ? '隐藏' : '常驻'}</small>
                 </button>
@@ -127,23 +137,29 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
       </Popover>
       {icons.length > 0 && (
         <div className="ai-dock__tray" role="group" aria-label="系统托盘">
-          {icons.map((icon) => (
-            <button
-              key={`${icon.name}:${icon.isOverflow ? 'overflow' : 'pinned'}`}
-              type="button"
-              className="ai-dock__tray-btn"
-              title={icon.name}
-              aria-label={icon.name}
-              onClick={() => void trigger(icon, false)}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                void trigger(icon, true)
-              }}
-            >
-              {trayGlyph(icon.name)}
-            </button>
-          ))}
+          <TooltipProvider delayDuration={250}>
+            {icons.map((icon) => (
+              <TooltipRoot key={icon.name}>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="ai-dock__tray-btn"
+                    aria-label={icon.name}
+                    onClick={event => void trigger(icon, false, event.currentTarget)}
+                    onContextMenu={event => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      void trigger(icon, true, event.currentTarget)
+                    }}
+                  >
+                    <TrayGlyph item={icon} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={26} collisionPadding={12}
+                  className="ai-dock-tray-tip">{icon.name}</TooltipContent>
+              </TooltipRoot>
+            ))}
+          </TooltipProvider>
         </div>
       )}
     </>

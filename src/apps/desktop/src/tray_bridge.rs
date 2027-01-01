@@ -19,6 +19,7 @@ pub struct TrayIconInfo {
     pub name: String,
     /// 是否位于「显示隐藏的图标」溢出区。
     pub is_overflow: bool,
+    pub icon: Option<String>,
 }
 
 /// 列出系统托盘图标（隐藏任务栏不可见时通过 0x0 区域桥接读取）。
@@ -32,12 +33,22 @@ pub async fn tray_list_icons(include_overflow: Option<bool>) -> Result<Vec<TrayI
 /// 触发托盘图标点击（左键=调用默认动作；右键=弹出原生上下文菜单）。
 #[tauri::command]
 pub async fn tray_trigger_icon(
+    window: tauri::WebviewWindow,
     name: String,
     is_overflow: bool,
     right_click: Option<bool>,
+    anchor: Option<[i32; 2]>,
 ) -> Result<(), String> {
     let right_click = right_click.unwrap_or(false);
-    tokio::task::spawn_blocking(move || trigger_icon_impl(&name, is_overflow, right_click))
+    let anchor = anchor.and_then(|[x, y]| {
+        let origin = window.inner_position().ok()?;
+        let size = window.inner_size().ok()?;
+        if x < 0 || y < 0 || x as u32 >= size.width || y as u32 >= size.height {
+            return None;
+        }
+        Some([origin.x + x, origin.y + y])
+    });
+    tokio::task::spawn_blocking(move || trigger_icon_impl(&name, is_overflow, right_click, anchor))
         .await
         .map_err(|error| format!("tray trigger task failed: {error}"))?
 }
@@ -62,12 +73,19 @@ mod win {
     use uiautomation::types::{ControlType, Handle, TreeScope};
     use uiautomation::{UIAutomation, UIElement};
     use windows::core::{w, PCWSTR};
-    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
     use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn, HGDIOBJ};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_APPS};
     use windows::Win32::UI::WindowsAndMessaging::{
         AllowSetForegroundWindow, EnumChildWindows, EnumWindows, FindWindowW, GetClassNameW,
         IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, GetWindowThreadProcessId, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE,
+        SWP_NOZORDER,
     };
 
     use super::TrayIconInfo;
@@ -323,7 +341,11 @@ mod win {
             if items.iter().any(|item: &TrayIconInfo| item.name == name) {
                 continue;
             }
-            items.push(TrayIconInfo { name, is_overflow });
+            items.push(TrayIconInfo {
+                name,
+                is_overflow,
+                icon: None,
+            });
         }
         items
     }
@@ -488,7 +510,45 @@ mod win {
         None
     }
 
+    fn match_snapshot<'a>(
+        name: &str,
+        entries: &'a [(String, String, Vec<u8>)],
+    ) -> Option<&'a (String, String, Vec<u8>)> {
+        let name = name.trim().to_lowercase();
+        entries
+            .iter()
+            .filter_map(|entry| {
+                let tip = entry.0.trim().to_lowercase();
+                let stem = std::path::Path::new(&entry.1)
+                    .file_stem()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or_default()
+                    .to_lowercase();
+                let prefix = |key: &str| {
+                    key.chars().count() >= 2
+                        && name
+                            .strip_prefix(key)
+                            .is_some_and(|tail| tail.starts_with(|c: char| !c.is_alphanumeric()))
+                };
+                let score = if !tip.is_empty() && name == tip {
+                    4
+                } else if !stem.is_empty() && name == stem {
+                    3
+                } else if prefix(&tip) {
+                    2
+                } else if prefix(&stem) {
+                    1
+                } else {
+                    return None;
+                };
+                Some((score, entry))
+            })
+            .max_by_key(|(score, _)| *score)
+            .map(|(_, entry)| entry)
+    }
+
     pub(super) fn list_icons(include_overflow: bool) -> Result<Vec<TrayIconInfo>, String> {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
         let _lock = lock_bridge();
         let _busy = BusyGuard::new();
         let session = OverflowSession::open(include_overflow)?;
@@ -508,6 +568,12 @@ mod win {
             }
         }
         drop(session);
+        let entries = crate::sysmon_probe::win::notification_icons();
+        for item in &mut icons {
+            if let Some((_, _, png)) = match_snapshot(&item.name, &entries) {
+                item.icon = Some(format!("data:image/png;base64,{}", STANDARD.encode(png)));
+            }
+        }
         Ok(icons)
     }
 
@@ -535,10 +601,95 @@ mod win {
         });
     }
 
+    fn popup_windows() -> Vec<HWND> {
+        unsafe extern "system" fn collect(hwnd: HWND, param: LPARAM) -> windows::core::BOOL {
+            if unsafe { IsWindowVisible(hwnd).as_bool() } {
+                unsafe { &mut *(param.0 as *mut Vec<HWND>) }.push(hwnd);
+            }
+            true.into()
+        }
+        let mut windows = Vec::new();
+        // SAFETY: EnumWindows 同步执行，回调期间 windows 一直有效。
+        let _ = unsafe {
+            EnumWindows(
+                Some(collect),
+                LPARAM((&mut windows as *mut Vec<HWND>) as isize),
+            )
+        };
+        windows
+    }
+
+    // 只处理刚出现且属于目标程序的菜单，绝不挪动应用主窗口或鼠标。
+    fn anchor_popup(before: &[HWND], owner: &str, [x, y]: [i32; 2]) -> bool {
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: 读取点击所在屏幕工作区和新菜单矩形，仅调整位置。
+        unsafe {
+            let monitor = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+            if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+                return false;
+            }
+            for hwnd in popup_windows() {
+                if before.contains(&hwnd) {
+                    continue;
+                }
+                let class = window_class(hwnd);
+                if class != POPUP_MENU_CLASS && !class.contains("Popup") && !class.contains("QMenu")
+                {
+                    continue;
+                }
+                let mut pid = 0;
+                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                let Some(path) = crate::dock::process_path(pid) else {
+                    continue;
+                };
+                let Some(file) = std::path::Path::new(owner).file_name() else {
+                    continue;
+                };
+                if !std::path::Path::new(&path)
+                    .file_name()
+                    .is_some_and(|actual| actual.eq_ignore_ascii_case(file))
+                {
+                    continue;
+                }
+                let mut rect = RECT::default();
+                if GetWindowRect(hwnd, &mut rect).is_err() {
+                    continue;
+                }
+                let area = info.rcWork;
+                let width = rect.right - rect.left;
+                let height = rect.bottom - rect.top;
+                if width <= 0
+                    || height <= 0
+                    || width > area.right - area.left
+                    || height > area.bottom - area.top
+                {
+                    continue;
+                }
+                let left = (x - width / 2).clamp(area.left, area.right - width);
+                let top = (y - height).clamp(area.top, area.bottom - height);
+                return SetWindowPos(
+                    hwnd,
+                    None,
+                    left,
+                    top,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                )
+                .is_ok();
+            }
+        }
+        false
+    }
+
     pub(super) fn trigger_icon(
         name: &str,
         is_overflow: bool,
         right_click: bool,
+        anchor: Option<[i32; 2]>,
     ) -> Result<(), String> {
         let _lock = lock_bridge();
         let _busy = BusyGuard::new();
@@ -548,6 +699,21 @@ mod win {
             return Err(format!("未找到托盘图标：{name}"));
         };
 
+        let placement = anchor.and_then(|point| {
+            let entries = crate::sysmon_probe::win::notification_icons();
+            let owner = match_snapshot(name, &entries)?.1.clone();
+            Some((popup_windows(), owner, point))
+        });
+        let wait_for_popup = || {
+            for _ in 0..9 {
+                std::thread::sleep(Duration::from_millis(20));
+                if let Some((before, owner, point)) = &placement {
+                    if anchor_popup(before, owner, *point) {
+                        break;
+                    }
+                }
+            }
+        };
         if right_click {
             // 聚焦图标后发送 VK_APPS 弹出应用原生菜单；不再调用 SetCursorPos
             // 把用户光标拽到托盘图标位置（会打断用户正在进行的操作）。
@@ -557,7 +723,7 @@ mod win {
             let _ = target.set_focus();
             std::thread::sleep(Duration::from_millis(45));
             send_apps_key();
-            std::thread::sleep(Duration::from_millis(180));
+            wait_for_popup();
             if let Some(overflow) = session.overflow.take() {
                 // 溢出窗口保持 0x0 裁剪与可见，等菜单关闭后再隐藏
                 session.keep_overflow_for_menu = true;
@@ -574,7 +740,7 @@ mod win {
         pattern
             .invoke()
             .map_err(|error| format!("触发托盘图标失败：{error}"))?;
-        std::thread::sleep(Duration::from_millis(160));
+        wait_for_popup();
         if let Some(overflow) = session.overflow.take() {
             unsafe {
                 let _ = ShowWindow(overflow, SW_HIDE);
@@ -583,6 +749,19 @@ mod win {
         session.opened_by_us = false;
         drop(session);
         Ok(())
+    }
+
+    #[test]
+    fn tray_snapshot_matches_status_but_not_unrelated_prefixes() {
+        let entries = vec![
+            ("同步".into(), "sync.exe".into(), vec![1]),
+            ("同步 - 暂停".into(), String::new(), vec![2]),
+        ];
+        assert_eq!(match_snapshot("同步 - 暂停", &entries).unwrap().2, [2]);
+        assert_eq!(match_snapshot("同步：就绪", &entries).unwrap().2, [1]);
+        assert_eq!(match_snapshot("SYNC (2)", &entries).unwrap().2, [1]);
+        assert!(match_snapshot("SyncManager", &entries).is_none());
+        assert!(match_snapshot("", &entries).is_none());
     }
 
     /// 便于诊断：当前是否仍有被裁剪的溢出窗口。
@@ -602,8 +781,13 @@ fn list_icons_impl(include_overflow: bool) -> Result<Vec<TrayIconInfo>, String> 
 }
 
 #[cfg(target_os = "windows")]
-fn trigger_icon_impl(name: &str, is_overflow: bool, right_click: bool) -> Result<(), String> {
-    win::trigger_icon(name, is_overflow, right_click)
+fn trigger_icon_impl(
+    name: &str,
+    is_overflow: bool,
+    right_click: bool,
+    anchor: Option<[i32; 2]>,
+) -> Result<(), String> {
+    win::trigger_icon(name, is_overflow, right_click, anchor)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -612,6 +796,11 @@ fn list_icons_impl(_include_overflow: bool) -> Result<Vec<TrayIconInfo>, String>
 }
 
 #[cfg(not(target_os = "windows"))]
-fn trigger_icon_impl(_name: &str, _is_overflow: bool, _right_click: bool) -> Result<(), String> {
+fn trigger_icon_impl(
+    _name: &str,
+    _is_overflow: bool,
+    _right_click: bool,
+    _anchor: Option<[i32; 2]>,
+) -> Result<(), String> {
     Err("系统托盘桥接仅支持 Windows".to_string())
 }

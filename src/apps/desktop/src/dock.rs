@@ -697,7 +697,7 @@ mod imp {
         String::from_utf16_lossy(&buffer[..copied as usize])
     }
 
-    fn process_path(pid: u32) -> Option<String> {
+    pub(crate) fn process_path(pid: u32) -> Option<String> {
         // SAFETY: 只查询目标进程映像路径并立即关闭句柄。
         unsafe {
             let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
@@ -1090,6 +1090,8 @@ mod imp {
     }
 }
 
+#[cfg(target_os = "windows")]
+pub(crate) use imp::process_path;
 #[cfg(target_os = "windows")]
 use imp::{
     activate_window, app_icon, close_window, list_windows, minimize_window, open_notifications,

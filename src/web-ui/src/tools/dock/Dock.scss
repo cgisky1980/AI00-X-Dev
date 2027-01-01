@@ -1,5 +1,5 @@
 // 水滴任务栏（Windows 专属 overlay 浮层）。
-// 五段独立水滴：按 1600 画板比例 222 / 388 / 246 / 212 / 440 分配宽度，高 68，间隙 12。
+// 五段独立水滴：普通屏紧凑居中，宽屏对称留白，窄屏分两行。
 // 颜色/间距/字号/层级全部走 design-system token；浮层允许 backdrop-blur（规范：仅浮层可玻璃）。
 
 .ai-dock {
@@ -15,7 +15,7 @@
   align-items: stretch;
   justify-content: center;
   gap: var(--size-gap-3);
-  width: min(1600px, calc(100vw - var(--size-gap-6)));
+  width: calc(100vw - var(--size-gap-6));
   height: var(--dock-h);
   color: var(--color-text-primary);
   user-select: none;
@@ -467,6 +467,21 @@
   }
 }
 
+.ai-dock-tray-tip.ds-tooltip {
+  max-width: min(22rem, 85vw);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.ai-dock__tray-image {
+  width: var(--size-gap-5);
+  height: var(--size-gap-5);
+  flex: none;
+  object-fit: contain;
+  pointer-events: none;
+}
+
 .ai-dock__tray-toggle {
   background: var(--color-bg-overlay);
   border-radius: var(--size-radius-full);
@@ -481,7 +496,7 @@
   width: var(--size-gap-8);
   height: var(--size-gap-8);
   border-radius: var(--size-radius-full);
-  background: color-mix(in oklab, var(--color-text-primary) 7%, transparent);
+  background: transparent;
 
   &:hover {
     background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
@@ -956,6 +971,34 @@ body .ai-dock__menu {
 }
 
 // ---- 紧凑适配（遵守“禁止整条等比缩小”：先藏次要文案，保持图标尺寸） ----
+
+// 两侧等宽轨道让应用和内部工具整体居中，托盘增长只占用右侧留白。
+@media (min-width: 110rem) {
+  .ai-dock {
+    display: grid;
+    grid-template-columns: 25rem minmax(0, 1fr) auto auto minmax(0, 1fr) 25rem;
+  }
+
+  .ai-dock-drop--system {
+    width: 14rem;
+  }
+
+  .ai-dock-drop--apps {
+    grid-column: 3;
+    width: max-content;
+    max-width: min(48rem, calc(100vw - 96rem));
+  }
+
+  .ai-dock-drop--ai {
+    width: max-content;
+  }
+
+  .ai-dock-drop--tray {
+    justify-self: end;
+    width: max-content;
+    max-width: min(22rem, 100%);
+  }
+}
 
 @media (max-width: 1180px) {
   .ai-dock {

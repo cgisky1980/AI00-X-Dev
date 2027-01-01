@@ -103,7 +103,7 @@ pub async fn sysmon_file_locks(path: String) -> Result<Vec<SysmonFileLock>, Stri
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "windows")]
-mod win {
+pub(crate) mod win {
     use std::ffi::{c_void, OsStr};
     use std::net::{Ipv4Addr, Ipv6Addr};
     use std::os::windows::ffi::OsStrExt;
@@ -424,6 +424,34 @@ mod win {
         } else {
             None
         }
+    }
+
+    pub(crate) fn notification_icons() -> Vec<(String, String, Vec<u8>)> {
+        use windows::Win32::System::Registry::REG_BINARY;
+        let mut result = Vec::new();
+        // SAFETY: 只读用户通知区缓存，子键与根键均在本次遍历内关闭。
+        unsafe {
+            let Some(root) = reg_open(HKEY_CURRENT_USER, r"Control Panel\NotifyIconSettings")
+            else {
+                return result;
+            };
+            for id in reg_enum_subkeys(root) {
+                let Some(key) = reg_open(root, &id) else {
+                    continue;
+                };
+                let tip = reg_query_string(key, Some("InitialTooltip")).unwrap_or_default();
+                let path = reg_query_string(key, Some("ExecutablePath")).unwrap_or_default();
+                let snapshot = reg_query_raw(key, Some("IconSnapshot"));
+                let _ = RegCloseKey(key);
+                if let Some((REG_BINARY, bytes)) = snapshot {
+                    if bytes.len() <= 262144 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                        result.push((tip, path, bytes));
+                    }
+                }
+            }
+            let _ = RegCloseKey(root);
+        }
+        result
     }
 
     unsafe fn reg_query_dword(key: HKEY, name: &str) -> Option<u32> {
