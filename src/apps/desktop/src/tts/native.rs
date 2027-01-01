@@ -42,14 +42,47 @@ pub fn legacy_qwen_present(model_dir: &Path) -> bool {
     })
 }
 
-/// UI id (gender_age/stem, consumed by the voice picker), display name, gender, age for built-in mili voices.
-fn mili_voice_meta(id: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
+/// UI id (gender_age/stem, consumed by the voice picker), display name, gender, age, description.
+fn mili_voice_meta(
+    id: &str,
+) -> Option<(
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+)> {
     match id {
-        "suqing" => Some(("female_youth/suqing", "苏晴", "female", "youth")),
-        "linxi" => Some(("female_youth/linxi", "林溪", "female", "youth")),
-        "luchuan" => Some(("male_youth/luchuan", "陆川", "male", "youth")),
+        "suqing" => Some(("female_youth/suqing", "苏晴", "female", "youth", MILI_DESC)),
+        "linxi" => Some(("female_youth/linxi", "林溪", "female", "youth", MILI_DESC)),
+        "luchuan" => Some(("male_youth/luchuan", "陆川", "male", "youth", MILI_DESC)),
+        "yun_jingshu" => Some((
+            "female_youth/yun_jingshu",
+            "云静姝",
+            "female",
+            "youth",
+            "女声·青少年，音色柔和细腻 · Qwen3-TTS 教师克隆双语音色 · Apache-2.0",
+        )),
         _ => None,
     }
+}
+
+/// Cloned FiLM voices discovered offline (engine `/v1/voices` still reports the full set after init).
+const MILI_EXTRA_VOICES: &[&str] = &["yun_jingshu"];
+
+fn mili_speakers_for_ids(ids: &[&str]) -> Vec<SpeakerInfo> {
+    ids.iter()
+        .filter_map(|id| {
+            let (ui_id, name, gender, age, description) = mili_voice_meta(id)?;
+            Some(SpeakerInfo {
+                id: ui_id.to_string(),
+                name: Some(name.to_string()),
+                gender: Some(gender.to_string()),
+                age: Some(age.to_string()),
+                description: Some(description.to_string()),
+            })
+        })
+        .collect()
 }
 
 /// Speaker list for the selected engine before the engine is lazily initialized.
@@ -57,7 +90,20 @@ pub fn speakers_for_engine(model_dir: &Path, engine: &str) -> Vec<SpeakerInfo> {
     if engine.trim().eq_ignore_ascii_case("qwen") {
         super::types::scan_preset_speakers(model_dir.join("preset_speakers"))
     } else if mili_present(model_dir) {
-        mili_speakers()
+        let mut speakers = mili_speakers();
+        if let Ok(entries) = std::fs::read_dir(model_dir.join("mili")) {
+            let names: Vec<String> = entries
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
+                .filter(|name| name.ends_with(".film.gguf"))
+                .collect();
+            for extra in MILI_EXTRA_VOICES {
+                if names.iter().any(|name| name.contains(extra)) {
+                    speakers.extend(mili_speakers_for_ids(&[extra]));
+                }
+            }
+        }
+        speakers
     } else {
         super::types::scan_preset_speakers(model_dir.join("preset_speakers"))
     }
@@ -65,19 +111,7 @@ pub fn speakers_for_engine(model_dir: &Path, engine: &str) -> Vec<SpeakerInfo> {
 
 /// Static three-voice list used before the engine is lazily initialized (settings page / picker).
 pub fn mili_speakers() -> Vec<SpeakerInfo> {
-    ["suqing", "linxi", "luchuan"]
-        .into_iter()
-        .filter_map(|id| {
-            let (ui_id, name, gender, age) = mili_voice_meta(id)?;
-            Some(SpeakerInfo {
-                id: ui_id.to_string(),
-                name: Some(name.to_string()),
-                gender: Some(gender.to_string()),
-                age: Some(age.to_string()),
-                description: Some(MILI_DESC.to_string()),
-            })
-        })
-        .collect()
+    mili_speakers_for_ids(&["suqing", "linxi", "luchuan"])
 }
 
 fn fetch_voices(port: u16) -> Result<Vec<Json>, String> {
@@ -530,21 +564,28 @@ impl TtsEngine {
                     .map(str::trim)
                     .filter(|name| !name.is_empty())
                     .map(str::to_string);
-                let (ui_id, meta_name, gender, age) = match mili_voice_meta(&real_id) {
-                    Some((ui_id, name, gender, age)) => (
+                let (ui_id, meta_name, gender, age, description) = match mili_voice_meta(&real_id) {
+                    Some((ui_id, name, gender, age, description)) => (
                         ui_id.to_string(),
                         Some(name.to_string()),
                         Some(gender.to_string()),
                         Some(age.to_string()),
+                        Some(description.to_string()),
                     ),
-                    None => (real_id.clone(), None, None, None),
+                    None => (
+                        real_id.clone(),
+                        None,
+                        None,
+                        None,
+                        Some(MILI_DESC.to_string()),
+                    ),
                 };
                 let mut voice = VoiceFile::new(String::new(), Vec::new(), Vec::new());
                 voice.id = Some(real_id.clone());
-                voice.name = Some(engine_name.or(meta_name).unwrap_or_else(|| real_id.clone()));
+                voice.name = Some(meta_name.or(engine_name).unwrap_or_else(|| real_id.clone()));
                 voice.gender = gender;
                 voice.age = age;
-                voice.description = Some(MILI_DESC.to_string());
+                voice.description = description;
                 if raw["default"].as_bool() == Some(true) || ui_id == MILI_DEFAULT_UI_ID {
                     engine.default_voice_id = ui_id.clone();
                 }
