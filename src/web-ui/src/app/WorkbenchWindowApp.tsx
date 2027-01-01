@@ -14,7 +14,7 @@
  * （plugin_data_* 命令）自持，窗口只是宿主。
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, FolderKanban, House, LayoutGrid, MessageSquare, PanelRight, PanelRightClose, Settings, SquareKanban } from 'lucide-react';
+import { Activity, CalendarClock, FolderKanban, House, LayoutGrid, MessageSquare, PanelRight, PanelRightClose, Settings, SquareKanban } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
 import {
   localizedWorkbenchTitle,
@@ -38,6 +38,7 @@ import { useMemberChatStore } from './member-chat/store/memberChatStore';
 import { SettingsPage } from './member-chat/settings/SettingsPage';
 import { WorkbenchAccountMenu } from './WorkbenchAccountMenu';
 import CreditsScene from './scenes/credits/CreditsScene';
+import UsageStatsScene from './scenes/usage-stats/UsageStatsScene';
 import WorkbenchHome from './WorkbenchHome';
 import WorkbenchScene from './scenes/workbench/WorkbenchScene';
 import TaskScene from './scenes/tasks/TaskScene';
@@ -61,6 +62,9 @@ const ACCOUNT_SCENE_ID = '@account';
 
 /** 账号面板「升级权益/邀请好友」进入的积分中心场景。 */
 const CREDITS_SCENE_ID = '@credits';
+
+/** 使用统计场景（屏幕时间回顾 / 报告）。 */
+const USAGE_STATS_SCENE_ID = '@usage-stats';
 
 const CHAT_KEY = 'workbench.chatVisible';
 
@@ -429,6 +433,25 @@ const WorkbenchWindowApp: React.FC = () => {
           <button
             type="button"
             className={`ai00-x-workbench-window__item${
+              activeId === USAGE_STATS_SCENE_ID ? ' is-active' : ''
+            }`}
+            aria-current={activeId === USAGE_STATS_SCENE_ID ? 'page' : undefined}
+            title={t('scenes.usageStats', { defaultValue: 'Usage Stats' })}
+            onClick={() => {
+              setActiveId(USAGE_STATS_SCENE_ID);
+              setExternalSession(null);
+            }}
+          >
+            <span className="ai00-x-workbench-window__item-icon" aria-hidden="true">
+              <Activity size={15} />
+            </span>
+            <span className="ai00-x-workbench-window__item-label">
+              {t('scenes.usageStats', { defaultValue: 'Usage Stats' })}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`ai00-x-workbench-window__item${
               activeId === WORKBENCH_SETTINGS_SCENE_ID ? ' is-active' : ''
             }`}
             aria-current={activeId === WORKBENCH_SETTINGS_SCENE_ID ? 'page' : undefined}
@@ -491,6 +514,8 @@ const WorkbenchWindowApp: React.FC = () => {
           <SettingsPage />
         ) : activeId === CREDITS_SCENE_ID ? (
           <CreditsScene />
+        ) : activeId === USAGE_STATS_SCENE_ID ? (
+          <UsageStatsScene />
         ) : activeEntry ? (
           <WorkbenchScene
             workbenchId={activeEntry.id}
@@ -514,6 +539,7 @@ const WorkbenchWindowApp: React.FC = () => {
           activeId !== WORKBENCH_SETTINGS_SCENE_ID &&
           activeId !== ACCOUNT_SCENE_ID &&
           activeId !== CREDITS_SCENE_ID &&
+          activeId !== USAGE_STATS_SCENE_ID &&
           (Boolean(externalSession) || Boolean(activeEntry?.bindsSession)) && (
           <button
             type="button"

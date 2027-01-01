@@ -1072,6 +1072,7 @@
   },
   "usageStats": {
     "title": "Usage Statistics",
+    "data": "Data",
     "tabs": {
       "today": "Today",
       "history": "History",

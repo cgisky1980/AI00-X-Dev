@@ -1073,6 +1073,7 @@
   },
   "usageStats": {
     "title": "使用统计",
+    "data": "数据",
     "tabs": {
       "today": "今日",
       "history": "历史",
