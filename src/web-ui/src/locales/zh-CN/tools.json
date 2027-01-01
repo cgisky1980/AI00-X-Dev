@@ -374,5 +374,16 @@
     "center": "居中",
     "export": "导出图片",
     "layout": "布局"
+  },
+  "dock": {
+    "label": "Dock 底栏",
+    "empty": "暂无运行中的应用",
+    "apps": "所有应用",
+    "minimized": "已最小化",
+    "minimize": "最小化",
+    "close": "关闭",
+    "searchPlaceholder": "搜索应用…",
+    "loading": "正在加载应用…",
+    "noResults": "没有匹配的应用"
   }
 }

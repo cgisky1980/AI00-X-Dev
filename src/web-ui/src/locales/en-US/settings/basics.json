@@ -185,6 +185,12 @@
       "enabled": "Enable Smart Desktop",
       "enabledHint": "When enabled, the system desktop will be replaced. When disabled, the original desktop will be restored."
     },
+    "dock": {
+      "title": "Dock (Windows)",
+      "description": "LucDock-style bottom dock: group running apps, hover for frosted-glass window previews, auto-hide in fullscreen/maximized, reveal at the bottom screen edge",
+      "enabled": "Enable Dock",
+      "enabledHint": "Windows only; turn off to hide the dock (takes effect immediately)"
+    },
     "background": {
       "title": "Dynamic Background",
       "description": "Choose the background type for the smart desktop",

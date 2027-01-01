@@ -18,6 +18,7 @@ pub mod auth_vault;
 pub mod browser_api;
 pub mod browser_state;
 pub mod desktop;
+pub mod dock;
 pub mod download_manager;
 mod local_models;
 // 2026-09-19 笔阵 P0：dsh 宿主层平移至 crates/agent-host，此处再导出保持
@@ -515,6 +516,13 @@ pub async fn run() {
             overlay::set_no_penetrate_regions,
             overlay::init_overlay,
             overlay::overlay_heartbeat,
+            dock::dock_list_windows,
+            dock::dock_activate_window,
+            dock::dock_minimize_window,
+            dock::dock_close_window,
+            dock::dock_app_icon,
+            dock::dock_screen_state,
+            dock::dock_list_apps,
             underlay::open_underlay_force,
             underlay::close_underlay,
             underlay::is_underlay_open,

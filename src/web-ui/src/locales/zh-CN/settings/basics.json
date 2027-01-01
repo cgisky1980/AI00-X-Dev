@@ -185,6 +185,12 @@
       "enabled": "启用智能桌面",
       "enabledHint": "开启后将替换系统桌面，关闭后恢复原始桌面"
     },
+    "dock": {
+      "title": "Dock 底栏（Windows）",
+      "description": "参考 LucDock 的桌面底部应用坞：运行中应用聚合、悬停毛玻璃窗口预览切换、全屏/最大化自动隐身、鼠标贴底唤出",
+      "enabled": "启用 Dock 底栏",
+      "enabledHint": "仅在 Windows 生效；关闭后底栏隐藏（下次切换即时生效）"
+    },
     "background": {
       "title": "动态背景",
       "description": "选择智能桌面的背景类型",

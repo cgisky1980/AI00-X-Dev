@@ -374,5 +374,16 @@
     "center": "Center",
     "export": "Export Image",
     "layout": "Layout"
+  },
+  "dock": {
+    "label": "Dock",
+    "empty": "No running apps",
+    "apps": "All apps",
+    "minimized": "Minimized",
+    "minimize": "Minimize",
+    "close": "Close",
+    "searchPlaceholder": "Search apps…",
+    "loading": "Loading apps…",
+    "noResults": "No matching apps"
   }
 }

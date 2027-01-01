@@ -9,6 +9,7 @@ import { NotificationContainer } from '../shared/notification-system';
 import { ConfirmDialogRenderer } from '../component-library';
 import { InteractionOverlay } from '../tools/vrm/components/InteractionOverlay';
 import { DynamicIsland, LyricsOverlay } from '../tools/island';
+import { Dock } from '../tools/dock';
 import { AceStepPlaybackHost } from '../tools/acestep/components/AceStepPlaybackHost';
 import { TodoOverlay } from '../tools/todo';
 import { startAudioCommandBridge } from '@/tools/vrm/services/AudioCommandBridge';
@@ -197,6 +198,8 @@ function App() {
           <div id="ai00-plugin-layer" style={{ position: 'fixed', inset: 0, zIndex: 50000, pointerEvents: 'none' }} />
           <TodoOverlay />
           <DynamicIsland />
+          {/* Windows 专属 Dock 底栏（overlay 层，组件内按平台 + window label 门控） */}
+          <Dock />
           {/* 播放权威常驻挂载（仅 overlay 窗口生效，组件内按 window label 门控） */}
           <AceStepPlaybackHost />
           <LyricsOverlay />

@@ -43,6 +43,8 @@ function stateFromSlot(slot: { type?: string; config?: Record<string, unknown> }
   return { webSrc: src };
 }
 
+const DOCK_ENABLED_PREF_KEY = 'desktop.dock.enabled';
+
 const SmartDesktopConfig: React.FC = () => {
   const { t } = useTranslation('settings/basics');
   const [underlayEnabled, setUnderlayEnabled] = useState(false);
@@ -50,6 +52,9 @@ const SmartDesktopConfig: React.FC = () => {
   const [publishedWallpapers, setPublishedWallpapers] = useState<WallpaperProject[]>([]);
   /** Keep unrelated underlay fields (mode/grid_columns/grid_rows/...) when saving. */
   const underlayBaseRef = useRef<Record<string, unknown>>({});
+  /** Windows 专属 Dock 底栏开关（UI 偏好 KV，overlay 层监听 kv_changed 即时生效）。 */
+  const [dockSupported, setDockSupported] = useState(false);
+  const [dockEnabled, setDockEnabled] = useState(true);
 
   // Single / default background state
   const [bgMode, setBgMode] = useState<'single' | 'per-monitor'>('single');
@@ -157,6 +162,31 @@ const SmartDesktopConfig: React.FC = () => {
   useEffect(() => {
     loadConfig();
   }, [loadConfig]);
+
+  // Windows 专属 Dock：读取开关偏好（未设置时默认开启）
+  useEffect(() => {
+    const isWindows = typeof navigator?.platform === 'string' && /WIN/i.test(navigator.platform);
+    setDockSupported(isWindows);
+    if (!isWindows) return;
+    invoke<string | null>('pref_get', { key: DOCK_ENABLED_PREF_KEY })
+      .then((raw) => {
+        if (raw !== null && raw !== undefined) {
+          setDockEnabled(raw !== '0' && raw !== 'false');
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleDockToggle = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const enabled = e.target.checked;
+    setDockEnabled(enabled);
+    try {
+      await invoke('pref_set', { key: DOCK_ENABLED_PREF_KEY, value: enabled ? '1' : '0' });
+    } catch (err) {
+      console.error('Failed to toggle dock:', err);
+      setDockEnabled(!enabled);
+    }
+  }, []);
 
   const syncBackground = useCallback(async (enabled: boolean, cfg: BackgroundConfig) => {
     try {
@@ -308,6 +338,15 @@ const SmartDesktopConfig: React.FC = () => {
             <Switch checked={underlayEnabled} onChange={handleToggle} disabled={isLoading} />
           </ConfigPageRow>
         </ConfigPageSection>
+
+        {/* --- Windows 专属 Dock 底栏 --- */}
+        {dockSupported && (
+          <ConfigPageSection title={t('smartDesktop.dock.title')} description={t('smartDesktop.dock.description')}>
+            <ConfigPageRow label={t('smartDesktop.dock.enabled')} description={t('smartDesktop.dock.enabledHint')} align="center">
+              <Switch checked={dockEnabled} onChange={handleDockToggle} disabled={isLoading} />
+            </ConfigPageRow>
+          </ConfigPageSection>
+        )}
 
         {/* --- Background settings --- */}
         <ConfigPageSection title={t('smartDesktop.background.title')} description={t('smartDesktop.background.description')}>
