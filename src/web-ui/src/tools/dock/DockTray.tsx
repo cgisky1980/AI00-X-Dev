@@ -25,9 +25,11 @@ function trayGlyph(name: string): string {
   return /[a-z]/.test(first) ? first.toUpperCase() : first
 }
 
+const TRAY_REFRESH_MS = 30000
+
 export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
   const [icons, setIcons] = useState<TrayIconInfo[]>([])
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(true)
   const activeRef = useRef(active)
   activeRef.current = active
   const refresh = useCallback(async () => {
@@ -39,11 +41,21 @@ export const TrayIcons: React.FC<{ active: boolean }> = ({ active }) => {
     }
   }, [])
 
-  // 只在用户点开托盘区时读取一次；不做后台轮询。
-  // 旧版 tray_bridge 读取图标会临时展开系统隐藏图标浮层并抢焦点，
-  // 定时轮询会导致打字时窗口反复失焦，因此改为按需展开。
+  // 水滴任务栏：固定托盘图标外露（设计稿「箭头管溢出」），仅被动读取固定区，
+  // 不再点开隐藏图标浮层；箭头按钮可收起/展开这排图标。
   useEffect(() => {
-    if (expanded && active) void refresh()
+    if (!expanded || !active) return
+    let disposed = false
+    let timer: number | undefined
+    const loop = async () => {
+      if (!document.hidden) await refresh()
+      if (!disposed) timer = window.setTimeout(() => void loop(), TRAY_REFRESH_MS)
+    }
+    void loop()
+    return () => {
+      disposed = true
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
   }, [expanded, active, refresh])
 
   const trigger = useCallback(
@@ -163,9 +175,7 @@ export const DockClock: React.FC<DockClockProps> = ({ open, onOpenChange }) => {
         }}
       >
         <span className="ai-dock__clock-time">{timeText}</span>
-        <span className="ai-dock__clock-date">
-          {dateText} {WEEKDAYS[now.getDay()]}
-        </span>
+        <span className="ai-dock__clock-date">{dateText}</span>
       </button>
       {open && (
         <div className="ai-dock__calendar no-penetrate" role="dialog" aria-label="日历">

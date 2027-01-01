@@ -31,7 +31,6 @@ import {
   Volume2,
   VolumeX,
   Wifi,
-  WifiOff,
   X,
 } from 'lucide-react'
 import {
@@ -1047,7 +1046,7 @@ export const Dock: React.FC = () => {
                 aria-label={t('dock.wifi', { defaultValue: 'Network' })}
                 onClick={handleOpenControlCenter}
               >
-                {status?.wifiConnected === false ? <WifiOff aria-hidden="true" /> : <Wifi aria-hidden="true" />}
+                <Wifi aria-hidden="true" />
               </button>
             )}
             <button
