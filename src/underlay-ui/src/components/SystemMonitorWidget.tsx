@@ -13,8 +13,6 @@ interface SystemStats {
   gpuMemTotal: number | null;
   netUp: number;
   netDown: number;
-  diskUsage?: number | null;
-  diskTotal?: number | null;
   batteryPercent?: number | null;
   batteryCharging?: boolean | null;
   acPower?: boolean | null;
@@ -43,7 +41,6 @@ export function SystemMonitorWidget() {
     { label: "GPU", value: stats?.gpuUsage, max: 100 },
     { label: "RAM", value: stats?.memUsage, max: stats?.memTotal, capacity: true },
     { label: "VRAM", value: stats?.gpuMemUsage, max: stats?.gpuMemTotal, capacity: true },
-    { label: zh ? "磁盘" : "Disk", value: stats?.diskUsage, max: stats?.diskTotal, capacity: true },
   ];
 
   return (
