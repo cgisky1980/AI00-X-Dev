@@ -219,6 +219,12 @@ pub async fn get_clipboard_files() -> Result<ClipboardFilesResponse, String> {
 
 #[tauri::command]
 pub async fn paste_files(request: PasteFilesRequest) -> Result<PasteFilesResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || paste_files_blocking(request))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn paste_files_blocking(request: PasteFilesRequest) -> Result<PasteFilesResponse, String> {
     let target_dir = Path::new(&request.target_directory);
 
     if !target_dir.exists() {
@@ -313,7 +319,7 @@ fn generate_unique_path(path: &Path) -> std::path::PathBuf {
     let mut counter = 1;
     loop {
         let new_name = if let Some(ext) = extension {
-            format!("{} ({}). {}", stem, counter, ext)
+            format!("{} ({}).{}", stem, counter, ext)
         } else {
             format!("{} ({})", stem, counter)
         };
