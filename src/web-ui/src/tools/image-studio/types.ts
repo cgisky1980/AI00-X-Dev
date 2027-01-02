@@ -147,6 +147,49 @@ export interface AssociationStatus {
   extensions: string[];
 }
 
+/** 格式转换/压缩（P3）。 */
+export type ConvertFormat = 'jpeg' | 'png' | 'webp' | 'bmp' | 'gif' | 'ico';
+
+export interface ConvertRequest {
+  path: string;
+  destination: string;
+  format?: ConvertFormat | null;
+  quality?: number | null;
+  maxEdge?: number | null;
+  overwrite?: boolean | null;
+}
+
+export interface ConvertResult {
+  source: string;
+  destination: string;
+  format: string;
+  width: number;
+  height: number;
+  sourceBytes: number;
+  outputBytes: number;
+}
+
+export interface BatchConvertRequest {
+  paths: string[];
+  outputDir: string;
+  format?: ConvertFormat | null;
+  quality?: number | null;
+  maxEdge?: number | null;
+  nameSuffix?: string | null;
+  overwrite?: boolean | null;
+}
+
+export interface ConvertProgress {
+  phase: 'running' | 'done' | 'cancelled' | 'error';
+  total: number;
+  processed: number;
+  succeeded: number;
+  failed: number;
+  current: string | null;
+  output: string | null;
+  error: string | null;
+}
+
 export type SortKey = 'name' | 'modified' | 'size' | 'type';
 export type SortDir = 'asc' | 'desc';
 

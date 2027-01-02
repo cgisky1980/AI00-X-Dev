@@ -24,7 +24,8 @@
     "favoriteRemove": "Remove from favorites",
     "info": "Info panel",
     "shortcuts": "Shortcuts",
-    "systemAssoc": "System association"
+    "systemAssoc": "System association",
+    "convert": "Convert / compress"
   },
   "sidebar": {
     "library": "Library",
@@ -81,6 +82,28 @@
     "info": "Info panel",
     "fullscreen": "Fullscreen",
     "help": "Shortcuts panel"
+  },
+  "convert": {
+    "title": "Convert / compress",
+    "scopeSingle": "Current image",
+    "scopeBatch": "Batch ({{count}} in folder)",
+    "format": "Target format",
+    "formatWebp": "WebP (lossless)",
+    "quality": "Quality (1-100)",
+    "maxEdge": "Max edge (px)",
+    "maxEdgePlaceholder": "Unlimited (original size)",
+    "qualityHint": "Lower quality = smaller file; JPEG is lossy, PNG is lossless (quality maps to compression tier), GIF/ICO/BMP ignore quality.",
+    "pngHint": "PNG is lossless: quality 1-40 fast compression, 41-80 default, 81-100 best (smaller but slower).",
+    "webpHint": "WebP output is lossless (VP8L) here; the quality value does not apply. Good for icons/screenshots.",
+    "outputDir": "Output folder",
+    "pickOutputDir": "Choose folder",
+    "overwrite": "Overwrite existing files",
+    "progress": "Processed {{processed}} / {{total}}: {{succeeded}} succeeded, {{failed}} failed",
+    "done": "Done: {{width}} × {{height}}, {{before}} → {{after}}",
+    "startSingle": "Convert and save as…",
+    "startBatch": "Start batch convert ({{count}})",
+    "cancelTask": "Cancel task",
+    "close": "Close"
   },
   "association": {
     "title": "System association",

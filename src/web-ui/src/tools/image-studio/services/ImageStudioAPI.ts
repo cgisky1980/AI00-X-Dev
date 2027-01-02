@@ -1,6 +1,13 @@
 /** 内置看图系统（image-studio）Tauri 命令封装。 */
 import { invoke } from '@tauri-apps/api/core';
-import type { AssociationStatus, ImageFolderListing, ImageMetadata } from '../types';
+import type {
+  AssociationStatus,
+  BatchConvertRequest,
+  ConvertRequest,
+  ConvertResult,
+  ImageFolderListing,
+  ImageMetadata,
+} from '../types';
 
 export const ImageStudioAPI = {
   /** 默认相册：应用自有目录 `<data>/album`（不存在则创建）。 */
@@ -24,4 +31,11 @@ export const ImageStudioAPI = {
   unregisterAssociation: () => invoke<AssociationStatus>('image_studio_unregister_association'),
   /** 打开 Windows「默认应用」设置页。 */
   openDefaultAppsSettings: () => invoke<void>('image_studio_open_default_apps_settings'),
+
+  /** 单张格式转换 / 压缩。 */
+  convert: (request: ConvertRequest) => invoke<ConvertResult>('image_studio_convert', { request }),
+  /** 批量转换 / 压缩（进度走 `image-studio://convert-progress` 事件）。 */
+  batchConvert: (request: BatchConvertRequest) =>
+    invoke<void>('image_studio_batch_convert', { request }),
+  cancelConvert: () => invoke<void>('image_studio_cancel_convert'),
 };

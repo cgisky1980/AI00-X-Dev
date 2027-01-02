@@ -1,0 +1,83 @@
+// ConvertDialog — 格式转换 / 压缩
+.ai00-image-studio__convert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-3);
+}
+
+.ai00-image-studio__convert-scope {
+  display: flex;
+  gap: var(--size-gap-1);
+}
+
+.ai00-image-studio__convert-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--size-gap-3);
+}
+
+.ai00-image-studio__convert-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-1);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.ai00-image-studio__convert-batch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-2);
+}
+
+.ai00-image-studio__convert-dir {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+
+  > *:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.ai00-image-studio__convert-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.ai00-image-studio__convert-progress,
+.ai00-image-studio__convert-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-1);
+  padding: var(--size-gap-2);
+  border-radius: var(--size-radius-sm);
+  background-color: var(--color-bg-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.ai00-image-studio__convert-current {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai00-image-studio__convert-error {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--font-size-xs);
+  word-break: break-word;
+}
+
+.ai00-image-studio__convert-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--size-gap-2);
+}

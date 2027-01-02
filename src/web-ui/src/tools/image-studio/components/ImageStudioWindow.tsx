@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileImage,
+  FileOutput,
   FlipHorizontal2,
   FlipVertical2,
   FolderOpen,
@@ -41,6 +42,7 @@ import { useViewerStore } from '../store/viewerStore';
 import { formatBytes } from '../utils';
 import { AssociationModal } from './AssociationModal';
 import { Breadcrumb } from './Breadcrumb';
+import { ConvertDialog } from './ConvertDialog';
 import { CompareView } from './CompareView';
 import { FolderSidebar } from './FolderSidebar';
 import { InfoPanel } from './InfoPanel';
@@ -102,6 +104,7 @@ export const ImageStudioWindow: React.FC = () => {
   const [dragActive, setDragActive] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [assocOpen, setAssocOpen] = useState(false);
+  const [convertOpen, setConvertOpen] = useState(false);
   const filmstripRef = useRef<HTMLDivElement | null>(null);
 
   const current = images[index] ?? null;
@@ -565,6 +568,15 @@ export const ImageStudioWindow: React.FC = () => {
           <IconButton
             variant="ghost"
             size="small"
+            tooltip={t('toolbar.convert')}
+            disabled={!hasImages}
+            onClick={() => setConvertOpen(true)}
+          >
+            <FileOutput size={16} />
+          </IconButton>
+          <IconButton
+            variant="ghost"
+            size="small"
             tooltip={t('toolbar.systemAssoc')}
             onClick={() => setAssocOpen(true)}
           >
@@ -669,6 +681,14 @@ export const ImageStudioWindow: React.FC = () => {
           <span className="ai00-image-studio__status-meta">{t('album')}</span>
         )}
       </footer>
+
+      <ConvertDialog
+        isOpen={convertOpen}
+        onClose={() => setConvertOpen(false)}
+        currentPath={current?.path ?? null}
+        folderDir={folder}
+        folderPaths={images.map((item) => item.path)}
+      />
 
       <AssociationModal isOpen={assocOpen} onClose={() => setAssocOpen(false)} />
 

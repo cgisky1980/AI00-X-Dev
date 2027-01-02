@@ -24,7 +24,8 @@
     "favoriteRemove": "取消收藏",
     "info": "信息面板",
     "shortcuts": "快捷键",
-    "systemAssoc": "系统关联"
+    "systemAssoc": "系统关联",
+    "convert": "转换 / 压缩"
   },
   "sidebar": {
     "library": "图库",
@@ -81,6 +82,28 @@
     "info": "信息面板",
     "fullscreen": "全屏",
     "help": "快捷键面板"
+  },
+  "convert": {
+    "title": "格式转换 / 压缩",
+    "scopeSingle": "当前图片",
+    "scopeBatch": "批量（当前文件夹 {{count}} 张）",
+    "format": "目标格式",
+    "formatWebp": "WebP（无损）",
+    "quality": "质量 (1-100)",
+    "maxEdge": "最长边限制 (px)",
+    "maxEdgePlaceholder": "不限（原始尺寸）",
+    "qualityHint": "质量越低文件越小；JPEG 有损，PNG 无损（质量映射压缩档位），GIF/ICO/BMP 忽略质量。",
+    "pngHint": "PNG 为无损格式：质量 1-40 快速压缩、41-80 默认、81-100 最高压缩（体积更小、耗时更长）。",
+    "webpHint": "WebP 当前为无损编码（VP8L），质量参数不生效；适合图标/截图等图形类图片。",
+    "outputDir": "输出目录",
+    "pickOutputDir": "选择目录",
+    "overwrite": "覆盖已存在的目标文件",
+    "progress": "已处理 {{processed}} / {{total}}：成功 {{succeeded}}，失败 {{failed}}",
+    "done": "转换完成：{{width}} × {{height}}，{{before}} → {{after}}",
+    "startSingle": "转换并另存为…",
+    "startBatch": "开始批量转换（{{count}} 张）",
+    "cancelTask": "取消任务",
+    "close": "关闭"
   },
   "association": {
     "title": "系统关联",
