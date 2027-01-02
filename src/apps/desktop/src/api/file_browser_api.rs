@@ -173,6 +173,18 @@ fn is_cross_device_error(error: &std::io::Error) -> bool {
     matches!(error.raw_os_error(), Some(17) | Some(18))
 }
 
+fn shell_path_string(path: &Path) -> String {
+    let text = path.to_string_lossy().to_string();
+    #[cfg(windows)]
+    {
+        text.replace('/', "\\")
+    }
+    #[cfg(not(windows))]
+    {
+        text
+    }
+}
+
 fn remove_file_force(path: &Path) -> std::io::Result<()> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -1419,7 +1431,6 @@ fn collect_for_delete(
 
 #[cfg(windows)]
 fn recycle_paths(paths: &[PathBuf]) -> Result<(), String> {
-    use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
@@ -1439,9 +1450,8 @@ fn recycle_paths(paths: &[PathBuf]) -> Result<(), String> {
                 .SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI)
                 .map_err(|e| format!("回收站设置失败：{e}"))?;
             for path in paths {
-                let wide: Vec<u16> = path
-                    .as_os_str()
-                    .encode_wide()
+                let wide: Vec<u16> = shell_path_string(path)
+                    .encode_utf16()
                     .chain(std::iter::once(0))
                     .collect();
                 let item: IShellItem =
@@ -1728,7 +1738,6 @@ pub async fn fb_thumbnail(
 
 #[cfg(windows)]
 fn shell_thumbnail_image(path: &Path, size: u32) -> Option<image::DynamicImage> {
-    use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::SIZE;
     use windows::Win32::Graphics::Gdi::{
@@ -1803,9 +1812,8 @@ fn shell_thumbnail_image(path: &Path, size: u32) -> Option<image::DynamicImage> 
         image::RgbaImage::from_raw(width, height, buffer).map(image::DynamicImage::ImageRgba8)
     }
 
-    let wide: Vec<u16> = path
-        .as_os_str()
-        .encode_wide()
+    let wide: Vec<u16> = shell_path_string(path)
+        .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
     unsafe {
