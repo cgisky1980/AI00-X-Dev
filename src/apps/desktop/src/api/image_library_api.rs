@@ -646,8 +646,10 @@ fn query_library(
     ensure_album_root(&conn, pm)?;
     let limit = request.limit.unwrap_or(200).clamp(1, 500);
     let offset = request.offset.unwrap_or(0);
+    // WHERE 占位符从 ?1 开始且只绑定过滤参数（不含向量 space），
+    // 这样 COUNT 查询不会多传参数；主查询再把 space / limit / offset 依次追加。
     let mut where_sql = String::from("WHERE i.missing = 0");
-    let mut values: Vec<Value> = vec![Value::Text(island_images::SPACE.to_string())];
+    let mut values: Vec<Value> = Vec::new();
     if let Some(rid) = request.root_id {
         values.push(Value::Integer(rid));
         where_sql.push_str(&format!(" AND i.root_id = ?{}", values.len()));
@@ -690,13 +692,15 @@ fn query_library(
     } else {
         "ASC"
     };
-    let limit_idx = values.len() + 1;
-    let offset_idx = values.len() + 2;
+    let space_idx = values.len() + 1;
+    let limit_idx = values.len() + 2;
+    let offset_idx = values.len() + 3;
+    values.push(Value::Text(island_images::SPACE.to_string()));
     values.push(Value::Integer(i64::from(limit)));
     values.push(Value::Integer(i64::from(offset)));
     let sql = format!(
         "SELECT i.id, i.root_id, i.path, i.name, i.ext, i.size, i.mtime_ms, i.width, i.height,
-                EXISTS(SELECT 1 FROM image_vectors v WHERE v.image_id = i.id AND v.space = ?1)
+                EXISTS(SELECT 1 FROM image_vectors v WHERE v.image_id = i.id AND v.space = ?{space_idx})
          FROM images i {where_sql}
          ORDER BY {sort_col} {direction}, i.id
          LIMIT ?{limit_idx} OFFSET ?{offset_idx}"
