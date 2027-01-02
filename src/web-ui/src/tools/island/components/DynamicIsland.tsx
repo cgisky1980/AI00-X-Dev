@@ -32,7 +32,7 @@ import { dismissIslandNotice, pushIslandNotice, runIslandNotice, useIslandNotice
 import { useIslandTopicStore } from '../store/islandTopicStore'
 import { summonMaterial, useIslandMaterials, type IslandSummon } from '../store/islandMaterials'
 import { addResourcesToDraft, parseIslandResourceDrop, ISLAND_RESOURCE_MIME, type IslandDraftFailureReason } from '../resourceDraft'
-import { useDisplayRegion, useLayoutPreference } from '@/tools/desktopLayout'
+import { useDisplayRegion, useLayoutPreference, type LayoutRect } from '@/tools/desktopLayout'
 import { ISLAND_FOOT_CLEARANCE, anchorIslandBottom, islandContentRect } from '../store/islandAnchor'
 import './DynamicIsland.scss'
 
@@ -135,6 +135,8 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
   const sideLayout = layoutPref.layout === 'side'
   const displayRegion = useDisplayRegion()
   const floating = useRef<{ x: number; y: number } | null>(null)
+  /** side 布局底部左右水滴的视口局部矩形（窄屏与岛水平重叠时上移避让）。 */
+  const dockSegments = useRef<LayoutRect[]>([])
   const flight = useRef(0)
   const dragRef = useRef<{ id: number; startX: number; startY: number; top: number; center: number; moved: boolean } | null>(null)
   const suppressClick = useRef(false)
@@ -147,7 +149,8 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
     const position = () => {
       const half = island.offsetWidth / 2
       if (sideLayout) {
-        // side 布局：底岛在 contentLocal 底部居中，L2/L3 向上展开（底边固定）；L3 拖动受可用范围限制。
+        // side 布局（v2 纠偏）：底岛在 usableLocal 底部居中，L2/L3 向上展开（底边固定）；
+        // 窄屏与底部左右水滴水平重叠时上移避让；L3 拖动受可用范围限制。
         const content = islandContentRect(displayRegion, { width: window.innerWidth, height: window.innerHeight })
         const point = floating.current
         if (point) {
@@ -160,7 +163,12 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
           shell.style.top = `${top}px`
           shell.style.bottom = 'auto'
         } else {
-          const rect = anchorIslandBottom({ content, islandWidth: island.offsetWidth, islandHeight: island.offsetHeight })
+          const rect = anchorIslandBottom({
+            content,
+            islandWidth: island.offsetWidth,
+            islandHeight: island.offsetHeight,
+            dockSegments: dockSegments.current,
+          })
           const minX = content.x + half
           const maxX = content.x + content.width - half
           const left = Math.max(minX, Math.min(Math.max(minX, maxX), sideCenter.current ?? rect.centerX))
@@ -179,12 +187,90 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
       refreshRegions()
     }
     positionRef.current = position
-    const observer = new ResizeObserver(position)
-    observer.observe(island)
+
+    // side 布局：读取底栏左右两段实际边界（A 的 .ai-dock[data-layout="side"] 内 .ai-dock-drop--system/--status），
+    // 用 ResizeObserver 跟踪尺寸/显隐变化；原布局不读取、不改动。
+    const measureDock = () => {
+      if (!sideLayout) {
+        if (dockSegments.current.length) dockSegments.current = []
+        return
+      }
+      const dock = document.querySelector<HTMLElement>('.ai-dock[data-layout="side"]')
+      if (!dock) {
+        if (dockSegments.current.length) {
+          dockSegments.current = []
+          positionRef.current()
+        }
+        return
+      }
+      const next: LayoutRect[] = []
+      for (const selector of ['.ai-dock-drop--system', '.ai-dock-drop--status']) {
+        const element = dock.querySelector<HTMLElement>(selector)
+        if (!element) continue
+        const rect = element.getBoundingClientRect()
+        if (rect.width < 1 || rect.height < 1) continue
+        // 隐藏（移出视口）的底栏段不参与避让。
+        if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) continue
+        next.push({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })
+      }
+      const previous = dockSegments.current
+      const changed = next.length !== previous.length || next.some((rect, index) => {
+        const old = previous[index]
+        return !old || old.x !== rect.x || old.y !== rect.y || old.width !== rect.width || old.height !== rect.height
+      })
+      if (!changed) return
+      dockSegments.current = next
+      positionRef.current()
+    }
+
+    const islandObserver = new ResizeObserver(position)
+    islandObserver.observe(island)
     window.addEventListener('resize', position)
+
+    let dockResizeObserver: ResizeObserver | undefined
+    let dockMutationObserver: MutationObserver | undefined
+    let bodyObserver: MutationObserver | undefined
+    let observedDock: HTMLElement | null = null
+    let measureFrame = 0
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(measureFrame)
+      measureFrame = requestAnimationFrame(measureDock)
+    }
+    const observeDock = () => {
+      if (!sideLayout) return
+      const dock = document.querySelector<HTMLElement>('.ai-dock[data-layout="side"]')
+      if (dock === observedDock) return
+      observedDock = dock
+      dockResizeObserver?.disconnect()
+      dockMutationObserver?.disconnect()
+      scheduleMeasure()
+      if (!dock) return
+      dockResizeObserver = new ResizeObserver(scheduleMeasure)
+      dockResizeObserver.observe(dock)
+      dock.querySelectorAll<HTMLElement>('.ai-dock-drop--system, .ai-dock-drop--status')
+        .forEach(element => dockResizeObserver?.observe(element))
+      dockMutationObserver = new MutationObserver(scheduleMeasure)
+      dockMutationObserver.observe(dock, { attributes: true, attributeFilter: ['class', 'style', 'data-layout', 'data-covered'] })
+    }
+    if (sideLayout) {
+      measureDock()
+      observeDock()
+      bodyObserver = new MutationObserver(() => {
+        if (!observedDock?.isConnected) observeDock()
+      })
+      bodyObserver.observe(document.body, { childList: true, subtree: true })
+      window.addEventListener('resize', scheduleMeasure)
+    }
+    position()
+
     return () => {
-      observer.disconnect()
+      islandObserver.disconnect()
       window.removeEventListener('resize', position)
+      dockResizeObserver?.disconnect()
+      dockMutationObserver?.disconnect()
+      bodyObserver?.disconnect()
+      cancelAnimationFrame(measureFrame)
+      window.removeEventListener('resize', scheduleMeasure)
     }
   }, [enabled, sideLayout, displayRegion])
 

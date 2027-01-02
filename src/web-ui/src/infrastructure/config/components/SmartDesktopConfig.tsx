@@ -458,7 +458,7 @@ const SmartDesktopConfig: React.FC = () => {
               <>
                 <ConfigPageRow
                   label={t('smartDesktop.dock.layout', { defaultValue: '桌面布局' })}
-                  description={t('smartDesktop.dock.layoutHint', { defaultValue: '原布局为底部横栏；侧栏布局把开始、搜索、应用与系统区移到屏幕侧边，可随时一键回退' })}
+                  description={t('smartDesktop.dock.layoutHint', { defaultValue: '只把中间的固定应用和运行窗口移到侧边。左下角的开始与搜索、右下角的托盘与时间保留原位，底部中央留给灵动岛。' })}
                   align="center"
                 >
                   <select
@@ -468,14 +468,14 @@ const SmartDesktopConfig: React.FC = () => {
                     style={selectStyle}
                   >
                     <option value="legacy">{t('smartDesktop.dock.layoutLegacy', { defaultValue: '原布局（底部横栏）' })}</option>
-                    <option value="side">{t('smartDesktop.dock.layoutSide', { defaultValue: '侧栏布局' })}</option>
+                    <option value="side">{t('smartDesktop.dock.layoutSide', { defaultValue: '仅应用移至侧边' })}</option>
                   </select>
                 </ConfigPageRow>
                 {layoutPref.layout === 'side' && (
                   <>
                     <ConfigPageRow
-                      label={t('smartDesktop.dock.sideEdge', { defaultValue: '侧栏位置' })}
-                      description={t('smartDesktop.dock.sideEdgeHint', { defaultValue: '默认左侧，可切换右侧；浮层与控制中心向屏内展开' })}
+                      label={t('smartDesktop.dock.sideEdge', { defaultValue: '应用栏位置' })}
+                      description={t('smartDesktop.dock.sideEdgeHint', { defaultValue: '应用栏可放在左侧或右侧，窗口预览向屏内展开。控制中心仍在右下角。' })}
                       align="center"
                     >
                       <select

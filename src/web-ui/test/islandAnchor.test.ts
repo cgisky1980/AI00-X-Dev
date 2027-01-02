@@ -112,19 +112,87 @@ describe('历史卡与歌词（side 布局）', () => {
 describe('显示区域回退', () => {
   it('无 DisplayRegion 时退回视口矩形，不写未知几何', () => {
     expect(islandContentRect(null, { width: 1280, height: 720 })).toEqual({ x: 0, y: 0, width: 1280, height: 720 })
+  })
+
+  it('v2 纠偏：优先 usableLocal（物理可用区中央），不被全高侧栏预留 contentLocal 偏移', () => {
     const region = {
       contentLocal: { x: 56, y: 0, width: 744, height: 600 },
       usableLocal: { x: 0, y: 0, width: 800, height: 600 },
     } as never
-    expect(islandContentRect(region, { width: 1280, height: 720 })).toEqual({ x: 56, y: 0, width: 744, height: 600 })
+    expect(islandContentRect(region, { width: 1280, height: 720 })).toEqual({ x: 0, y: 0, width: 800, height: 600 })
   })
 
-  it('contentLocal 缺失或为 0 时退回 usableLocal', () => {
+  it('usableLocal 缺失或为 0 时退回 contentLocal', () => {
     const region = {
-      contentLocal: { x: 0, y: 0, width: 0, height: 0 },
-      usableLocal: { x: 0, y: 0, width: 800, height: 600 },
+      contentLocal: { x: 56, y: 0, width: 744, height: 600 },
+      usableLocal: { x: 0, y: 0, width: 0, height: 0 },
     } as never
-    expect(islandContentRect(region, { width: 1280, height: 720 })).toEqual({ x: 0, y: 0, width: 800, height: 600 })
+    expect(islandContentRect(region, { width: 1280, height: 720 })).toEqual({ x: 56, y: 0, width: 744, height: 600 })
+  })
+})
+
+describe('v2 纠偏：usableLocal 居中与窄屏上移避让底部两段', () => {
+  const usable = { x: 0, y: 0, width: 800, height: 600 }
+
+  it('宽屏（3413×1440）左右水滴在两端，不与居中岛重叠：岛仍在可用区底部居中', () => {
+    const content = { x: 0, y: 0, width: 3413, height: 1440 }
+    const left = { x: 0, y: 1376, width: 260, height: 64 }
+    const right = { x: 3113, y: 1376, width: 300, height: 64 }
+    const island = anchorIslandBottom({
+      content, islandWidth: L3.width, islandHeight: L3.height, dockSegments: [left, right],
+    })
+    expect(island.x).toBe((3413 - 332) / 2)
+    expect(island.y).toBe(1440 - 14 - 320)
+  })
+
+  it('窄屏 800×600：岛居中在左右水滴之间（不重叠）时不需上移', () => {
+    const left = { x: 0, y: 536, width: 220, height: 64 }
+    const right = { x: 580, y: 536, width: 220, height: 64 }
+    const island = anchorIslandBottom({
+      content: usable, islandWidth: L3.width, islandHeight: L3.height, dockSegments: [left, right],
+    })
+    expect(island.x).toBe(234)
+    expect(island.y).toBe(266)
+  })
+
+  it('窄屏左右水滴与岛水平重叠时上移避让到水滴顶边上方（留脚部/避让间距）', () => {
+    const left = { x: 0, y: 536, width: 300, height: 64 }
+    const right = { x: 500, y: 536, width: 300, height: 64 }
+    const island = anchorIslandBottom({
+      content: usable, islandWidth: L3.width, islandHeight: L3.height, dockSegments: [left, right],
+    })
+    expect(island.x).toBe(234)
+    expect(island.bottom).toBe(536 - 14)
+    expect(island.y).toBe(536 - 14 - 320)
+  })
+
+  it('只与一侧水滴重叠也上移；不同高度水滴取更高者（更小 y）', () => {
+    const left = { x: 0, y: 536, width: 300, height: 64 }
+    const right = { x: 500, y: 520, width: 300, height: 80 }
+    const island = anchorIslandBottom({
+      content: usable, islandWidth: L3.width, islandHeight: L3.height, dockSegments: [left],
+    })
+    expect(island.bottom).toBe(536 - 14)
+    const both = anchorIslandBottom({
+      content: usable, islandWidth: L3.width, islandHeight: L3.height, dockSegments: [left, right],
+    })
+    expect(both.bottom).toBe(520 - 14)
+  })
+
+  it('隐藏/移出可用区的底栏段（如智能隐藏时 transform 移出视口）不参与避让', () => {
+    const hidden = { x: 0, y: 640, width: 300, height: 64 }
+    const island = anchorIslandBottom({
+      content: usable, islandWidth: L3.width, islandHeight: L3.height, dockSegments: [hidden],
+    })
+    expect(island.y).toBe(266)
+  })
+
+  it('避让后上方空间不足时岛顶夹紧可用区顶边', () => {
+    const left = { x: 0, y: 300, width: 300, height: 64 }
+    const island = anchorIslandBottom({
+      content: usable, islandWidth: L3.width, islandHeight: L3.height, dockSegments: [left],
+    })
+    expect(island.y).toBe(0)
   })
 })
 

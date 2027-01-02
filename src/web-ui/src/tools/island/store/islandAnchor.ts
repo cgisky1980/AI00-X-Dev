@@ -26,18 +26,38 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), Math.max(min, max))
 }
 
-/** 底岛锚定：contentLocal 内水平居中，底边留脚部留白，向上随形态长高。 */
+/**
+ * 底岛锚定：在可用区（v2 起为 usableLocal）水平居中，底边留脚部留白，向上随形态长高。
+ * 窄屏时若与底部左右水滴水平重叠，则上移避让到障碍顶边之上（obstacleGap 默认=脚部留白）。
+ */
 export function anchorIslandBottom(input: {
   content: LayoutRect
   islandWidth: number
   islandHeight: number
   footClearance?: number
+  /** 底部左右水滴（或其它底部障碍）的视口局部矩形；仅与岛水平重叠且与可用区相交时触发上移避让。 */
+  dockSegments?: readonly LayoutRect[]
+  /** 上移避让时岛底边与障碍顶边的间距；默认等于 footClearance。 */
+  obstacleGap?: number
 }): IslandAnchorRect {
   const { content, islandWidth, islandHeight } = input
   const clearance = input.footClearance ?? ISLAND_FOOT_CLEARANCE
+  const obstacleGap = input.obstacleGap ?? clearance
   const maxX = content.x + Math.max(0, content.width - islandWidth)
   const x = clamp(content.x + (content.width - islandWidth) / 2, content.x, maxX)
-  const bottomEdge = content.y + content.height - clearance
+  let bottomEdge = content.y + content.height - clearance
+  const contentBottom = content.y + content.height
+  let avoidTop: number | undefined
+  for (const segment of input.dockSegments ?? []) {
+    if (segment.width < 1 || segment.height < 1) continue
+    // 隐藏（移出视口/可用区）的底栏段不参与避让。
+    if (segment.y >= contentBottom || segment.y + segment.height <= content.y) continue
+    const overlapsX = x < segment.x + segment.width && x + islandWidth > segment.x
+    if (!overlapsX) continue
+    const top = segment.y - obstacleGap
+    avoidTop = avoidTop === undefined ? top : Math.min(avoidTop, top)
+  }
+  if (avoidTop !== undefined) bottomEdge = Math.min(bottomEdge, avoidTop)
   const y = Math.max(content.y, bottomEdge - islandHeight)
   return { x, y, width: islandWidth, height: islandHeight, centerX: x + islandWidth / 2, bottom: y + islandHeight }
 }
@@ -110,10 +130,13 @@ export function placeIslandHistory(input: {
   }
 }
 
-/** 取底岛可用的内容矩形：优先 A 冻结的 DisplayRegion.contentLocal，缺失时退回视口安全区。 */
+/**
+ * 取底岛可用的内容矩形：v2 纠偏后底岛按物理可用区 `usableLocal` 居中/夹紧（侧栏只承载中段应用，
+ * 不再用全高 contentLocal 偏移底岛中心）；缺失时依次退回 contentLocal 与视口安全区。
+ */
 export function islandContentRect(region: DisplayRegion | null | undefined, viewport: { width: number; height: number }): LayoutRect {
-  if (region?.contentLocal && region.contentLocal.width > 0 && region.contentLocal.height > 0) return region.contentLocal
   if (region?.usableLocal && region.usableLocal.width > 0 && region.usableLocal.height > 0) return region.usableLocal
+  if (region?.contentLocal && region.contentLocal.width > 0 && region.contentLocal.height > 0) return region.contentLocal
   return { x: 0, y: 0, width: viewport.width, height: viewport.height }
 }
 

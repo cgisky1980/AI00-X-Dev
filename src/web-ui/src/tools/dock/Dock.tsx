@@ -455,10 +455,15 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const [peek, setPeek] = useState(false)
   const [sidePeek, setSidePeek] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [controlCenterOpen, setControlCenterOpen] = useState(false)
+  const [nearBottom, setNearBottom] = useState(false)
+  const [hoveringSide, setHoveringSide] = useState(false)
   const [barsFailure, setBarsFailure] = useState('')
   const [previewKey, setPreviewKey] = useState<string | null>(null)
   const [previewAnchor, setPreviewAnchor] = useState<number | null>(null)
+  useEffect(() => {
+    setPreviewKey(null)
+    setPreviewAnchor(null)
+  }, [isSide, layoutPref.edge])
   const dockRef = useRef<HTMLDivElement | null>(null)
   const [clockOpen, setClockOpen] = useState(false)
   const [panel, setPanel] = useState<'start' | 'search' | null>(null)
@@ -539,12 +544,6 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const searching = panel === 'search' && !!query.trim()
   const hits = useMemo(() => resultGroup ? results.filter(item => item.group === resultGroup) : results,
     [results, resultGroup])
-  // 侧栏布局：搜索输入位于 Popover 内，打开搜索后聚焦
-  useEffect(() => {
-    if (!isSide || panel !== 'search') return
-    const frame = requestAnimationFrame(() => searchRef.current?.focus())
-    return () => cancelAnimationFrame(frame)
-  }, [isSide, panel])
   useEffect(() => {
     if (panel !== 'search' || !query.trim()) return
     let cancelled = false
@@ -819,14 +818,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     listen<{ x: number; y: number }>('global_pointer', (event) => {
       if (disposed) return
       const pref = layoutRef.current
-      let near = false
-      if (pref.layout === 'side') {
-        const region = regionRef.current
-        if (region) near = isPointerAtRevealEdge(event.payload, region.bounds, region.scaleFactor, pref.edge)
-      } else {
-        const current = monitorRef.current
-        if (current) near = isPointerAtRevealEdge(event.payload, current, current.scaleFactor || 1, 'bottom')
-      }
+      const current = monitorRef.current
+      const region = regionRef.current
+      const bounds = region?.bounds ?? current
+      const scale = region?.scaleFactor ?? current?.scaleFactor ?? 1
+      setNearBottom(!!bounds && isPointerAtRevealEdge(event.payload, bounds, scale, 'bottom'))
+      const near = pref.layout === 'side' && !!bounds
+        && isPointerAtRevealEdge(event.payload, bounds, scale, pref.edge)
       if (near !== lastNear) {
         lastNear = near
         setNearEdge(near)
@@ -843,23 +841,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     }
   }, [supported, enabled])
 
-  // 控制中心开关状态：打开时保持侧栏可见
-  useEffect(() => {
-    const onState = (event: Event) => {
-      setControlCenterOpen(Boolean((event as CustomEvent<boolean>).detail))
-    }
-    window.addEventListener('ai00-control-center-state', onState)
-    return () => window.removeEventListener('ai00-control-center-state', onState)
-  }, [])
-
-  // side 布局：仅应用区滚动；开始/搜索与系统区固定，隐藏时 inert
+  // 两翼沿用底边触发，应用条独立触发。
   const autoHide = screenState.fullscreen || (appearance.autoHide && screenState.maximized)
   const sideAutoHidden = isSide && isSidebarAutoHidden(layoutPref.mode, foreground)
-  const sideHeld = hoveringDock || previewKey !== null || clockOpen || panelOpen || menuOpen || controlCenterOpen
+  const sideHeld = hoveringSide || previewKey !== null || menuOpen
   const sideVisible = supported && enabled && (!sideAutoHidden || sidePeek)
-  const visible = isSide
-    ? sideVisible
-    : supported && enabled && (!autoHide || peek || hoveringDock || previewKey !== null || clockOpen || panel !== null)
+  const bottomPreview = !isSide && previewKey !== null
+  const visible = supported && enabled && (!autoHide || peek || hoveringDock || bottomPreview || clockOpen || panelOpen)
 
   // Dock 距屏幕底边的距离（legacy）：
   // - 隐藏系统任务栏时底梁直接贴底；
@@ -873,18 +861,17 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
 
   // 自动隐身（legacy）：贴底 / 悬停 Dock 才探出；离开后延迟收回
   useEffect(() => {
-    if (isSide) return
     if (!autoHide) {
       setPeek(false)
       return
     }
-    if (nearEdge || hoveringDock || previewKey !== null || clockOpen) {
+    if (nearBottom || hoveringDock || bottomPreview || clockOpen) {
       setPeek(true)
       return
     }
     const timer = window.setTimeout(() => setPeek(false), 350)
     return () => window.clearTimeout(timer)
-  }, [isSide, autoHide, nearEdge, hoveringDock, previewKey, clockOpen])
+  }, [autoHide, nearBottom, hoveringDock, bottomPreview, clockOpen])
 
   // 自动隐身（side）：贴边 / 悬停 / 浮层打开时探出；离开后延迟收回
   useEffect(() => {
@@ -905,16 +892,16 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   useEffect(() => {
     if (!visible) {
       setPanel(null)
-      setPreviewKey(null)
       setClockOpen(false)
     }
-  }, [visible])
+    if (!(isSide ? sideVisible : visible)) setPreviewKey(null)
+  }, [visible, sideVisible, isSide])
 
   // 命中区变化后让 Rust 侧立刻重算穿透
   useEffect(() => {
     if (!supported) return
     refreshRegions()
-  }, [supported, visible, previewKey, clockOpen, windows, pinnedApps, panel, appState, query, isSide, layoutPref.edge, displayRegion?.revision])
+  }, [supported, visible, sideVisible, previewKey, clockOpen, windows, pinnedApps, panel, appState, query, isSide, layoutPref.edge, displayRegion?.revision])
 
   useEffect(() => {
     return () => {
@@ -1480,7 +1467,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   </>)
 
   const renderPreview = (className = 'ai-dock__preview no-penetrate', style?: React.CSSProperties) => {
-    if (!previewGroup || !visible) return null
+    if (!previewGroup || !(isSide ? sideVisible : visible)) return null
     return (
       <div
         className={className}
@@ -1605,94 +1592,50 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     target?.focus()
   }
 
-  if (isSide) {
+  const renderSideApps = () => {
     const edge = layoutPref.edge
     const rect = sidebarRectFromRegion(displayRegion, edge, {
       width: typeof window === 'undefined' ? 0 : window.innerWidth,
       height: typeof window === 'undefined' ? 0 : window.innerHeight,
     })
-    const sideDropHit = visible ? ' no-penetrate' : ''
-    const popSide = edge === 'left' ? 'right' : 'left'
+    const sideDropHit = sideVisible ? ' no-penetrate' : ''
     const previewTop = previewAnchor ?? 0
-    const previewMaxHeight = Math.max(120, rect.height - previewTop)
+    const previewMaxHeight = `max(0px, calc(100% - ${previewTop}px))`
     return (
       <ContextMenu onOpenChange={setMenuOpen}>
         <ContextMenuTrigger asChild>
           <div
             ref={dockRef}
-            className={`ai-dock ai-dock--side ai-dock--${edge}${visible ? '' : ' ai-dock--side-hidden'}`}
-            style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
+            className={`ai-dock ai-dock--side ai-dock--${edge}${sideVisible ? '' : ' ai-dock--side-hidden'}`}
+            style={{ left: rect.x, top: rect.y, width: rect.width, height: `max(0px, calc(${rect.height}px - var(--dock-bottom-clearance)))` }}
             role="toolbar"
             aria-orientation="vertical"
-            aria-label={t('dock.label', { defaultValue: 'Dock' })}
+            aria-label={t('dock.sideApps', { defaultValue: '固定应用与运行窗口' })}
             data-edge={edge}
             data-icon-scale={appearance.iconScale}
-            inert={!visible}
+            inert={!sideVisible}
             onKeyDown={event => {
               if (event.key === 'Escape' && previewKey !== null) {
                 event.stopPropagation()
                 setPreviewKey(null)
               }
             }}
-            onMouseEnter={() => setHoveringDock(true)}
+            onMouseEnter={() => setHoveringSide(true)}
             onMouseLeave={() => {
-              setHoveringDock(false)
+              setHoveringSide(false)
               if (previewKey !== null) scheduleClosePreview()
             }}
           >
-            {/* 1 开始与搜索 */}
-            <div className={`ai-dock-side__section ai-dock-side__top${sideDropHit}`}>
-              <Popover open={panelOpen} onOpenChange={open => { if (!open) changePanel(null) }}>
-                <div className="ai-dock-launcher ai-dock-launcher--side" ref={searchBox} data-panel={panel}>
-                  <button type="button" ref={startButtonRef} className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始"
-                    aria-expanded={panel === 'start'} onClick={() => changePanel(panel === 'start' ? null : 'start')}>
-                    <DockAvatar />
-                  </button>
-                  <PopoverAnchor asChild>
-                    <div className="ai-dock-anchor" ref={anchorRef}>
-                      <button type="button" ref={searchButtonRef} className="ai-dock__search" aria-expanded={panel === 'search'}
-                        aria-label={t('dock.search')} onClick={() => changePanel('search')}>
-                        <Search aria-hidden="true" />
-                        <span className="ai-dock__search-label">{t('dock.search')}</span>
-                      </button>
-                    </div>
-                  </PopoverAnchor>
-                </div>
-                <PopoverContent side={popSide} align="start" sideOffset={12} collisionPadding={12}
-                  style={panel === 'search' ? { width: 'min(34rem, calc(100vw - 5rem))' } : undefined}
-                  onOpenAutoFocus={event => { event.preventDefault(); searchRef.current?.focus() }}
-                  onCloseAutoFocus={event => { event.preventDefault(); restoreTriggerFocus() }}
-                  onInteractOutside={event => {
-                    if (searchBox.current?.contains(event.target as Node)) event.preventDefault()
-                  }}
-                  className="ai-dock-panel ai-dock-panel--side no-penetrate" data-panel={panel} aria-label="Ai00-X 启动器">
-                  {panel === 'search' && (
-                    <div className="ai-dock-side-search">
-                      <Search size={18} />
-                      {renderSearchInput()}
-                    </div>
-                  )}
-                  {renderLauncherContent()}
-                </PopoverContent>
-              </Popover>
-            </div>
-
             {/* 2 固定与运行应用：仅此区纵向滚动 */}
             <div className={`ai-dock__items ai-dock-side__apps${sideDropHit}`} onScroll={() => setPreviewKey(null)}>
               {renderAppGroups()}
             </div>
 
-            {/* 3 工具与系统区：固定不滚动 */}
-            <div className={`ai-dock-side__section ai-dock-side__system${sideDropHit}`}>
-              {renderToolButtons()}
-              {renderStatusItems(visible)}
-              {barsFailure && (
-                <span className="ai-dock-side__hint" role="status" title={barsFailure} aria-label={barsFailure}>
-                  <TriangleAlert aria-hidden="true" />
-                </span>
-              )}
-            </div>
-
+            {barsFailure && (
+              <span className="ai-dock-side__hint" role="status" title={barsFailure} aria-label={barsFailure}>
+                <TriangleAlert aria-hidden="true" />
+              </span>
+            )}
             {renderPreview(
               'ai-dock__preview ai-dock__preview--side no-penetrate',
               { top: previewTop, maxHeight: previewMaxHeight }
@@ -1705,10 +1648,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   }
 
   return (
-    <ContextMenu onOpenChange={setMenuOpen}>
+    <>
+      {isSide && renderSideApps()}
+    <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
-          ref={dockRef}
+          ref={isSide ? undefined : dockRef}
+          data-layout={layoutPref.layout}
           className={`ai-dock${visible ? '' : ' ai-dock--hidden'}`}
           style={{ bottom: dockBottom }}
           role="toolbar"
@@ -1779,12 +1725,12 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           </div>
 
           {/* 2 固定与运行窗口 */}
-          <div className={`ai-dock-drop ai-dock-drop--apps${dropHit}`}>
+          {!isSide && <div className={`ai-dock-drop ai-dock-drop--apps${dropHit}`}>
             <span className="ai-dock-shell" aria-hidden="true" />
             <div className="ai-dock__items" onScroll={() => setPreviewKey(null)}>
               {renderAppGroups()}
             </div>
-          </div>
+          </div>}
 
           {/* 3 托盘和系统状态共享表面，只有程序图标可横向滚动 */}
           <div className={`ai-dock-drop ai-dock-drop--status${overlap?.menu ? '' : dropHit}`}
@@ -1793,10 +1739,11 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
             {renderStatusItems(visible)}
           </div>
 
-          {renderPreview()}
+          {!isSide && renderPreview()}
         </div>
       </ContextMenuTrigger>
       {renderRootMenuContent()}
     </ContextMenu>
+    </>
   )
 }

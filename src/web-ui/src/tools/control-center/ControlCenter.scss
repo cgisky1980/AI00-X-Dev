@@ -30,22 +30,6 @@
     backdrop-filter: blur(24px) saturate(1.15);
   }
 
-  // side 布局：面板从侧栏向屏内展开（左栏→右侧贴左，右栏→左侧贴右）
-  &[data-dock-edge='left'] .control-center__panel {
-    left: calc(var(--size-gap-14) + var(--size-gap-3));
-    right: auto;
-    bottom: var(--size-gap-4);
-    width: min(calc(100vw - var(--size-gap-14) - var(--size-gap-8)), 26rem);
-    max-height: calc(100vh - var(--size-gap-8));
-  }
-
-  &[data-dock-edge='right'] .control-center__panel {
-    right: calc(var(--size-gap-14) + var(--size-gap-3));
-    bottom: var(--size-gap-4);
-    width: min(calc(100vw - var(--size-gap-14) - var(--size-gap-8)), 26rem);
-    max-height: calc(100vh - var(--size-gap-8));
-  }
-
   &__head {
     display: flex;
     align-items: center;
