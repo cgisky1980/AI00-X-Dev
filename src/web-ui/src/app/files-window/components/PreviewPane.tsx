@@ -47,6 +47,9 @@ function isInlineOfficeName(name: string): boolean {
   return /\.(docx?|odt|xlsx?|xlsm|ods|pptx)$/i.test(name);
 }
 
+const FOLDER_SIZE_TTL = 60_000;
+const folderSizeCache = new Map<string, { bytes: number; files: number; dirs: number; at: number }>();
+
 const LANGUAGE_BY_EXT: Record<string, string> = {
   rs: 'rust',
   ts: 'typescript',
@@ -119,6 +122,29 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
   const [officeError, setOfficeError] = useState(false);
   const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
   const mediaWrapRef = useRef<HTMLDivElement | null>(null);
+  const folderSizeTokenRef = useRef(0);
+  const formatFolderSize = useCallback(
+    (result: { bytes: number; files: number }) =>
+      t('status.folderSize', { size: formatBytes(result.bytes), files: result.files }),
+    [t]
+  );
+  const calculateFolderSize = useCallback(
+    async (folder: FbEntry) => {
+      const token = folderSizeTokenRef.current + 1;
+      folderSizeTokenRef.current = token;
+      setFolderSize({ loading: true });
+      try {
+        const result = await fbApi.folderSize(folder.path);
+        if (folderSizeTokenRef.current !== token) return;
+        folderSizeCache.set(folder.path, { ...result, at: Date.now() });
+        setFolderSize({ loading: false, text: formatFolderSize(result) });
+      } catch {
+        if (folderSizeTokenRef.current !== token) return;
+        setFolderSize({ loading: false, text: '—' });
+      }
+    },
+    [formatFolderSize]
+  );
   const setMediaRef = useCallback((element: HTMLVideoElement | HTMLAudioElement | null) => {
     mediaRef.current = element;
   }, []);
@@ -170,13 +196,25 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
   }, []);
 
   useEffect(() => {
+    folderSizeTokenRef.current += 1;
     setProbe(null);
     setProbeError('');
     setShellThumb(null);
     setFolderSize(null);
     setOfficeBytes(null);
     setOfficeError(false);
-    if (!entry || entry.isDirectory) return;
+    if (!entry) return;
+    if (entry.isDirectory) {
+      const cached = folderSizeCache.get(entry.path);
+      if (cached && Date.now() - cached.at < FOLDER_SIZE_TTL) {
+        setFolderSize({ loading: false, text: formatFolderSize(cached) });
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        void calculateFolderSize(entry);
+      }, 400);
+      return () => window.clearTimeout(timer);
+    }
     let live = true;
     const needsProbe = isTextLike(entry) || isImageName(entry.name);
     if (needsProbe) {
@@ -218,26 +256,13 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
     return () => {
       live = false;
     };
-  }, [entry]);
+  }, [entry, calculateFolderSize, formatFolderSize]);
 
   const highlighted = useMemo(() => {
     if (!entry || !probe?.text) return null;
     if (!entry.extension || entry.extension === 'txt' || entry.extension === 'log') return null;
     return highlightCode(probe.text, entry.extension);
   }, [entry, probe]);
-
-  const calculateFolderSize = async (folder: FbEntry) => {
-    setFolderSize({ loading: true });
-    try {
-      const result = await fbApi.folderSize(folder.path);
-      setFolderSize({
-        loading: false,
-        text: t('status.folderSize', { size: formatBytes(result.bytes), files: result.files }),
-      });
-    } catch {
-      setFolderSize({ loading: false, text: '—' });
-    }
-  };
 
   if (!entry) {
     return (
@@ -374,7 +399,16 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
             {folderSize?.loading ? (
               <span>{t('status.calculating')}</span>
             ) : folderSize?.text ? (
-              <span className="fb-data">{folderSize.text}</span>
+              <>
+                <span className="fb-data">{folderSize.text}</span>
+                <button
+                  type="button"
+                  className="fb-linkbtn"
+                  onClick={() => void calculateFolderSize(entry)}
+                >
+                  {t('commands.refresh')}
+                </button>
+              </>
             ) : (
               <button type="button" className="fb-linkbtn" onClick={() => void calculateFolderSize(entry)}>
                 {t('status.calculateSize')}
