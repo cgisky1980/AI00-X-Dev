@@ -444,3 +444,282 @@ fn run_batch_convert(
 pub fn image_studio_cancel_convert() {
     CONVERT_CANCEL.store(true, Ordering::SeqCst);
 }
+
+// ---------------------------------------------------------------------------
+// 基础编辑（P3-2）：裁剪 / 旋转 / 翻转 / 缩放 / 调色 / 锐化
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CropRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ResizeSpec {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AdjustSpec {
+    /// -100..100
+    pub brightness: f32,
+    /// -100..100
+    pub contrast: f32,
+    /// -100..100
+    pub saturation: f32,
+    /// -180..180 度
+    pub hue: f32,
+    /// 0.1..3.0（1 为不变，>1 提亮，<1 压暗；0 视为 1）
+    pub gamma: f32,
+    /// 0..100
+    pub sharpen: f32,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EditRequest {
+    pub path: String,
+    pub destination: String,
+    #[serde(default)]
+    pub overwrite: Option<bool>,
+    #[serde(default)]
+    pub format: Option<String>,
+    #[serde(default)]
+    pub quality: Option<u8>,
+    #[serde(default)]
+    pub crop: Option<CropRect>,
+    /// 顺时针旋转角度（取 90 的倍数：90 / 180 / 270）
+    #[serde(default)]
+    pub rotate: Option<i32>,
+    #[serde(default)]
+    pub flip_horizontal: Option<bool>,
+    #[serde(default)]
+    pub flip_vertical: Option<bool>,
+    #[serde(default)]
+    pub resize: Option<ResizeSpec>,
+    #[serde(default)]
+    pub adjust: Option<AdjustSpec>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditResult {
+    pub destination: String,
+    pub format: String,
+    pub width: u32,
+    pub height: u32,
+    pub output_bytes: u64,
+}
+
+fn to_u8(value: f32) -> u8 {
+    value.clamp(0.0, 255.0).round() as u8
+}
+
+fn rgb_to_hsv(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    let h = if delta <= f32::EPSILON {
+        0.0
+    } else if (max - r).abs() < f32::EPSILON {
+        60.0 * (((g - b) / delta) % 6.0)
+    } else if (max - g).abs() < f32::EPSILON {
+        60.0 * ((b - r) / delta + 2.0)
+    } else {
+        60.0 * ((r - g) / delta + 4.0)
+    };
+    let s = if max <= f32::EPSILON {
+        0.0
+    } else {
+        delta / max
+    };
+    (if h < 0.0 { h + 360.0 } else { h }, s, max / 255.0)
+}
+
+fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
+    let h = h.rem_euclid(360.0);
+    let c = v * s;
+    let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let m = v - c;
+    let (r, g, b) = match (h / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    ((r + m) * 255.0, (g + m) * 255.0, (b + m) * 255.0)
+}
+
+fn apply_adjust(img: DynamicImage, spec: &AdjustSpec) -> DynamicImage {
+    let brightness = spec.brightness.clamp(-100.0, 100.0) / 100.0 * 255.0;
+    let contrast = 1.0 + spec.contrast.clamp(-100.0, 100.0) / 100.0;
+    let saturation = (1.0 + spec.saturation.clamp(-100.0, 100.0) / 100.0).max(0.0);
+    let hue = spec.hue.clamp(-180.0, 180.0);
+    let gamma = if spec.gamma > 0.0 {
+        spec.gamma.clamp(0.1, 3.0)
+    } else {
+        1.0
+    };
+    let sharpen = spec.sharpen.clamp(0.0, 100.0) / 100.0;
+    let has_color = brightness.abs() > f32::EPSILON
+        || (contrast - 1.0).abs() > 1e-3
+        || (saturation - 1.0).abs() > 1e-3
+        || hue.abs() > 0.01
+        || (gamma - 1.0).abs() > 1e-3;
+
+    let mut rgba = img.to_rgba8();
+    if has_color {
+        let gamma_inv = 1.0 / gamma;
+        for px in rgba.pixels_mut() {
+            let [r8, g8, b8, a] = px.0;
+            let mut r = f32::from(r8);
+            let mut g = f32::from(g8);
+            let mut b = f32::from(b8);
+            r += brightness;
+            g += brightness;
+            b += brightness;
+            r = (r - 128.0) * contrast + 128.0;
+            g = (g - 128.0) * contrast + 128.0;
+            b = (b - 128.0) * contrast + 128.0;
+            let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = luma + (r - luma) * saturation;
+            g = luma + (g - luma) * saturation;
+            b = luma + (b - luma) * saturation;
+            if hue.abs() > 0.01 {
+                let (h, s, v) = rgb_to_hsv(
+                    r.clamp(0.0, 255.0),
+                    g.clamp(0.0, 255.0),
+                    b.clamp(0.0, 255.0),
+                );
+                let (nr, ng, nb) = hsv_to_rgb(h + hue, s, v);
+                r = nr;
+                g = ng;
+                b = nb;
+            }
+            r = 255.0 * (r.clamp(0.0, 255.0) / 255.0).powf(gamma_inv);
+            g = 255.0 * (g.clamp(0.0, 255.0) / 255.0).powf(gamma_inv);
+            b = 255.0 * (b.clamp(0.0, 255.0) / 255.0).powf(gamma_inv);
+            px.0 = [to_u8(r), to_u8(g), to_u8(b), a];
+        }
+    }
+    if sharpen > 0.0 {
+        let (w, h) = rgba.dimensions();
+        let src = rgba.clone();
+        let amount = sharpen * 1.5;
+        for y in 0..h {
+            for x in 0..w {
+                let center = src.get_pixel(x, y).0;
+                let left = src.get_pixel(x.saturating_sub(1), y).0;
+                let right = src.get_pixel((x + 1).min(w - 1), y).0;
+                let up = src.get_pixel(x, y.saturating_sub(1)).0;
+                let down = src.get_pixel(x, (y + 1).min(h - 1)).0;
+                let mut out = [0u8; 3];
+                for c in 0..3 {
+                    let v = f32::from(center[c]) * (1.0 + 4.0 * amount)
+                        - amount
+                            * (f32::from(left[c])
+                                + f32::from(right[c])
+                                + f32::from(up[c])
+                                + f32::from(down[c]));
+                    out[c] = to_u8(v);
+                }
+                rgba.put_pixel(x, y, image::Rgba([out[0], out[1], out[2], center[3]]));
+            }
+        }
+    }
+    DynamicImage::ImageRgba8(rgba)
+}
+
+fn apply_edit(request: &EditRequest) -> Result<EditResult, String> {
+    let source = PathBuf::from(&request.path);
+    if !source.is_file() {
+        return Err("源文件不存在".into());
+    }
+    let destination = PathBuf::from(&request.destination);
+    if destination.as_os_str().is_empty() {
+        return Err("缺少输出路径".into());
+    }
+    let overwrite = request.overwrite.unwrap_or(false);
+    if destination.exists() && !overwrite {
+        return Err("目标文件已存在".into());
+    }
+    let format = resolve_format(request.format.as_deref(), &destination)?;
+    let mut img = decode_image(&source)?;
+
+    if let Some(crop) = request.crop {
+        let (w, h) = (img.width(), img.height());
+        if crop.width == 0 || crop.height == 0 || crop.x >= w || crop.y >= h {
+            return Err("裁剪区域无效".into());
+        }
+        let cw = crop.width.min(w - crop.x);
+        let ch = crop.height.min(h - crop.y);
+        img = img.crop_imm(crop.x, crop.y, cw, ch);
+    }
+    img = match request.rotate.unwrap_or(0).rem_euclid(360) {
+        90 => img.rotate90(),
+        180 => img.rotate180(),
+        270 => img.rotate270(),
+        _ => img,
+    };
+    if request.flip_horizontal.unwrap_or(false) {
+        img = img.fliph();
+    }
+    if request.flip_vertical.unwrap_or(false) {
+        img = img.flipv();
+    }
+    if let Some(resize) = request.resize {
+        let width = resize.width.max(1);
+        let height = resize.height.max(1);
+        if width != img.width() || height != img.height() {
+            img = img.resize_exact(width, height, image::imageops::FilterType::Lanczos3);
+        }
+    }
+    if let Some(adjust) = request.adjust {
+        img = apply_adjust(img, &adjust);
+    }
+
+    let (bytes, width, height) = encode_image(img, format, request.quality.unwrap_or(92))?;
+    if let Some(parent) = destination.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("无法创建输出目录：{e}"))?;
+        }
+    }
+    let tmp = destination.with_extension(format!(
+        "{}tmp{}",
+        destination
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| format!("{e}."))
+            .unwrap_or_default(),
+        std::process::id()
+    ));
+    std::fs::write(&tmp, &bytes).map_err(|e| format!("无法写入输出文件：{e}"))?;
+    if let Err(err) = std::fs::rename(&tmp, &destination) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("无法保存输出文件：{err}"));
+    }
+    Ok(EditResult {
+        destination: destination.to_string_lossy().to_string(),
+        format: format.to_string(),
+        width,
+        height,
+        output_bytes: u64::try_from(bytes.len()).unwrap_or(0),
+    })
+}
+
+/// 应用基础编辑并另存（顺序：裁剪 → 旋转 → 翻转 → 缩放 → 调色/锐化 → 编码）。
+#[tauri::command]
+pub async fn image_studio_edit_apply(request: EditRequest) -> Result<EditResult, String> {
+    tokio::task::spawn_blocking(move || apply_edit(&request))
+        .await
+        .map_err(|_| "编辑失败".to_string())?
+}

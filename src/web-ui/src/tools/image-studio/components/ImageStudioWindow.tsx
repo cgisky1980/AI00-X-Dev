@@ -27,6 +27,7 @@ import {
   Maximize,
   Maximize2,
   Minimize2,
+  Pencil,
   RotateCcw,
   RotateCw,
   Star,
@@ -44,6 +45,7 @@ import { AssociationModal } from './AssociationModal';
 import { Breadcrumb } from './Breadcrumb';
 import { ConvertDialog } from './ConvertDialog';
 import { CompareView } from './CompareView';
+import { EditDialog } from './EditDialog';
 import { FolderSidebar } from './FolderSidebar';
 import { InfoPanel } from './InfoPanel';
 import { LibraryView } from './LibraryView';
@@ -105,6 +107,7 @@ export const ImageStudioWindow: React.FC = () => {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [assocOpen, setAssocOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const filmstripRef = useRef<HTMLDivElement | null>(null);
 
   const current = images[index] ?? null;
@@ -568,6 +571,15 @@ export const ImageStudioWindow: React.FC = () => {
           <IconButton
             variant="ghost"
             size="small"
+            tooltip={t('toolbar.edit')}
+            disabled={!isSingle || !current}
+            onClick={() => setEditOpen(true)}
+          >
+            <Pencil size={16} />
+          </IconButton>
+          <IconButton
+            variant="ghost"
+            size="small"
             tooltip={t('toolbar.convert')}
             disabled={!hasImages}
             onClick={() => setConvertOpen(true)}
@@ -681,6 +693,17 @@ export const ImageStudioWindow: React.FC = () => {
           <span className="ai00-image-studio__status-meta">{t('album')}</span>
         )}
       </footer>
+
+      <EditDialog
+        isOpen={editOpen}
+        onClose={() => setEditOpen(false)}
+        path={current?.path ?? null}
+        fileName={current?.name ?? ''}
+        sourceSize={imageSize}
+        onSaved={(destination) => {
+          void openPath(destination);
+        }}
+      />
 
       <ConvertDialog
         isOpen={convertOpen}

@@ -25,7 +25,8 @@
     "info": "Info panel",
     "shortcuts": "Shortcuts",
     "systemAssoc": "System association",
-    "convert": "Convert / compress"
+    "convert": "Convert / compress",
+    "edit": "Edit image"
   },
   "sidebar": {
     "library": "Library",
@@ -82,6 +83,37 @@
     "info": "Info panel",
     "fullscreen": "Fullscreen",
     "help": "Shortcuts panel"
+  },
+  "edit": {
+    "title": "Edit image",
+    "empty": "No image selected",
+    "original": "Original",
+    "outputSize": "Output: {{width}} × {{height}}",
+    "geometry": "Rotate / flip",
+    "rotateLeft": "Rotate left 90°",
+    "rotateRight": "Rotate right 90°",
+    "flipH": "Flip horizontal",
+    "flipV": "Flip vertical",
+    "crop": "Crop",
+    "width": "Width",
+    "height": "Height",
+    "resize": "Resize",
+    "keepAspect": "Keep aspect ratio",
+    "adjust": "Adjust / sharpen",
+    "brightness": "Brightness",
+    "contrast": "Contrast",
+    "saturation": "Saturation",
+    "hue": "Hue",
+    "gamma": "Gamma",
+    "sharpen": "Sharpen",
+    "previewHint": "Preview is approximate (brightness/contrast/saturation/hue/crop/rotate are live); gamma and sharpen are applied precisely on save.",
+    "undo": "Undo",
+    "redo": "Redo",
+    "reset": "Reset",
+    "holdOriginal": "Hold to compare",
+    "cancel": "Cancel",
+    "saveAs": "Save as…",
+    "saving": "Saving…"
   },
   "convert": {
     "title": "Convert / compress",

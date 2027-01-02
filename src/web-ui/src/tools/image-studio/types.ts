@@ -190,6 +190,50 @@ export interface ConvertProgress {
   error: string | null;
 }
 
+/** 基础编辑（P3-2）：裁剪 / 旋转 / 翻转 / 缩放 / 调色 / 锐化。 */
+export interface CropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ResizeSpec {
+  width: number;
+  height: number;
+}
+
+export interface AdjustSpec {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  hue: number;
+  gamma: number;
+  sharpen: number;
+}
+
+export interface EditRequest {
+  path: string;
+  destination: string;
+  overwrite?: boolean | null;
+  format?: ConvertFormat | null;
+  quality?: number | null;
+  crop?: CropRect | null;
+  rotate?: number | null;
+  flipHorizontal?: boolean | null;
+  flipVertical?: boolean | null;
+  resize?: ResizeSpec | null;
+  adjust?: AdjustSpec | null;
+}
+
+export interface EditResult {
+  destination: string;
+  format: string;
+  width: number;
+  height: number;
+  outputBytes: number;
+}
+
 export type SortKey = 'name' | 'modified' | 'size' | 'type';
 export type SortDir = 'asc' | 'desc';
 

@@ -5,6 +5,8 @@ import type {
   BatchConvertRequest,
   ConvertRequest,
   ConvertResult,
+  EditRequest,
+  EditResult,
   ImageFolderListing,
   ImageMetadata,
 } from '../types';
@@ -38,4 +40,7 @@ export const ImageStudioAPI = {
   batchConvert: (request: BatchConvertRequest) =>
     invoke<void>('image_studio_batch_convert', { request }),
   cancelConvert: () => invoke<void>('image_studio_cancel_convert'),
+
+  /** 应用基础编辑（裁剪/旋转/翻转/缩放/调色/锐化）并另存。 */
+  editApply: (request: EditRequest) => invoke<EditResult>('image_studio_edit_apply', { request }),
 };

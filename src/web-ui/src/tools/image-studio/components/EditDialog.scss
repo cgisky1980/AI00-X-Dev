@@ -1,0 +1,153 @@
+// EditDialog — 基础编辑（裁剪/旋转/翻转/缩放/调色/锐化）
+.ai00-image-studio__edit {
+  display: flex;
+  gap: var(--size-gap-4);
+  height: 560px;
+  min-height: 0;
+}
+
+.ai00-image-studio__edit-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: var(--size-gap-3);
+  overflow: hidden;
+  border-radius: var(--size-radius-base);
+  background-color: var(--color-bg-sunken);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.ai00-image-studio__edit-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: filter 0.12s ease;
+}
+
+.ai00-image-studio__edit-badge {
+  position: absolute;
+  top: var(--size-gap-2);
+  left: var(--size-gap-2);
+  padding: var(--size-gap-1) var(--size-gap-2);
+  border-radius: var(--size-radius-sm);
+  background-color: var(--color-bg-card);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.ai00-image-studio__edit-size {
+  position: absolute;
+  right: var(--size-gap-2);
+  bottom: var(--size-gap-2);
+  padding: var(--size-gap-1) var(--size-gap-2);
+  border-radius: var(--size-radius-sm);
+  background-color: color-mix(in oklab, var(--color-bg-base) 75%, transparent);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-xs);
+}
+
+.ai00-image-studio__edit-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--size-gap-3);
+  width: 320px;
+  padding-right: var(--size-gap-1);
+  overflow-y: auto;
+}
+
+.ai00-image-studio__edit-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-2);
+  padding-bottom: var(--size-gap-3);
+  border-bottom: var(--style-stroke-width, 1px) solid var(--border-subtle);
+
+  h4 {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+}
+
+.ai00-image-studio__edit-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ai00-image-studio__edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-gap-2);
+}
+
+.ai00-image-studio__edit-grid4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--size-gap-2);
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-gap-1);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+}
+
+.ai00-image-studio__edit-slider {
+  display: grid;
+  grid-template-columns: 64px 1fr 44px;
+  align-items: center;
+  gap: var(--size-gap-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+
+  input[type='range'] {
+    width: 100%;
+    accent-color: var(--color-accent-500);
+  }
+}
+
+.ai00-image-studio__edit-slider-value {
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ai00-image-studio__edit-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.ai00-image-studio__edit-error {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--font-size-xs);
+  word-break: break-word;
+}
+
+.ai00-image-studio__edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-gap-1);
+  margin-top: auto;
+  padding-top: var(--size-gap-2);
+}
+
+.ai00-image-studio__edit-spacer {
+  flex: 1;
+}

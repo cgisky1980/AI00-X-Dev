@@ -962,6 +962,7 @@ pub async fn run() {
             api::image_edit_api::image_studio_convert,
             api::image_edit_api::image_studio_batch_convert,
             api::image_edit_api::image_studio_cancel_convert,
+            api::image_edit_api::image_studio_edit_apply,
             // Archive API (zip/7z/tar.*/gz/bz2/xz/zst/rar)
             api::archive_api::archive_list,
             api::archive_api::archive_read_entry,
