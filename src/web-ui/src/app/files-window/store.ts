@@ -50,6 +50,7 @@ interface SessionSnapshot {
   tabs: TabState[];
   leftId: string;
   rightId: string | null;
+  rightTabs?: string[];
   activeSide: Side;
 }
 
@@ -57,6 +58,7 @@ export interface FilesWindowState {
   tabs: TabState[];
   leftId: string;
   rightId: string | null;
+  rightTabs: string[];
   activeSide: Side;
   closedTabs: TabState[];
   settings: Settings;
@@ -146,11 +148,14 @@ function createTab(path: string, id?: string): TabState {
   };
 }
 
-function saveSession(state: Pick<FilesWindowState, 'tabs' | 'leftId' | 'rightId' | 'activeSide'>): void {
+function saveSession(
+  state: Pick<FilesWindowState, 'tabs' | 'leftId' | 'rightId' | 'rightTabs' | 'activeSide'>
+): void {
   const snapshot: SessionSnapshot = {
     tabs: state.tabs,
     leftId: state.leftId,
     rightId: state.rightId,
+    rightTabs: state.rightTabs,
     activeSide: state.activeSide,
   };
   writeJson(STORAGE_KEYS.session, snapshot);
@@ -166,6 +171,7 @@ function loadInitialState(): {
   tabs: TabState[];
   leftId: string;
   rightId: string | null;
+  rightTabs: string[];
   activeSide: Side;
   closedTabs: TabState[];
   settings: Settings;
@@ -199,10 +205,18 @@ function loadInitialState(): {
     if (tabs.length > 0) {
       const leftExists = tabs.some((tab) => tab.id === session.leftId);
       const rightExists = session.rightId != null && tabs.some((tab) => tab.id === session.rightId);
+      const ids = new Set(tabs.map((tab) => tab.id));
+      const savedRight = Array.isArray(session.rightTabs)
+        ? session.rightTabs.filter((id) => typeof id === 'string' && ids.has(id))
+        : [];
+      const rightTabs = Array.from(
+        new Set([...(rightExists && session.rightId ? [session.rightId] : []), ...savedRight])
+      );
       return {
         tabs,
         leftId: leftExists ? session.leftId : tabs[0].id,
         rightId: rightExists ? session.rightId : null,
+        rightTabs: rightExists ? rightTabs : [],
         activeSide: session.activeSide === 'right' && rightExists ? 'right' : 'left',
         closedTabs,
         settings,
@@ -219,6 +233,7 @@ function loadInitialState(): {
     tabs: [],
     leftId: initial.id,
     rightId: null,
+    rightTabs: [],
     activeSide: 'left',
     closedTabs,
     settings,
@@ -250,6 +265,7 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   tabs: initial.tabs,
   leftId: initial.leftId,
   rightId: initial.rightId,
+  rightTabs: initial.rightTabs,
   activeSide: initial.activeSide,
   closedTabs: initial.closedTabs,
   settings: initial.settings,
@@ -270,7 +286,14 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
       const path = normalizePath(initialPath);
       if (state.tabs.length === 0) {
         const tab = createTab(path);
-        set({ tabs: [tab], leftId: tab.id, rightId: null, activeSide: 'left', recent: pushRecent(state.recent, path) });
+        set({
+          tabs: [tab],
+          leftId: tab.id,
+          rightId: null,
+          rightTabs: [],
+          activeSide: 'left',
+          recent: pushRecent(state.recent, path),
+        });
         writeJson(STORAGE_KEYS.recent, pushRecent(state.recent, path));
         saveSession(get());
       } else {
@@ -282,7 +305,7 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
       return;
     }
     const tab = createTab('');
-    set({ tabs: [tab], leftId: tab.id, rightId: null, activeSide: 'left' });
+    set({ tabs: [tab], leftId: tab.id, rightId: null, rightTabs: [], activeSide: 'left' });
   },
 
   addTab: (rawPath, opts) => {
@@ -295,6 +318,7 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
       set({
         tabs: [...state.tabs, tab],
         rightId: tab.id,
+        rightTabs: Array.from(new Set([...state.rightTabs, tab.id])),
         activeSide: 'right',
         recent,
       });
@@ -315,24 +339,39 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
     const closing = state.tabs.find((tab) => tab.id === id);
     if (!closing || state.tabs.length <= 1) return;
     const rest = state.tabs.filter((tab) => tab.id !== id);
+    const restIds = new Set(rest.map((tab) => tab.id));
     const closedTabs = closing.pinned ? state.closedTabs : [closing, ...state.closedTabs].slice(0, 20);
     writeJson(STORAGE_KEYS.closedTabs, closedTabs);
+    const wasRight = state.rightTabs.includes(id);
+    const rightTabs = state.rightTabs.filter((tabId) => restIds.has(tabId) && tabId !== id);
     let rightId = state.rightId;
     let leftId = state.leftId;
     let activeSide = state.activeSide;
-    if (rightId === id) {
-      rightId = null;
-      activeSide = 'left';
-    }
-    if (leftId === id) {
-      const fallback = rest.find((tab) => tab.id !== rightId) ?? rest[0];
+    if (wasRight) {
+      if (rightId === id) {
+        const fallbackRight = rightTabs[0];
+        if (fallbackRight) {
+          rightId = fallbackRight;
+          activeSide = 'right';
+        } else {
+          rightId = null;
+          activeSide = 'left';
+        }
+      }
+    } else if (leftId === id) {
+      const leftCandidates = rest.filter((tab) => !rightTabs.includes(tab.id));
+      const fallback = leftCandidates[0] ?? rest.find((tab) => tab.id !== rightId) ?? rest[0];
       leftId = fallback.id;
     }
-    if (rightId != null && !rest.some((tab) => tab.id === rightId)) {
+    if (rightId != null && !restIds.has(rightId)) {
       rightId = null;
       activeSide = 'left';
     }
-    set({ tabs: rest, leftId, rightId, activeSide, closedTabs });
+    if (rightId == null) {
+      rightTabs.length = 0;
+      activeSide = 'left';
+    }
+    set({ tabs: rest, leftId, rightId, rightTabs: [...rightTabs], activeSide, closedTabs });
     saveSession(get());
   },
 
@@ -354,16 +393,10 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   activateTab: (id) => {
     const state = get();
     if (!state.tabs.some((tab) => tab.id === id)) return;
-    if (state.rightId) {
-      if (id === state.rightId) {
-        set({ activeSide: 'right' });
-        return;
-      }
-      if (state.activeSide === 'right') {
-        set({ rightId: id });
-        saveSession(get());
-        return;
-      }
+    if (state.rightTabs.includes(id) && state.rightId) {
+      set({ rightId: id, activeSide: 'right' });
+      saveSession(get());
+      return;
     }
     set({ leftId: id, activeSide: 'left' });
     saveSession(get());
@@ -373,26 +406,39 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
     const state = get();
     if (!state.tabs.some((tab) => tab.id === id)) return;
     if (side === 'left') {
-      if (state.leftId === id) {
-        set({ activeSide: 'left' });
-        return;
-      }
-      if (state.rightId === id) {
-        set({ leftId: id, rightId: state.leftId, activeSide: 'left' });
-      } else {
-        set({ leftId: id, activeSide: 'left' });
-      }
-    } else {
-      if (state.rightId === id) {
-        set({ activeSide: 'right' });
-        return;
-      }
+      const rightTabs = state.rightTabs.filter((tabId) => tabId !== id);
+      let rightId = state.rightId;
+      if (rightId === id) rightId = rightTabs[0] ?? null;
+      if (rightId == null) rightTabs.length = 0;
+      set({ leftId: id, rightId, rightTabs: [...rightTabs], activeSide: 'left' });
+      saveSession(get());
+      return;
+    }
+    {
       if (!state.rightId) return;
-      if (state.leftId === id) {
-        set({ leftId: state.rightId, rightId: id, activeSide: 'right' });
-      } else {
-        set({ rightId: id, activeSide: 'right' });
+      const rightTabs = Array.from(new Set([...state.rightTabs, id]));
+      let leftId = state.leftId;
+      if (leftId === id) {
+        const fallback = state.tabs.find(
+          (tab) => tab.id !== id && !rightTabs.includes(tab.id)
+        );
+        if (fallback) {
+          leftId = fallback.id;
+        } else {
+          // 仅剩两个标签且右侧已占一个时，交换两侧标签
+          const oldRight = state.rightId;
+          const nextRightTabs = rightTabs.filter((tabId) => tabId !== oldRight);
+          set({
+            leftId: oldRight,
+            rightId: id,
+            rightTabs: Array.from(new Set([id, ...nextRightTabs])),
+            activeSide: 'right',
+          });
+          saveSession(get());
+          return;
+        }
       }
+      set({ leftId, rightId: id, rightTabs, activeSide: 'right' });
     }
     saveSession(get());
   },
@@ -504,7 +550,7 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   toggleSplit: () => {
     const state = get();
     if (state.rightId) {
-      set({ rightId: null, activeSide: 'left' });
+      set({ rightId: null, rightTabs: [], activeSide: 'left' });
       saveSession(get());
       return;
     }
@@ -514,6 +560,7 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
     set({
       tabs: [...state.tabs, tab],
       rightId: tab.id,
+      rightTabs: [tab.id],
       activeSide: 'right',
     });
     saveSession(get());
@@ -522,9 +569,13 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   swapPanes: () => {
     const state = get();
     if (!state.rightId) return;
+    const oldLeftTabs = state.tabs
+      .filter((tab) => !state.rightTabs.includes(tab.id))
+      .map((tab) => tab.id);
     set({
       leftId: state.rightId,
       rightId: state.leftId,
+      rightTabs: oldLeftTabs,
       activeSide: state.activeSide === 'left' ? 'right' : 'left',
     });
     saveSession(get());
@@ -653,7 +704,14 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
     const rightId = tabs.length > 1 ? tabs[1].id : null;
     const recent = paths.reduce((acc, path) => pushRecent(acc, path), state.recent);
     writeJson(STORAGE_KEYS.recent, recent);
-    set({ tabs, leftId, rightId, activeSide: 'left', recent });
+    set({
+      tabs,
+      leftId,
+      rightId,
+      rightTabs: rightId ? [rightId] : [],
+      activeSide: 'left',
+      recent,
+    });
     saveSession(get());
   },
 

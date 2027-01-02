@@ -20,6 +20,7 @@ import {
   Eye,
   EyeOff,
   FilePlus,
+  Folder,
   FolderOpen,
   FolderPlus,
   GitCompare,
@@ -30,15 +31,17 @@ import {
   List,
   PanelRight,
   Pencil,
+  Plus,
   RefreshCw,
   Scissors,
   Search,
   SearchX,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
-import { dirname, fbApi, isArchiveName, isImageName, joinPath, pathKey, RECYCLE_PATH } from '../api';
+import { basename, dirname, fbApi, isArchiveName, isImageName, joinPath, pathKey, RECYCLE_PATH } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { registerPaneApi } from '../paneRegistry';
 import { useFilesWindowStore } from '../store';
@@ -99,8 +102,16 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const folderPrefs = useFilesWindowStore((state) => state.folderPrefs);
   const clipboard = useFilesWindowStore((state) => state.clipboard);
   const tabs = useFilesWindowStore((state) => state.tabs);
+  const rightTabs = useFilesWindowStore((state) => state.rightTabs);
   const leftId = useFilesWindowStore((state) => state.leftId);
   const rightId = useFilesWindowStore((state) => state.rightId);
+  const paneTabs = useMemo(
+    () =>
+      side === 'right'
+        ? tabs.filter((item) => rightTabs.includes(item.id))
+        : tabs.filter((item) => !rightTabs.includes(item.id)),
+    [side, tabs, rightTabs]
+  );
   const path = tab.path;
   const otherTab = tabs.find((item) => item.id === (side === 'left' ? rightId : leftId));
   const otherPath = rightId && otherTab ? otherTab.path : '';
@@ -794,6 +805,79 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const canBack = tab.index > 0;
   const canForward = tab.index < tab.history.length - 1;
 
+  const renderPaneTabs = () => (
+    <div className="fb-panetabs" role="tablist" aria-label={t('sidebar.tabs')}>
+      {paneTabs.map((item) => {
+        const active = item.id === tab.id;
+        return (
+          <div
+            key={item.id}
+            className={`fb-panetab${active ? ' is-active' : ''}`}
+            draggable
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('application/x-ai00x-tab', item.id);
+            }}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes('application/x-ai00x-tab')) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+            }}
+            onDrop={(event) => {
+              const fromId = event.dataTransfer.getData('application/x-ai00x-tab');
+              if (!fromId || fromId === item.id) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const state = useFilesWindowStore.getState();
+              const fromRight = state.rightTabs.includes(fromId);
+              if (fromRight === (side === 'right')) state.reorderTabs(fromId, item.id);
+              else state.assignTabToPane(fromId, side);
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className="fb-panetab__main"
+              title={item.path || t('pathBar.empty')}
+              onClick={() => useFilesWindowStore.getState().assignTabToPane(item.id, side)}
+            >
+              <Folder size={12} className="fb-entry-icon fb-entry-icon--folder" />
+              <span>{item.title || basename(item.path) || t('pathBar.empty')}</span>
+            </button>
+            {paneTabs.length > 1 && !item.pinned && (
+              <button
+                type="button"
+                className="fb-iconbtn fb-panetab__close"
+                title={t('sidebar.closeTab')}
+                aria-label={t('sidebar.closeTab')}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  useFilesWindowStore.getState().closeTab(item.id);
+                }}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        className="fb-iconbtn fb-panetab__add"
+        title={t('sidebar.newTab')}
+        aria-label={t('sidebar.newTab')}
+        onClick={() => {
+          useFilesWindowStore
+            .getState()
+            .addTab(path, side === 'right' ? { split: true } : undefined);
+        }}
+      >
+        <Plus size={13} />
+      </button>
+    </div>
+  );
+
   if (path === '') {
     return (
       <section
@@ -801,6 +885,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
         data-fb-pane={side}
         onPointerDown={() => focusPane()}
       >
+        {renderPaneTabs()}
         <PathBar
           path={path}
           canBack={canBack}
@@ -829,6 +914,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
         data-fb-pane={side}
         onPointerDown={() => focusPane()}
       >
+        {renderPaneTabs()}
         <PathBar
           path={path}
           canBack={canBack}
@@ -864,6 +950,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
         onPointerDown={() => focusPane()}
         onContextMenuCapture={() => focusPane()}
       >
+        {renderPaneTabs()}
         <PathBar
           path={path}
           canBack={canBack}

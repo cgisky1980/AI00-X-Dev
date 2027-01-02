@@ -481,6 +481,66 @@
   box-shadow: var(--shadow-lg);
 }
 
+.fb-panetabs {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--size-gap-1);
+  padding: var(--size-gap-1) var(--size-gap-2) 0;
+  overflow-x: auto;
+  background: var(--color-bg-sunken);
+  border-bottom: thin solid var(--border-subtle);
+}
+
+.fb-panetab {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  min-width: 0;
+  max-width: 12rem;
+  padding: 0 var(--size-gap-1);
+  border: thin solid transparent;
+  border-bottom: 0;
+  border-radius: var(--size-radius-sm) var(--size-radius-sm) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+
+  &.is-active {
+    background: var(--color-bg-base);
+    border-color: var(--border-subtle);
+    color: var(--color-text-primary);
+  }
+}
+
+.fb-panetab__main {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  min-width: 0;
+  padding: var(--size-gap-1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.fb-panetab__close {
+  flex: none;
+  width: var(--size-gap-5);
+  height: var(--size-gap-5);
+}
+
+.fb-panetab__add {
+  flex: none;
+}
+
 .fb-sidebar__rail-sep {
   width: 60%;
   height: 1px;
