@@ -79,6 +79,10 @@ export const COMMANDS: CommandDef[] = [
   { id: 'recycleBin', titleKey: 'commands.recycleBin', defaultKeys: [], run: () => actions.openRecycleBin() },
   { id: 'collapseSidebar', titleKey: 'commands.collapseSidebar', defaultKeys: ['Ctrl+B'], run: () => actions.toggleSidebar() },
   { id: 'addFavorite', titleKey: 'commands.addFavorite', defaultKeys: [], run: () => actions.addFavoriteCurrent() },
+  { id: 'home', titleKey: 'commands.home', defaultKeys: ['Alt+Home'], run: () => actions.navigateHome() },
+  { id: 'swapPanes', titleKey: 'commands.swapPanes', defaultKeys: [], run: () => actions.swapPanes() },
+  { id: 'syncPanes', titleKey: 'commands.syncPanes', defaultKeys: [], run: () => actions.toggleSyncPanes() },
+  { id: 'comparePanes', titleKey: 'commands.comparePanes', defaultKeys: [], run: () => actions.toggleComparePanes() },
 ];
 
 const commandMap = new Map<string, CommandDef>(COMMANDS.map((command) => [command.id, command]));

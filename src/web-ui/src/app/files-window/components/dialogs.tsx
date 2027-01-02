@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, toastError, toastSuccess } from '@/component-library';
-import { Check, X } from 'lucide-react';
+import { Check, Pause, Play, X } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
 import { tr } from '../actions';
@@ -485,6 +485,30 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <label className="fb-check">
           <input
             type="checkbox"
+            checked={settings.showTree}
+            onChange={(event) => update({ showTree: event.target.checked })}
+          />
+          <span>{t('dialog.settings.showTree')}</span>
+        </label>
+        <label className="fb-check">
+          <input
+            type="checkbox"
+            checked={settings.syncPanes}
+            onChange={(event) => update({ syncPanes: event.target.checked })}
+          />
+          <span>{t('toolbar.sync')}</span>
+        </label>
+        <label className="fb-check">
+          <input
+            type="checkbox"
+            checked={settings.comparePanes}
+            onChange={(event) => update({ comparePanes: event.target.checked })}
+          />
+          <span>{t('toolbar.compare')}</span>
+        </label>
+        <label className="fb-check">
+          <input
+            type="checkbox"
             checked={settings.confirmDelete}
             onChange={(event) => update({ confirmDelete: event.target.checked })}
           />
@@ -686,6 +710,19 @@ export function OpsBar() {
             <span className="fb-opsbar__meta fb-data">
               {t('ops.progress', { op: label, done: op.doneFiles, total: op.totalFiles })}
             </span>
+            <button
+              type="button"
+              className="fb-iconbtn"
+              title={op.paused ? t('ops.resume') : t('ops.pause')}
+              aria-label={op.paused ? t('ops.resume') : t('ops.pause')}
+              onClick={() => {
+                const next = !op.paused;
+                useFilesWindowStore.getState().setOpPaused(op.jobId, next);
+                void fbApi.pauseOp(op.jobId, next).catch(() => {});
+              }}
+            >
+              {op.paused ? <Play size={13} /> : <Pause size={13} />}
+            </button>
             <button
               type="button"
               className="fb-iconbtn"

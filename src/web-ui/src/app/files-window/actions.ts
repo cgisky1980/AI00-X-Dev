@@ -96,6 +96,14 @@ export async function openWithDefault(path: string): Promise<void> {
   }
 }
 
+export async function openWithDialog(path: string): Promise<void> {
+  try {
+    await fbApi.openWith(path);
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
 export function copySelection(cut = false): void {
   const pane = getActivePaneApi();
   if (!pane) return;
@@ -531,6 +539,24 @@ export function reopenClosedTab(): void {
 export function navigateActive(path: string): void {
   const tabId = activeTabId();
   if (tabId) useFilesWindowStore.getState().navigate(tabId, path);
+}
+
+export function navigateHome(): void {
+  navigateActive('');
+}
+
+export function swapPanes(): void {
+  useFilesWindowStore.getState().swapPanes();
+}
+
+export function toggleSyncPanes(): void {
+  const store = useFilesWindowStore.getState();
+  store.updateSettings({ syncPanes: !store.settings.syncPanes });
+}
+
+export function toggleComparePanes(): void {
+  const store = useFilesWindowStore.getState();
+  store.updateSettings({ comparePanes: !store.settings.comparePanes });
 }
 
 export function goUp(): void {

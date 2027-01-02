@@ -4,7 +4,8 @@ import { File as FileIcon, FileArchive, Folder, Image as ImageIcon } from 'lucid
 import { useI18n } from '@/infrastructure/i18n';
 import { formatBytes, formatDate, isArchiveName, isImageName } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
-import type { FbEntry, SortKey, SortOrder, ViewMode } from '../types';
+import { ALL_COLUMNS, COLUMN_META, DEFAULT_COLUMN_WIDTHS } from '../columns';
+import type { ColumnKey, ColumnWidths, FbEntry, SortKey, SortOrder, ViewMode } from '../types';
 import { useThumbnail } from '../useThumbnails';
 
 const ROW_HEIGHT = 30;
@@ -19,6 +20,11 @@ interface FileViewProps {
   showThumbnails: boolean;
   selection: Set<string>;
   cursorPath: string | null;
+  columnWidths: ColumnWidths;
+  visibleColumns: ColumnKey[];
+  onColumnResize: (key: ColumnKey, width: number) => void;
+  compareOf?: (entry: FbEntry) => 'same' | 'different' | 'only' | undefined;
+  compareLabels?: { same: string; different: string; only: string };
   onSelect: (entry: FbEntry, modifiers: { ctrl: boolean; shift: boolean }) => void;
   onClearSelection: () => void;
   onOpen: (entry: FbEntry) => void;
@@ -54,6 +60,9 @@ function EntryIcon({ entry, size = 16 }: { entry: FbEntry; size?: number }) {
 
 interface TileProps {
   entry: FbEntry;
+  title: string;
+  compare?: 'same' | 'different' | 'only';
+  compareLabel?: string;
   selected: boolean;
   cursor: boolean;
   large: boolean;
@@ -68,6 +77,9 @@ interface TileProps {
 
 function Tile({
   entry,
+  title,
+  compare,
+  compareLabel,
   selected,
   cursor,
   large,
@@ -87,7 +99,7 @@ function Tile({
       className={className}
       role="option"
       aria-selected={selected}
-      title={entry.name}
+      title={title}
       draggable
       data-fb-path={entry.path}
       data-fb-drop-target={entry.isDirectory ? entry.path : undefined}
@@ -128,6 +140,11 @@ function Tile({
         )}
       </div>
       <span className="fb-tile__name">{displayName(entry, showExtensions)}</span>
+      {compare && compareLabel && (
+        <span className={`fb-cmp fb-cmp--${compare} fb-tile__cmp`} title={compareLabel} aria-label={compareLabel}>
+          {compare === 'same' ? '=' : compare === 'different' ? '≠' : '±'}
+        </span>
+      )}
     </div>
   );
 }
@@ -156,6 +173,11 @@ export function FileView({
   showThumbnails,
   selection,
   cursorPath,
+  columnWidths,
+  visibleColumns,
+  onColumnResize,
+  compareOf,
+  compareLabels,
   onSelect,
   onClearSelection,
   onOpen,
@@ -169,8 +191,67 @@ export function FileView({
   const { t } = useI18n('files-window');
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [resizing, setResizing] = useState<{ key: ColumnKey; width: number } | null>(null);
   const isGrid = view === 'icons' || view === 'large';
   const large = view === 'large';
+
+  const effectiveWidths = useMemo(() => {
+    const merged: Record<ColumnKey, number> = { ...DEFAULT_COLUMN_WIDTHS, ...columnWidths };
+    if (resizing) merged[resizing.key] = resizing.width;
+    return merged;
+  }, [columnWidths, resizing]);
+
+  const shownColumns = useMemo(() => {
+    const visible = ALL_COLUMNS.filter((key) => visibleColumns.includes(key));
+    return visible.length > 0 ? visible : ALL_COLUMNS;
+  }, [visibleColumns]);
+
+  const gridTemplate = useMemo(
+    () =>
+      shownColumns
+        .map((key) => (key === 'name' ? `minmax(${effectiveWidths.name}px, 1fr)` : `${effectiveWidths[key]}px`))
+        .join(' '),
+    [shownColumns, effectiveWidths]
+  );
+
+  const startResize = useCallback(
+    (event: React.PointerEvent, key: ColumnKey) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const startX = event.clientX;
+      const startWidth = effectiveWidths[key];
+      let latest = startWidth;
+      const onMove = (moveEvent: PointerEvent) => {
+        latest = Math.min(600, Math.max(48, startWidth + (moveEvent.clientX - startX)));
+        setResizing({ key, width: latest });
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        setResizing(null);
+        onColumnResize(key, latest);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [effectiveWidths, onColumnResize]
+  );
+
+  const tooltipOf = useCallback(
+    (entry: FbEntry) => {
+      const parts = [entry.name];
+      parts.push(
+        entry.isDirectory ? t('types.folder') : entry.extension ? entry.extension.toUpperCase() : t('types.file')
+      );
+      if (!entry.isDirectory) parts.push(formatBytes(entry.size));
+      parts.push(formatDate(entry.modifiedMs));
+      if (entry.isReadonly) parts.push(t('dialog.properties.readonly'));
+      if (entry.isHidden) parts.push(t('dialog.properties.hidden'));
+      parts.push(entry.path);
+      return parts.join(' · ');
+    },
+    [t]
+  );
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -279,16 +360,18 @@ export function FileView({
   const renderRow = (entry: FbEntry) => {
     const selected = selection.has(entry.path);
     const cursor = cursorPath === entry.path;
+    const cmp = compareOf?.(entry);
     return (
       <div
         key={entry.path}
         className={`fb-row${selected ? ' is-selected' : ''}${cursor ? ' is-cursor' : ''}`}
         role="option"
         aria-selected={selected}
-        title={entry.name}
+        title={tooltipOf(entry)}
         draggable
         data-fb-path={entry.path}
         data-fb-drop-target={entry.isDirectory ? entry.path : undefined}
+        style={view === 'details' ? { gridTemplateColumns: gridTemplate } : undefined}
         onClick={(event) => {
           event.stopPropagation();
           onSelect(entry, { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey });
@@ -319,13 +402,24 @@ export function FileView({
         <span className="fb-row__name">
           <EntryIcon entry={entry} />
           <span className="fb-row__label">{displayName(entry, showExtensions)}</span>
+          {cmp && compareLabels && (
+            <span
+              className={`fb-cmp fb-cmp--${cmp}`}
+              title={compareLabels[cmp]}
+              aria-label={compareLabels[cmp]}
+            >
+              {cmp === 'same' ? '=' : cmp === 'different' ? '≠' : '±'}
+            </span>
+          )}
         </span>
-        {view === 'details' && (
-          <>
-            <span className="fb-row__size fb-data">{entry.isDirectory ? '' : formatBytes(entry.size)}</span>
-            <span className="fb-row__date fb-data">{formatDate(entry.modifiedMs)}</span>
-            <span className="fb-row__type">{typeLabel(entry, t('types.folder'), t('types.file'))}</span>
-          </>
+        {view === 'details' && shownColumns.includes('size') && (
+          <span className="fb-row__size fb-data">{entry.isDirectory ? '' : formatBytes(entry.size)}</span>
+        )}
+        {view === 'details' && shownColumns.includes('modified') && (
+          <span className="fb-row__date fb-data">{formatDate(entry.modifiedMs)}</span>
+        )}
+        {view === 'details' && shownColumns.includes('type') && (
+          <span className="fb-row__type">{typeLabel(entry, t('types.folder'), t('types.file'))}</span>
         )}
         {view === 'list' && (
           <span className="fb-row__size fb-data">{entry.isDirectory ? '' : formatBytes(entry.size)}</span>
@@ -337,24 +431,26 @@ export function FileView({
   return (
     <div className={`fb-view fb-view--${view}`}>
       {view === 'details' && (
-        <div className="fb-details-head" role="row">
-          {(
-            [
-              ['name', 'columns.name', 'fb-col-name'],
-              ['size', 'columns.size', 'fb-col-size'],
-              ['modified', 'columns.modified', 'fb-col-date'],
-              ['type', 'columns.type', 'fb-col-type'],
-            ] as [SortKey, string, string][]
-          ).map(([key, labelKey, className]) => (
-            <button
-              key={key}
-              type="button"
-              className={`fb-details-head__cell ${className}${sortBy === key ? ' is-sorted' : ''}`}
-              onClick={() => onSort(key)}
-            >
-              {t(labelKey)}
-              {sortBy === key && <span className="fb-sort-mark">{sortOrder === 'asc' ? '↑' : '↓'}</span>}
-            </button>
+        <div className="fb-details-head" role="row" style={{ gridTemplateColumns: gridTemplate }}>
+          {shownColumns.map((key) => (
+            <div key={key} className={`fb-details-head__cell ${COLUMN_META[key].className}`}>
+              <button
+                type="button"
+                className={`fb-details-head__btn${sortBy === key ? ' is-sorted' : ''}`}
+                onClick={() => onSort(key)}
+              >
+                {t(COLUMN_META[key].labelKey)}
+                {sortBy === key && <span className="fb-sort-mark">{sortOrder === 'asc' ? '↑' : '↓'}</span>}
+              </button>
+              {key !== 'type' && (
+                <span
+                  className="fb-col-resizer"
+                  role="separator"
+                  aria-orientation="vertical"
+                  onPointerDown={(event) => startResize(event, key)}
+                />
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -392,6 +488,12 @@ export function FileView({
                     <Tile
                       key={entry.path}
                       entry={entry}
+                      title={tooltipOf(entry)}
+                      compare={compareOf?.(entry)}
+                      compareLabel={(() => {
+                        const cmp = compareOf?.(entry);
+                        return cmp && compareLabels ? compareLabels[cmp] : undefined;
+                      })()}
                       selected={selection.has(entry.path)}
                       cursor={cursorPath === entry.path}
                       large={large}

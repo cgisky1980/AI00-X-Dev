@@ -9,13 +9,16 @@ import {
 } from '@ai00-x/design-system/react';
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, History, Pencil, RefreshCw } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
-import { basename, isRootPath, normalizePath } from '../api';
+import { basename, dirname, fbApi, isRootPath, joinPath, normalizePath } from '../api';
 import { useFilesWindowStore } from '../store';
 
 interface PathBarProps {
   path: string;
   canBack: boolean;
   canForward: boolean;
+  history: string[];
+  historyIndex: number;
+  onJumpTo: (index: number) => void;
   onBack: () => void;
   onForward: () => void;
   onUp: () => void;
@@ -58,6 +61,9 @@ export function PathBar({
   path,
   canBack,
   canForward,
+  history,
+  historyIndex,
+  onJumpTo,
   onBack,
   onForward,
   onUp,
@@ -69,16 +75,20 @@ export function PathBar({
   const recent = useFilesWindowStore((state) => state.recent);
   const [editing, setEditing] = useState(false);
   const [address, setAddress] = useState(path);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestionIndex, setSuggestionIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setAddress(path);
     setEditing(false);
+    setSuggestions([]);
   }, [path]);
 
   const startEditing = useCallback(() => {
     setAddress(path);
     setEditing(true);
+    setSuggestionIndex(-1);
     requestAnimationFrame(() => {
       inputRef.current?.focus();
       inputRef.current?.select();
@@ -93,22 +103,91 @@ export function PathBar({
     };
   }, [focusRef, startEditing]);
 
+  // 地址栏输入建议：最近位置 + 同级目录前缀匹配（防抖）
+  useEffect(() => {
+    if (!editing) {
+      setSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const value = address.trim();
+      const result: string[] = [];
+      const push = (item: string) => {
+        if (item && !result.includes(item)) result.push(item);
+      };
+      if (!value) {
+        recent.slice(0, 10).forEach(push);
+      } else {
+        const lower = value.toLowerCase();
+        recent
+          .filter((item) => item.toLowerCase().startsWith(lower))
+          .slice(0, 6)
+          .forEach(push);
+        const parent = dirname(value);
+        const base = basename(value).toLowerCase();
+        if (parent && parent !== value) {
+          try {
+            const response = await fbApi.listDir({
+              path: parent,
+              includeHidden: false,
+              sortBy: 'name',
+              sortOrder: 'asc',
+              limit: 1000,
+            });
+            if (cancelled) return;
+            response.entries
+              .filter((entry) => entry.isDirectory && entry.name.toLowerCase().startsWith(base))
+              .slice(0, 8)
+              .forEach((entry) => push(joinPath(parent, entry.name)));
+          } catch {
+            // 父目录不可读时仅保留最近位置建议
+          }
+        }
+      }
+      if (!cancelled) {
+        setSuggestions(result.slice(0, 12));
+        setSuggestionIndex(-1);
+      }
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [address, editing, recent]);
+
   const segments = useMemo(() => buildSegments(path), [path]);
   const parent = useMemo(() => {
     if (!path || isRootPath(path)) return '';
-    const trimmed = path.replace(/[\\/]+$/, '');
-    const index = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'));
-    if (index < 0) return '';
-    const value = trimmed.slice(0, index);
-    if (/^[a-zA-Z]:$/.test(value)) return `${value}\\`;
-    return value || '/';
+    const computed = dirname(path);
+    return computed === path ? '' : computed;
   }, [path]);
 
-  const commit = useCallback(() => {
-    const next = address.trim();
-    if (next) onNavigate(normalizePath(next));
-    setEditing(false);
-  }, [address, onNavigate]);
+  const commit = useCallback(
+    (value?: string) => {
+      const next = (value ?? address).trim();
+      if (next) onNavigate(normalizePath(next));
+      setEditing(false);
+      setSuggestions([]);
+    },
+    [address, onNavigate]
+  );
+
+  const backEntries = useMemo(
+    () =>
+      history
+        .slice(0, historyIndex)
+        .map((item, index) => ({ item, index }))
+        .reverse(),
+    [history, historyIndex]
+  );
+  const forwardEntries = useMemo(
+    () =>
+      history
+        .slice(historyIndex + 1)
+        .map((item, offset) => ({ item, index: historyIndex + 1 + offset })),
+    [history, historyIndex]
+  );
 
   return (
     <div className="fb-pathbar">
@@ -123,6 +202,28 @@ export function PathBar({
         >
           <ArrowLeft size={15} />
         </button>
+        {backEntries.length > 1 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="fb-iconbtn fb-iconbtn--tiny"
+                title={t('toolbar.backHistory')}
+                aria-label={t('toolbar.backHistory')}
+              >
+                <ChevronDown size={10} />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>{t('toolbar.backHistory')}</DropdownMenuLabel>
+              {backEntries.map(({ item, index }) => (
+                <DropdownMenuItem key={`${index}-${item}`} onSelect={() => onJumpTo(index)}>
+                  <span className="fb-menu__path">{item || t('pathBar.empty')}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <button
           type="button"
           className="fb-iconbtn"
@@ -133,6 +234,28 @@ export function PathBar({
         >
           <ArrowRight size={15} />
         </button>
+        {forwardEntries.length > 1 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="fb-iconbtn fb-iconbtn--tiny"
+                title={t('toolbar.forwardHistory')}
+                aria-label={t('toolbar.forwardHistory')}
+              >
+                <ChevronDown size={10} />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>{t('toolbar.forwardHistory')}</DropdownMenuLabel>
+              {forwardEntries.map(({ item, index }) => (
+                <DropdownMenuItem key={`${index}-${item}`} onSelect={() => onJumpTo(index)}>
+                  <span className="fb-menu__path">{item || t('pathBar.empty')}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <button
           type="button"
           className="fb-iconbtn"
@@ -145,28 +268,75 @@ export function PathBar({
         </button>
       </div>
       {editing ? (
-        <form
-          className="fb-pathbar__form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            commit();
-          }}
-        >
-          <input
-            ref={inputRef}
-            className="fb-pathbar__input"
-            aria-label={t('pathBar.address')}
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            onBlur={() => setEditing(false)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                setEditing(false);
-              }
+        <div className="fb-pathbar__editwrap">
+          <form
+            className="fb-pathbar__form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              commit();
             }}
-          />
-        </form>
+          >
+            <input
+              ref={inputRef}
+              className="fb-pathbar__input"
+              aria-label={t('pathBar.address')}
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              onBlur={() => {
+                window.setTimeout(() => {
+                  if (!inputRef.current?.matches(':focus')) {
+                    setEditing(false);
+                    setSuggestions([]);
+                  }
+                }, 120);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setEditing(false);
+                  setSuggestions([]);
+                } else if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  setSuggestionIndex((value) => Math.min(value + 1, suggestions.length - 1));
+                } else if (event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  setSuggestionIndex((value) => Math.max(value - 1, -1));
+                } else if (event.key === 'Tab') {
+                  const picked = suggestionIndex >= 0 ? suggestions[suggestionIndex] : suggestions[0];
+                  if (picked) {
+                    event.preventDefault();
+                    setAddress(picked);
+                  }
+                } else if (event.key === 'Enter') {
+                  event.preventDefault();
+                  if (suggestionIndex >= 0 && suggestions[suggestionIndex]) {
+                    commit(suggestions[suggestionIndex]);
+                  } else {
+                    commit();
+                  }
+                }
+              }}
+            />
+          </form>
+          {suggestions.length > 0 && (
+            <ul className="fb-pathbar__suggest" role="listbox" aria-label={t('toolbar.suggestions')}>
+              {suggestions.map((item, index) => (
+                <li key={item}>
+                  <button
+                    type="button"
+                    className={`fb-pathbar__suggest-item${index === suggestionIndex ? ' is-active' : ''}`}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      commit(item);
+                    }}
+                  >
+                    <span>{item}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       ) : (
         <div className="fb-pathbar__crumbs" onDoubleClick={startEditing}>
           {segments.length === 0 ? (
@@ -248,9 +418,6 @@ export function PathBar({
       >
         <RefreshCw size={14} />
       </button>
-      <span className="fb-pathbar__current" title={path}>
-        {basename(path)}
-      </span>
     </div>
   );
 }

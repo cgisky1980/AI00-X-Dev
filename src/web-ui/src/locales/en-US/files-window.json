@@ -16,7 +16,12 @@
     "pinTab": "Pin tab",
     "unpinTab": "Unpin tab",
     "addFavorite": "Favorite current folder",
-    "removeFavorite": "Remove favorite"
+    "removeFavorite": "Remove favorite",
+    "tree": "Folders",
+    "renameFavorite": "Rename favorite",
+    "newGroup": "New group",
+    "ungrouped": "Ungrouped",
+    "home": "Home"
   },
   "places": {
     "home": "Home",
@@ -89,7 +94,30 @@
     "extractToFolder": "Extract to folder",
     "compress": "Add to archive…",
     "quickLook": "Quick Look",
-    "favorites": "Favorites"
+    "favorites": "Favorites",
+    "columns": "Columns",
+    "openWithDialog": "Open with…",
+    "swap": "Swap panes",
+    "sync": "Synchronized browsing",
+    "compare": "Compare folders",
+    "home": "Home",
+    "backHistory": "Back history",
+    "forwardHistory": "Forward history",
+    "suggestions": "Path suggestions",
+    "compareOnly": "Show differences only",
+    "compareSame": "Same",
+    "compareDifferent": "Different",
+    "compareLeftOnly": "Left only",
+    "compareRightOnly": "Right only"
+  },
+  "home": {
+    "title": "Home",
+    "favorites": "Favorites",
+    "recent": "Recent",
+    "drives": "Drives",
+    "places": "Places",
+    "empty": "No favorites yet. Use “Favorite current folder” or the star in the sidebar.",
+    "recentEmpty": "No recent locations yet"
   },
   "columns": {
     "name": "Name",
@@ -147,7 +175,10 @@
     "undoFailed": "Undo failed: {{message}}",
     "redoDone": "Redone: {{label}}",
     "noUndo": "This action cannot be undone",
-    "recycleHint": "Moved to Recycle Bin"
+    "recycleHint": "Moved to Recycle Bin",
+    "pause": "Pause",
+    "resume": "Resume",
+    "paused": "Paused"
   },
   "dialog": {
     "ok": "OK",
@@ -208,6 +239,7 @@
       "showHidden": "Show hidden files",
       "showExtensions": "Show file extensions",
       "showThumbnails": "Show thumbnails",
+      "showTree": "Show folder tree in sidebar",
       "confirmPermanentDelete": "Confirm before permanent delete",
       "confirmDelete": "Confirm before moving to Recycle Bin",
       "defaultView": "Default view",
@@ -282,6 +314,11 @@
     "home": "Home",
     "recycleBin": "Recycle Bin",
     "collapseSidebar": "Collapse/expand sidebar",
-    "addFavorite": "Favorite current folder"
+    "addFavorite": "Favorite current folder",
+    "home": "Home",
+    "swapPanes": "Swap panes",
+    "syncPanes": "Synchronized browsing",
+    "comparePanes": "Compare folders",
+    "renameTab": "Rename tab"
   }
 }

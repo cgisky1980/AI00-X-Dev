@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@ai00-x/design-system/react';
+import {
   Columns2,
   Download,
   FileText,
@@ -11,6 +18,7 @@ import {
   Music,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Pin,
   Plus,
   Settings,
@@ -24,6 +32,8 @@ import * as actions from '../actions';
 import { basename, fbApi, formatBytes, pathKey, resolvePlaces, type PlaceInfo } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { useFilesWindowStore } from '../store';
+import type { Favorite } from '../types';
+import { FolderTree } from './FolderTree';
 
 const PLACE_ICONS: Record<PlaceInfo['id'], typeof Home> = {
   home: Home,
@@ -35,6 +45,15 @@ const PLACE_ICONS: Record<PlaceInfo['id'], typeof Home> = {
   videos: Video,
 };
 
+let favoriteDragPath: string | null = null;
+let tabDragId: string | null = null;
+
+interface FavoriteEditing {
+  path: string;
+  field: 'name' | 'group';
+  value: string;
+}
+
 export function Sidebar() {
   const { t } = useI18n('files-window');
   const tabs = useFilesWindowStore((state) => state.tabs);
@@ -42,10 +61,15 @@ export function Sidebar() {
   const rightId = useFilesWindowStore((state) => state.rightId);
   const activeSide = useFilesWindowStore((state) => state.activeSide);
   const favorites = useFilesWindowStore((state) => state.favorites);
-  const collapsed = useFilesWindowStore((state) => state.settings.sidebarCollapsed);
+  const settings = useFilesWindowStore((state) => state.settings);
+  const collapsed = settings.sidebarCollapsed;
   const [places, setPlaces] = useState<PlaceInfo[]>([]);
   const [drives, setDrives] = useState<Awaited<ReturnType<typeof fbApi.drives>>>([]);
   const [drivesError, setDrivesError] = useState(false);
+  const [editing, setEditing] = useState<FavoriteEditing | null>(null);
+  const [tabEditingId, setTabEditingId] = useState<string | null>(null);
+  const [tabEditingValue, setTabEditingValue] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let live = true;
@@ -73,6 +97,16 @@ export function Sidebar() {
   const activeKey = pathKey(activePath);
 
   const favoriteKeys = useMemo(() => new Set(favorites.map((item) => pathKey(item.path))), [favorites]);
+  const groups = useMemo(() => {
+    const names: string[] = [];
+    for (const favorite of favorites) {
+      const group = favorite.group?.trim();
+      if (group && !names.includes(group)) names.push(group);
+    }
+    return names;
+  }, [favorites]);
+
+  const ungrouped = useMemo(() => favorites.filter((item) => !item.group?.trim()), [favorites]);
 
   const dropHandlers = (targetDir: string) => ({
     'data-fb-drop-target': targetDir,
@@ -91,6 +125,155 @@ export function Sidebar() {
       void actions.startTransfer(event.ctrlKey ? 'copy' : 'move', drag.paths, targetDir);
     },
   });
+
+  const commitEditing = () => {
+    if (!editing) return;
+    const store = useFilesWindowStore.getState();
+    const value = editing.value.trim();
+    if (editing.field === 'name') {
+      if (value) store.updateFavorite(editing.path, { name: value });
+    } else {
+      store.updateFavorite(editing.path, { group: value || undefined });
+    }
+    setEditing(null);
+  };
+
+  const startTabRename = (id: string, currentTitle: string) => {
+    setTabEditingId(id);
+    setTabEditingValue(currentTitle);
+  };
+
+  const commitTabRename = (id: string) => {
+    const value = tabEditingValue.trim();
+    useFilesWindowStore.getState().setTabTitle(id, value || undefined);
+    setTabEditingId(null);
+  };
+
+  const renderFavoriteRow = (favorite: Favorite) => {
+    const isEditingName = editing?.path === favorite.path && editing.field === 'name';
+    const isEditingGroup = editing?.path === favorite.path && editing.field === 'group';
+    return (
+      <ContextMenu key={favorite.path}>
+        <ContextMenuTrigger asChild>
+          <div
+            className={`fb-sidebar__row fb-fav-row${pathKey(favorite.path) === activeKey ? ' is-current' : ''}`}
+            draggable={!isEditingName && !isEditingGroup}
+            onDragStart={(event) => {
+              favoriteDragPath = favorite.path;
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('application/x-ai00x-fav', favorite.path);
+            }}
+            onDragEnd={() => {
+              favoriteDragPath = null;
+            }}
+            onDragOver={(event) => {
+              const drag = getInternalDrag();
+              if (drag && drag.sourceDir !== favorite.path) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = event.ctrlKey ? 'copy' : 'move';
+                return;
+              }
+              if (favoriteDragPath && favoriteDragPath !== favorite.path) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+              }
+            }}
+            onDrop={(event) => {
+              const drag = getInternalDrag();
+              if (drag && drag.sourceDir !== favorite.path) {
+                event.preventDefault();
+                event.stopPropagation();
+                setInternalDrag(null);
+                void actions.startTransfer(event.ctrlKey ? 'copy' : 'move', drag.paths, favorite.path);
+                return;
+              }
+              if (favoriteDragPath && favoriteDragPath !== favorite.path) {
+                event.preventDefault();
+                event.stopPropagation();
+                useFilesWindowStore.getState().reorderFavorites(favoriteDragPath, favorite.path);
+                favoriteDragPath = null;
+              }
+            }}
+            data-fb-drop-target={favorite.path}
+          >
+            {isEditingName || isEditingGroup ? (
+              <input
+                className="fb-input fb-sidebar__edit"
+                autoFocus
+                value={editing?.value ?? ''}
+                placeholder={isEditingGroup ? t('sidebar.newGroup') : t('sidebar.renameFavorite')}
+                onChange={(event) =>
+                  setEditing((previous) => (previous ? { ...previous, value: event.target.value } : previous))
+                }
+                onBlur={commitEditing}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    commitEditing();
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setEditing(null);
+                  }
+                }}
+              />
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="fb-sidebar__row-main"
+                  title={favorite.group ? `${favorite.path} · ${favorite.group}` : favorite.path}
+                  onClick={() => actions.navigateActive(favorite.path)}
+                  onDoubleClick={() => setEditing({ path: favorite.path, field: 'name', value: favorite.name })}
+                >
+                  <Star size={14} className="fb-sidebar__icon" />
+                  <span>{favorite.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="fb-iconbtn fb-sidebar__h-btn"
+                  title={t('sidebar.removeFavorite')}
+                  aria-label={t('sidebar.removeFavorite')}
+                  onClick={() => useFilesWindowStore.getState().removeFavorite(favorite.path)}
+                >
+                  <X size={12} />
+                </button>
+              </>
+            )}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            onSelect={() => setEditing({ path: favorite.path, field: 'name', value: favorite.name })}
+          >
+            {t('sidebar.renameFavorite')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            onSelect={() => useFilesWindowStore.getState().updateFavorite(favorite.path, { group: undefined })}
+          >
+            {t('sidebar.ungrouped')}
+          </ContextMenuItem>
+          {groups.map((group) => (
+            <ContextMenuItem
+              key={group}
+              onSelect={() => useFilesWindowStore.getState().updateFavorite(favorite.path, { group })}
+            >
+              {group}
+            </ContextMenuItem>
+          ))}
+          <ContextMenuItem
+            onSelect={() => setEditing({ path: favorite.path, field: 'group', value: favorite.group ?? '' })}
+          >
+            {t('sidebar.newGroup')}…
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => useFilesWindowStore.getState().removeFavorite(favorite.path)}>
+            {t('sidebar.removeFavorite')}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    );
+  };
 
   if (collapsed) {
     return (
@@ -114,6 +297,15 @@ export function Sidebar() {
           <Plus size={16} />
         </button>
         <span className="fb-sidebar__rail-sep" />
+        <button
+          type="button"
+          className="fb-iconbtn"
+          title={t('sidebar.home')}
+          aria-label={t('sidebar.home')}
+          onClick={() => actions.navigateHome()}
+        >
+          <Home size={16} />
+        </button>
         {places.map((place) => {
           const Icon = PLACE_ICONS[place.id];
           return (
@@ -211,21 +403,87 @@ export function Sidebar() {
         <div className="fb-sidebar__list">
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId;
+            const isEditing = tabEditingId === tab.id;
             return (
               <div
                 key={tab.id}
                 className={`fb-tab${isActive ? ' is-active' : ''}`}
-                {...dropHandlers(tab.path)}
+                draggable={!isEditing}
+                onDragStart={(event) => {
+                  tabDragId = tab.id;
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('application/x-ai00x-tab', tab.id);
+                }}
+                onDragEnd={() => {
+                  tabDragId = null;
+                }}
+                onDragOver={(event) => {
+                  const drag = getInternalDrag();
+                  if (drag && drag.sourceDir !== tab.path) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = event.ctrlKey ? 'copy' : 'move';
+                    return;
+                  }
+                  if (tabDragId && tabDragId !== tab.id) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                  }
+                }}
+                onDrop={(event) => {
+                  const drag = getInternalDrag();
+                  if (drag && drag.sourceDir !== tab.path) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setInternalDrag(null);
+                    void actions.startTransfer(event.ctrlKey ? 'copy' : 'move', drag.paths, tab.path);
+                    return;
+                  }
+                  if (tabDragId && tabDragId !== tab.id) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    useFilesWindowStore.getState().reorderTabs(tabDragId, tab.id);
+                    tabDragId = null;
+                  }
+                }}
+                data-fb-drop-target={tab.path}
               >
-                <button
-                  type="button"
-                  className="fb-tab__main"
-                  title={tab.path || t('pathBar.empty')}
-                  onClick={() => useFilesWindowStore.getState().activateTab(tab.id)}
-                >
-                  <Folder size={14} className="fb-entry-icon fb-entry-icon--folder" />
-                  <span className="fb-tab__label">{tab.title || basename(tab.path) || t('pathBar.empty')}</span>
-                </button>
+                {isEditing ? (
+                  <input
+                    className="fb-input fb-sidebar__edit"
+                    autoFocus
+                    value={tabEditingValue}
+                    onChange={(event) => setTabEditingValue(event.target.value)}
+                    onBlur={() => commitTabRename(tab.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commitTabRename(tab.id);
+                      } else if (event.key === 'Escape') {
+                        event.preventDefault();
+                        setTabEditingId(null);
+                      }
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="fb-tab__main"
+                    title={tab.path || t('pathBar.empty')}
+                    onClick={() => useFilesWindowStore.getState().activateTab(tab.id)}
+                    onDoubleClick={() =>
+                      startTabRename(tab.id, tab.title || basename(tab.path) || t('pathBar.empty'))
+                    }
+                    onAuxClick={(event) => {
+                      if (event.button === 1) {
+                        event.preventDefault();
+                        useFilesWindowStore.getState().closeTab(tab.id);
+                      }
+                    }}
+                  >
+                    <Folder size={14} className="fb-entry-icon fb-entry-icon--folder" />
+                    <span className="fb-tab__label">{tab.title || basename(tab.path) || t('pathBar.empty')}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="fb-iconbtn fb-tab__btn"
@@ -267,37 +525,47 @@ export function Sidebar() {
           {favorites.length === 0 ? (
             <span className="fb-sidebar__hint">{t('sidebar.addFavorite')}</span>
           ) : (
-            favorites.map((favorite) => (
-              <div
-                key={favorite.path}
-                className={`fb-sidebar__row${pathKey(favorite.path) === activeKey ? ' is-current' : ''}`}
-                {...dropHandlers(favorite.path)}
-              >
-                <button
-                  type="button"
-                  className="fb-sidebar__row-main"
-                  title={favorite.path}
-                  onClick={() => actions.navigateActive(favorite.path)}
-                >
-                  <Star size={14} className="fb-sidebar__icon" />
-                  <span>{favorite.name}</span>
-                </button>
-                <button
-                  type="button"
-                  className="fb-iconbtn fb-sidebar__h-btn"
-                  title={t('sidebar.removeFavorite')}
-                  aria-label={t('sidebar.removeFavorite')}
-                  onClick={() => useFilesWindowStore.getState().removeFavorite(favorite.path)}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))
+            <>
+              {ungrouped.map(renderFavoriteRow)}
+              {groups.map((group) => {
+                const isCollapsed = collapsedGroups.has(group);
+                const items = favorites.filter((item) => item.group?.trim() === group);
+                return (
+                  <div key={`group-${group}`} className="fb-fav-group">
+                    <button
+                      type="button"
+                      className="fb-fav-group__head"
+                      onClick={() =>
+                        setCollapsedGroups((previous) => {
+                          const next = new Set(previous);
+                          if (next.has(group)) next.delete(group);
+                          else next.add(group);
+                          return next;
+                        })
+                      }
+                    >
+                      <span>{group}</span>
+                      <small>{items.length}</small>
+                    </button>
+                    {!isCollapsed && items.map(renderFavoriteRow)}
+                  </div>
+                );
+              })}
+            </>
           )}
         </div>
 
         <h3>{t('sidebar.places')}</h3>
         <div className="fb-sidebar__list">
+          <button
+            type="button"
+            className={`fb-sidebar__row-main fb-sidebar__place${activePath === '' ? ' is-current' : ''}`}
+            title={t('home.title')}
+            onClick={() => actions.navigateHome()}
+          >
+            <Home size={14} className="fb-sidebar__icon" />
+            <span>{t('sidebar.home')}</span>
+          </button>
           {places.map((place) => {
             const Icon = PLACE_ICONS[place.id];
             return (
@@ -315,6 +583,13 @@ export function Sidebar() {
             );
           })}
         </div>
+
+        {settings.showTree && (
+          <>
+            <h3>{t('sidebar.tree')}</h3>
+            <FolderTree activePath={activePath} onNavigate={actions.navigateActive} />
+          </>
+        )}
 
         <h3>{t('sidebar.drives')}</h3>
         <div className="fb-sidebar__list">
@@ -370,7 +645,7 @@ export function Sidebar() {
             className="fb-sidebar__foot-btn"
             onClick={() => actions.addFavoriteCurrent()}
           >
-            <Star size={14} />
+            <Pencil size={14} />
             <span>{t('sidebar.addFavorite')}</span>
           </button>
         )}

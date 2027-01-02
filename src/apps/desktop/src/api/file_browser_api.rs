@@ -33,22 +33,31 @@ const PROGRESS_EMIT_INTERVAL_MS: u128 = 80;
 // 任务注册表
 // ---------------------------------------------------------------------------
 
-fn job_registry() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
-    static JOBS: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
+#[derive(Clone)]
+struct JobFlags {
+    cancel: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
+}
+
+fn job_registry() -> &'static Mutex<HashMap<String, JobFlags>> {
+    static JOBS: OnceLock<Mutex<HashMap<String, JobFlags>>> = OnceLock::new();
     JOBS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn lock_jobs() -> std::sync::MutexGuard<'static, HashMap<String, Arc<AtomicBool>>> {
+fn lock_jobs() -> std::sync::MutexGuard<'static, HashMap<String, JobFlags>> {
     match job_registry().lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
     }
 }
 
-fn register_job(job_id: &str) -> Arc<AtomicBool> {
-    let cancel = Arc::new(AtomicBool::new(false));
-    lock_jobs().insert(job_id.to_string(), cancel.clone());
-    cancel
+fn register_job(job_id: &str) -> JobFlags {
+    let flags = JobFlags {
+        cancel: Arc::new(AtomicBool::new(false)),
+        paused: Arc::new(AtomicBool::new(false)),
+    };
+    lock_jobs().insert(job_id.to_string(), flags.clone());
+    flags
 }
 
 fn unregister_job(job_id: &str) {
@@ -891,6 +900,7 @@ struct OpCtx {
     job_id: String,
     op: String,
     cancel: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
     total_files: u64,
     total_bytes: u64,
     done_files: AtomicU64,
@@ -901,6 +911,15 @@ struct OpCtx {
 impl OpCtx {
     fn cancelled(&self) -> bool {
         self.cancel.load(AtomicOrdering::Relaxed)
+    }
+
+    fn wait_if_paused(&self) {
+        while self.paused.load(AtomicOrdering::Relaxed) {
+            if self.cancelled() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(80));
+        }
     }
 
     fn emit(&self, current: &str, force: bool) {
@@ -961,6 +980,7 @@ fn copy_file_with_progress(ctx: &OpCtx, src: &Path, dst: &Path) -> Result<(), Op
     let mut buffer = vec![0u8; COPY_BUFFER_BYTES];
     let label = src.to_string_lossy().to_string();
     loop {
+        ctx.wait_if_paused();
         if ctx.cancelled() {
             drop(output);
             let _ = remove_file_force(dst);
@@ -982,6 +1002,7 @@ fn copy_file_with_progress(ctx: &OpCtx, src: &Path, dst: &Path) -> Result<(), Op
 }
 
 fn copy_dir_recursive(ctx: &OpCtx, src: &Path, dst: &Path) -> Result<(), OpAbort> {
+    ctx.wait_if_paused();
     if ctx.cancelled() {
         return Err(OpAbort::Cancelled);
     }
@@ -990,6 +1011,7 @@ fn copy_dir_recursive(ctx: &OpCtx, src: &Path, dst: &Path) -> Result<(), OpAbort
     let entries = std::fs::read_dir(src)
         .map_err(|e| OpAbort::Failed(format!("读取目录失败 {}：{e}", src.display())))?;
     for entry in entries.flatten() {
+        ctx.wait_if_paused();
         if ctx.cancelled() {
             return Err(OpAbort::Cancelled);
         }
@@ -1066,13 +1088,13 @@ pub async fn fb_transfer_start(
         return Err("目标目录不存在".into());
     }
     let job_id = uuid::Uuid::new_v4().to_string();
-    let cancel = register_job(&job_id);
+    let flags = register_job(&job_id);
     let worker_job_id = job_id.clone();
     let app_handle = app.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let op = request.op.clone();
-        let result = run_transfer_worker(&app_handle, &worker_job_id, &op, &request, cancel);
+        let result = run_transfer_worker(&app_handle, &worker_job_id, &op, &request, flags);
         let (ok, cancelled, message, undo, affected) = match result {
             Ok((undo, affected)) => (true, false, None, undo, affected),
             Err(OpAbort::Cancelled) => (false, true, Some("操作已取消".to_string()), None, 0),
@@ -1099,8 +1121,10 @@ fn run_transfer_worker(
     job_id: &str,
     op: &str,
     request: &FbTransferRequest,
-    cancel: Arc<AtomicBool>,
+    flags: JobFlags,
 ) -> Result<(Option<FbUndo>, usize), OpAbort> {
+    let cancel = flags.cancel;
+    let paused = flags.paused;
     let target_dir = PathBuf::from(&request.target_dir);
     let default_conflict = request
         .default_conflict
@@ -1170,6 +1194,7 @@ fn run_transfer_worker(
         job_id: job_id.to_string(),
         op: op.to_string(),
         cancel,
+        paused,
         total_files,
         total_bytes,
         done_files: AtomicU64::new(0),
@@ -1184,6 +1209,7 @@ fn run_transfer_worker(
         if item.skip {
             continue;
         }
+        ctx.wait_if_paused();
         if ctx.cancelled() {
             return Err(OpAbort::Cancelled);
         }
@@ -1280,7 +1306,7 @@ pub async fn fb_delete_start(
         return Err("没有要删除的文件".into());
     }
     let job_id = uuid::Uuid::new_v4().to_string();
-    let cancel = register_job(&job_id);
+    let flags = register_job(&job_id);
     let worker_job_id = job_id.clone();
     let app_handle = app.clone();
 
@@ -1290,7 +1316,7 @@ pub async fn fb_delete_start(
         } else {
             "delete"
         };
-        let result = run_delete_worker(&app_handle, &worker_job_id, op, &request, cancel);
+        let result = run_delete_worker(&app_handle, &worker_job_id, op, &request, flags);
         let (ok, cancelled, message, affected) = match result {
             Ok(count) => (true, false, None, count),
             Err(OpAbort::Cancelled) => (false, true, Some("操作已取消".to_string()), 0),
@@ -1317,8 +1343,10 @@ fn run_delete_worker(
     job_id: &str,
     op: &str,
     request: &FbDeleteRequest,
-    cancel: Arc<AtomicBool>,
+    flags: JobFlags,
 ) -> Result<usize, OpAbort> {
+    let cancel = flags.cancel;
+    let paused = flags.paused;
     let paths: Vec<PathBuf> = request.paths.iter().map(PathBuf::from).collect();
     if !request.permanent {
         // 回收站：一次 Shell 操作处理全部路径
@@ -1327,6 +1355,7 @@ fn run_delete_worker(
             job_id: job_id.to_string(),
             op: op.to_string(),
             cancel,
+            paused: paused.clone(),
             total_files: paths.len() as u64,
             total_bytes: 0,
             done_files: AtomicU64::new(0),
@@ -1363,6 +1392,7 @@ fn run_delete_worker(
         job_id: job_id.to_string(),
         op: op.to_string(),
         cancel,
+        paused,
         total_files: files.len() as u64,
         total_bytes,
         done_files: AtomicU64::new(0),
@@ -1372,6 +1402,7 @@ fn run_delete_worker(
     ctx.emit("", true);
 
     for file in &files {
+        ctx.wait_if_paused();
         if ctx.cancelled() {
             return Err(OpAbort::Cancelled);
         }
@@ -1483,8 +1514,20 @@ fn recycle_paths(paths: &[PathBuf]) -> Result<(), String> {
 #[tauri::command]
 pub async fn fb_op_cancel(request: FbCancelRequest) -> Result<bool, String> {
     let guard = lock_jobs();
-    if let Some(flag) = guard.get(&request.job_id) {
-        flag.store(true, AtomicOrdering::Relaxed);
+    if let Some(flags) = guard.get(&request.job_id) {
+        flags.cancel.store(true, AtomicOrdering::Relaxed);
+        flags.paused.store(false, AtomicOrdering::Relaxed);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub async fn fb_op_pause(request: FbPauseRequest) -> Result<bool, String> {
+    let guard = lock_jobs();
+    if let Some(flags) = guard.get(&request.job_id) {
+        flags.paused.store(request.paused, AtomicOrdering::Relaxed);
         Ok(true)
     } else {
         Ok(false)
@@ -1495,6 +1538,13 @@ pub async fn fb_op_cancel(request: FbCancelRequest) -> Result<bool, String> {
 #[serde(rename_all = "camelCase")]
 pub struct FbCancelRequest {
     pub job_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FbPauseRequest {
+    pub job_id: String,
+    pub paused: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -1693,7 +1743,7 @@ pub async fn fb_thumbnail(
     let Ok(meta) = std::fs::metadata(&path) else {
         return Ok(None);
     };
-    if !meta.is_file() {
+    if !meta.is_file() && !meta.is_dir() {
         return Ok(None);
     }
     let modified_ms = metadata_ms(&meta, "modified");
@@ -1720,7 +1770,11 @@ pub async fn fb_thumbnail(
         if let Some(parent) = cached.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let thumb = image_thumbnail(&path, size).or_else(|| shell_thumbnail_image(&path, size));
+        let thumb = if path.is_dir() {
+            folder_collage_thumbnail(&path, size).or_else(|| shell_thumbnail_image(&path, size))
+        } else {
+            image_thumbnail(&path, size).or_else(|| shell_thumbnail_image(&path, size))
+        };
         let thumb = thumb?;
         let temp = cached.with_extension(format!("tmp{}.png", std::process::id()));
         thumb
@@ -1734,6 +1788,59 @@ pub async fn fb_thumbnail(
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+fn folder_collage_thumbnail(dir: &Path, size: u32) -> Option<image::DynamicImage> {
+    const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"];
+    let mut images: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            if IMAGE_EXTS.contains(&ext.as_str()) {
+                images.push(path);
+                if images.len() >= 4 {
+                    break;
+                }
+            }
+        }
+    }
+    if images.is_empty() {
+        return None;
+    }
+    images.sort();
+    let canvas_size = size.max(64);
+    let mut canvas =
+        image::RgbaImage::from_pixel(canvas_size, canvas_size, image::Rgba([0, 0, 0, 0]));
+    if images.len() == 1 {
+        let thumb = image_thumbnail(&images[0], canvas_size.saturating_sub(8))?.to_rgba8();
+        let x = i64::from((canvas_size.saturating_sub(thumb.width())) / 2);
+        let y = i64::from((canvas_size.saturating_sub(thumb.height())) / 2);
+        image::imageops::overlay(&mut canvas, &thumb, x, y);
+        return Some(image::DynamicImage::ImageRgba8(canvas));
+    }
+    let cell = canvas_size / 2;
+    let gap = (canvas_size / 32).max(2);
+    let inner = cell.saturating_sub(gap);
+    for (index, image_path) in images.iter().take(4).enumerate() {
+        let Some(thumb) = image_thumbnail(image_path, inner) else {
+            continue;
+        };
+        let rgba = thumb.to_rgba8();
+        let col = (index % 2) as u32;
+        let row = (index / 2) as u32;
+        let ox = col * cell + gap / 2 + inner.saturating_sub(rgba.width()) / 2;
+        let oy = row * cell + gap / 2 + inner.saturating_sub(rgba.height()) / 2;
+        image::imageops::overlay(&mut canvas, &rgba, i64::from(ox), i64::from(oy));
+    }
+    Some(image::DynamicImage::ImageRgba8(canvas))
 }
 
 #[cfg(windows)]
@@ -1849,6 +1956,27 @@ fn shell_thumbnail_image(path: &Path, size: u32) -> Option<image::DynamicImage> 
 #[cfg(not(windows))]
 fn shell_thumbnail_image(_path: &Path, _size: u32) -> Option<image::DynamicImage> {
     None
+}
+
+#[tauri::command]
+pub async fn fb_open_with(request: FbPathRequest) -> Result<(), String> {
+    let path = PathBuf::from(&request.path);
+    if !path.exists() {
+        return Err("文件不存在".into());
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("rundll32.exe")
+            .arg("shell32.dll,OpenAs_RunDLL")
+            .arg(shell_path_string(&path))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("无法打开“打开方式”对话框：{e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        Err("仅 Windows 支持打开方式选择".into())
+    }
 }
 
 #[tauri::command]

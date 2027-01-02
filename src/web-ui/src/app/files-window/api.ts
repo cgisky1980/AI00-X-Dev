@@ -64,6 +64,9 @@ export const fbApi = {
   deleteStart: (request: DeleteRequest) =>
     invoke<{ jobId: string }>('fb_delete_start', { request }),
   cancelOp: (jobId: string) => invoke<boolean>('fb_op_cancel', { request: { jobId } }),
+  pauseOp: (jobId: string, paused: boolean) =>
+    invoke<boolean>('fb_op_pause', { request: { jobId, paused } }),
+  openWith: (path: string) => invoke<void>('fb_open_with', { request: { path } }),
   properties: (path: string, hash = false) =>
     invoke<FbProperties>('fb_properties', { request: { path, hash } }),
   folderSize: (path: string) =>
@@ -76,6 +79,7 @@ export const fbApi = {
   startWatch: (path: string, recursive = false) =>
     invoke<void>('start_file_watch', { path, recursive }),
   stopWatch: (path: string) => invoke<void>('stop_file_watch', { path }),
+  pathExists: (path: string) => invoke<boolean>('check_path_exists', { request: { path } }),
   prefGet: (key: string) => invoke<string | null>('pref_get', { key }),
   prefSet: (key: string, value: string) => invoke<void>('pref_set', { key, value }),
   prefRemove: (key: string) => invoke<void>('pref_remove', { key }),

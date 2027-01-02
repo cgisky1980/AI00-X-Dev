@@ -11,18 +11,22 @@ import {
 } from '@ai00-x/design-system/react';
 import {
   ArrowDownUp,
+  ArrowLeftRight,
   Check,
   ClipboardPaste,
+  Columns2,
   Copy,
   Eye,
   EyeOff,
   FilePlus,
   FolderPlus,
+  GitCompare,
   Grid3X3,
   LayoutGrid,
   List,
   PanelRight,
   Pencil,
+  RefreshCw,
   Scissors,
   Trash2,
 } from 'lucide-react';
@@ -32,9 +36,12 @@ import { pathKey } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { registerPaneApi } from '../paneRegistry';
 import { useFilesWindowStore } from '../store';
-import type { FbEntry, Side, SortKey, SortOrder, TabState, ViewMode } from '../types';
+import { ALL_COLUMNS } from '../columns';
+import { fbApi } from '../api';
+import type { ColumnKey, FbEntry, Side, SortKey, SortOrder, TabState, ViewMode } from '../types';
 import { useDirectory } from '../useDirectory';
 import { FileView } from './FileView';
+import { HomePage } from './HomePage';
 import { PaneContextMenu } from './PaneContextMenu';
 import { PathBar } from './PathBar';
 import { PreviewPane } from './PreviewPane';
@@ -67,32 +74,93 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const settings = useFilesWindowStore((state) => state.settings);
   const folderPrefs = useFilesWindowStore((state) => state.folderPrefs);
   const clipboard = useFilesWindowStore((state) => state.clipboard);
+  const tabs = useFilesWindowStore((state) => state.tabs);
+  const leftId = useFilesWindowStore((state) => state.leftId);
+  const rightId = useFilesWindowStore((state) => state.rightId);
   const path = tab.path;
+  const otherTab = tabs.find((item) => item.id === (side === 'left' ? rightId : leftId));
+  const otherPath = rightId && otherTab ? otherTab.path : '';
   const prefs = folderPrefs[pathKey(path)] ?? {};
   const view: ViewMode = prefs.view ?? settings.defaultView;
   const sortBy: SortKey = prefs.sortBy ?? 'name';
   const sortOrder: SortOrder = prefs.sortOrder ?? 'asc';
+  const columnWidths = prefs.columnWidths ?? {};
+  const visibleColumns = prefs.visibleColumns ?? ALL_COLUMNS;
 
   const directory = useDirectory(path, sortBy, sortOrder, settings.showHidden);
   const [filter, setFilter] = useState('');
+  const [diffOnly, setDiffOnly] = useState(false);
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [cursorPath, setCursorPath] = useState<string | null>(null);
   const [anchorPath, setAnchorPath] = useState<string | null>(null);
   const [contextTarget, setContextTarget] = useState<FbEntry | null>(null);
+  const [otherEntries, setOtherEntries] = useState<FbEntry[]>([]);
 
   const filterInputRef = useRef<HTMLInputElement>(null);
   const addressFocusRef = useRef<(() => void) | null>(null);
   const listFocusRef = useRef<(() => void) | null>(null);
   const paneRootRef = useRef<HTMLElement>(null);
 
+  const compareEnabled = settings.comparePanes && Boolean(rightId) && Boolean(otherPath) && path !== '';
+  const refreshTick = useFilesWindowStore((state) => state.refreshTick);
+
+  useEffect(() => {
+    if (!compareEnabled || !otherPath) {
+      setOtherEntries([]);
+      return;
+    }
+    let live = true;
+    fbApi
+      .listDir({
+        path: otherPath,
+        includeHidden: settings.showHidden,
+        sortBy: 'name',
+        sortOrder: 'asc',
+        limit: 5000,
+      })
+      .then((response) => {
+        if (live) setOtherEntries(response.entries);
+      })
+      .catch(() => {
+        if (live) setOtherEntries([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [compareEnabled, otherPath, settings.showHidden, refreshTick]);
+
+  const otherByName = useMemo(
+    () => new Map(otherEntries.map((entry) => [entry.name.toLowerCase(), entry])),
+    [otherEntries]
+  );
+
+  const compareOf = useCallback(
+    (entry: FbEntry): 'same' | 'different' | 'only' | undefined => {
+      if (!compareEnabled) return undefined;
+      const other = otherByName.get(entry.name.toLowerCase());
+      if (!other) return 'only';
+      if (other.isDirectory !== entry.isDirectory) return 'different';
+      if (entry.isDirectory) return 'same';
+      return other.size === entry.size && other.modifiedMs === entry.modifiedMs ? 'same' : 'different';
+    },
+    [compareEnabled, otherByName]
+  );
+
   const filteredEntries = useMemo(() => {
     const term = filter.trim().toLowerCase();
-    if (!term) return directory.entries;
-    return directory.entries.filter((entry) => entry.name.toLowerCase().includes(term));
-  }, [directory.entries, filter]);
+    let result = directory.entries;
+    if (term) {
+      result = result.filter((entry) => entry.name.toLowerCase().includes(term));
+    }
+    if (compareEnabled && diffOnly) {
+      result = result.filter((entry) => compareOf(entry) !== 'same');
+    }
+    return result;
+  }, [compareEnabled, compareOf, diffOnly, directory.entries, filter]);
 
   useEffect(() => {
     setFilter('');
+    setDiffOnly(false);
     setSelection(new Set());
     setCursorPath(null);
     setAnchorPath(null);
@@ -331,10 +399,52 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     setSort(key, nextOrder);
   };
 
+  const handleColumnResize = (key: ColumnKey, width: number) => {
+    useFilesWindowStore.getState().updateFolderPrefs(path, {
+      columnWidths: { ...columnWidths, [key]: width },
+    });
+  };
+
+  const toggleColumn = (key: ColumnKey) => {
+    const next = visibleColumns.includes(key)
+      ? visibleColumns.filter((item) => item !== key)
+      : ALL_COLUMNS.filter((item) => visibleColumns.includes(item) || item === key);
+    if (!next.includes('name')) next.unshift('name');
+    useFilesWindowStore.getState().updateFolderPrefs(path, { visibleColumns: next });
+  };
+
   const sortLabel = t(SORT_OPTIONS.find((option) => option.key === sortBy)?.labelKey ?? 'toolbar.sortBy.name');
   const activeTabId = tab.id;
   const canBack = tab.index > 0;
   const canForward = tab.index < tab.history.length - 1;
+
+  if (path === '') {
+    return (
+      <section
+        className={`fb-pane fb-pane--home${isActive ? ' is-active' : ''}`}
+        data-fb-pane={side}
+        onPointerDown={() => focusPane()}
+      >
+        <PathBar
+          path={path}
+          canBack={canBack}
+          canForward={canForward}
+          history={tab.history}
+          historyIndex={tab.index}
+          onJumpTo={(index) => useFilesWindowStore.getState().jumpTo(activeTabId, index)}
+          onBack={() => useFilesWindowStore.getState().jump(activeTabId, -1)}
+          onForward={() => useFilesWindowStore.getState().jump(activeTabId, 1)}
+          onUp={actions.goUp}
+          onNavigate={(target) => useFilesWindowStore.getState().navigate(activeTabId, target)}
+          onRefresh={actions.refreshActive}
+          focusRef={addressFocusRef}
+        />
+        <div className="fb-pane__home">
+          <HomePage onNavigate={(target) => useFilesWindowStore.getState().navigate(activeTabId, target)} />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <ContextMenu
@@ -354,6 +464,9 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
           path={path}
           canBack={canBack}
           canForward={canForward}
+          history={tab.history}
+          historyIndex={tab.index}
+          onJumpTo={(index) => useFilesWindowStore.getState().jumpTo(activeTabId, index)}
           onBack={() => useFilesWindowStore.getState().jump(activeTabId, -1)}
           onForward={() => useFilesWindowStore.getState().jump(activeTabId, 1)}
           onUp={actions.goUp}
@@ -478,6 +591,30 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="fb-toolbar__btn"
+                title={t('toolbar.columns')}
+                aria-label={t('toolbar.columns')}
+              >
+                <Columns2 size={14} />
+                <span>{t('toolbar.columns')}</span>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>{t('toolbar.columns')}</DropdownMenuLabel>
+              {(['size', 'modified', 'type'] as ColumnKey[]).map((key) => (
+                <DropdownMenuItem key={key} onSelect={() => toggleColumn(key)}>
+                  <span className="fb-menu__check">
+                    {visibleColumns.includes(key) && <Check size={13} />}
+                  </span>
+                  {t(`columns.${key}`)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <button
             type="button"
             className="fb-iconbtn"
@@ -498,6 +635,50 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
           >
             <PanelRight size={15} />
           </button>
+          {rightId && (
+            <>
+              <button
+                type="button"
+                className="fb-iconbtn"
+                title={t('toolbar.swap')}
+                aria-label={t('toolbar.swap')}
+                onClick={() => actions.swapPanes()}
+              >
+                <ArrowLeftRight size={15} />
+              </button>
+              <button
+                type="button"
+                className="fb-iconbtn"
+                aria-pressed={settings.syncPanes}
+                title={t('toolbar.sync')}
+                aria-label={t('toolbar.sync')}
+                onClick={() => actions.toggleSyncPanes()}
+              >
+                <RefreshCw size={14} />
+              </button>
+              <button
+                type="button"
+                className="fb-iconbtn"
+                aria-pressed={settings.comparePanes}
+                title={t('toolbar.compare')}
+                aria-label={t('toolbar.compare')}
+                onClick={() => actions.toggleComparePanes()}
+              >
+                <GitCompare size={15} />
+              </button>
+              {compareEnabled && (
+                <button
+                  type="button"
+                  className="fb-toolbar__btn"
+                  aria-pressed={diffOnly}
+                  title={t('toolbar.compareOnly')}
+                  onClick={() => setDiffOnly((value) => !value)}
+                >
+                  <span>{t('toolbar.compareOnly')}</span>
+                </button>
+              )}
+            </>
+          )}
           <div className="fb-toolbar__filter">
             <input
               ref={filterInputRef}
@@ -558,6 +739,15 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
                   showThumbnails={settings.showThumbnails}
                   selection={selection}
                   cursorPath={cursorPath}
+                  columnWidths={columnWidths}
+                  visibleColumns={visibleColumns}
+                  onColumnResize={handleColumnResize}
+                  compareOf={compareOf}
+                  compareLabels={{
+                    same: t('toolbar.compareSame'),
+                    different: t('toolbar.compareDifferent'),
+                    only: side === 'left' ? t('toolbar.compareLeftOnly') : t('toolbar.compareRightOnly'),
+                  }}
                   onSelect={handleSelect}
                   onClearSelection={handleClearSelection}
                   onOpen={handleOpen}

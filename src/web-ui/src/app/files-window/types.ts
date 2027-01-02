@@ -34,11 +34,15 @@ export type SortKey = 'name' | 'size' | 'modified' | 'type';
 export type SortOrder = 'asc' | 'desc';
 export type ViewMode = 'details' | 'list' | 'icons' | 'large';
 export type Side = 'left' | 'right';
+export type ColumnKey = 'name' | 'size' | 'modified' | 'type';
+export type ColumnWidths = Partial<Record<ColumnKey, number>>;
 
 export interface FolderPrefs {
   view?: ViewMode;
   sortBy?: SortKey;
   sortOrder?: SortOrder;
+  columnWidths?: ColumnWidths;
+  visibleColumns?: ColumnKey[];
 }
 
 export interface Settings {
@@ -51,6 +55,9 @@ export interface Settings {
   previewVisible: boolean;
   previewWidth: number;
   sidebarCollapsed: boolean;
+  showTree: boolean;
+  syncPanes: boolean;
+  comparePanes: boolean;
   shortcuts: Record<string, string[]>;
 }
 
@@ -66,6 +73,7 @@ export interface TabState {
 export interface Favorite {
   path: string;
   name: string;
+  group?: string;
 }
 
 export interface ClipboardState {
@@ -81,6 +89,7 @@ export interface OpProgress {
   totalBytes: number;
   doneBytes: number;
   current: string;
+  paused?: boolean;
 }
 
 export interface FbUndoEntry {

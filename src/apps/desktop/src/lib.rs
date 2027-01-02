@@ -972,6 +972,8 @@ pub async fn run() {
             api::file_browser_api::fb_transfer_start,
             api::file_browser_api::fb_delete_start,
             api::file_browser_api::fb_op_cancel,
+            api::file_browser_api::fb_op_pause,
+            api::file_browser_api::fb_open_with,
             api::file_browser_api::fb_properties,
             api::file_browser_api::fb_folder_size,
             api::file_browser_api::fb_thumbnail,

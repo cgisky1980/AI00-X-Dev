@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { normalizePath, pathKey } from './api';
+import { fbApi, joinPath, normalizePath, pathKey } from './api';
 import type {
   ClipboardState,
   DialogState,
@@ -31,6 +31,9 @@ export const DEFAULT_SETTINGS: Settings = {
   previewVisible: true,
   previewWidth: 300,
   sidebarCollapsed: false,
+  showTree: true,
+  syncPanes: false,
+  comparePanes: false,
   shortcuts: {},
 };
 
@@ -64,6 +67,8 @@ export interface FilesWindowState {
   activateTab: (id: string) => void;
   navigate: (id: string, path: string) => void;
   jump: (id: string, delta: number) => void;
+  jumpTo: (id: string, index: number) => void;
+  reorderTabs: (fromId: string, toId: string) => void;
   setTabPinned: (id: string, pinned: boolean) => void;
   setTabTitle: (id: string, title?: string) => void;
   setActiveSide: (side: Side) => void;
@@ -73,10 +78,13 @@ export interface FilesWindowState {
   updateFolderPrefs: (path: string, patch: Partial<FolderPrefs>) => void;
   addFavorite: (favorite: Favorite) => void;
   removeFavorite: (path: string) => void;
+  updateFavorite: (path: string, patch: Partial<Favorite>) => void;
+  reorderFavorites: (fromPath: string, toPath: string) => void;
   setClipboard: (paths: string[], cut: boolean) => void;
   clearClipboard: () => void;
   pushOp: (op: OpProgress) => void;
   updateOp: (op: OpProgress) => void;
+  setOpPaused: (jobId: string, paused: boolean) => void;
   removeOp: (jobId: string) => void;
   pushUndo: (entry: UndoEntry) => void;
   popUndo: () => UndoEntry | undefined;
@@ -193,6 +201,20 @@ function loadInitialState(): {
 
 const initial = loadInitialState();
 
+let syncingPane = false;
+
+function relativeSubPath(from: string, to: string): string | null {
+  if (!from) return null;
+  const fromTrimmed = from.replace(/[\\/]+$/, '');
+  const toTrimmed = to.replace(/[\\/]+$/, '');
+  const lowerFrom = fromTrimmed.toLowerCase();
+  const lowerTo = toTrimmed.toLowerCase();
+  if (lowerTo.startsWith(`${lowerFrom}\\`) || lowerTo.startsWith(`${lowerFrom}/`)) {
+    return toTrimmed.slice(fromTrimmed.length + 1);
+  }
+  return null;
+}
+
 export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   tabs: initial.tabs,
   leftId: initial.leftId,
@@ -308,9 +330,11 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   },
 
   navigate: (id, rawPath) => {
-    const path = normalizePath(rawPath);
-    if (!path) return;
+    const path = rawPath === '' ? '' : normalizePath(rawPath);
+    if (path === '' && rawPath !== '') return;
     const state = get();
+    const sourceTab = state.tabs.find((tab) => tab.id === id);
+    const previousPath = sourceTab ? sourceTab.history[sourceTab.index] : '';
     let changed = false;
     const tabs = state.tabs.map((tab) => {
       if (tab.id !== id) return tab;
@@ -321,10 +345,31 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
       return { ...tab, path, history, index: history.length - 1 };
     });
     if (!changed) return;
-    const recent = pushRecent(state.recent, path);
-    writeJson(STORAGE_KEYS.recent, recent);
+    const recent = path ? pushRecent(state.recent, path) : state.recent;
+    if (path) writeJson(STORAGE_KEYS.recent, recent);
     set({ tabs, recent });
     saveSession(get());
+    if (!syncingPane && state.settings.syncPanes && state.rightId && sourceTab && path) {
+      const otherId = id === state.leftId ? state.rightId : id === state.rightId ? state.leftId : null;
+      if (otherId) {
+        const otherTab = get().tabs.find((tab) => tab.id === otherId);
+        if (otherTab && otherTab.path) {
+          const relative = relativeSubPath(previousPath, path);
+          const target = relative ? joinPath(otherTab.path, relative) : path;
+          if (target && target !== otherTab.path) {
+            syncingPane = true;
+            void fbApi
+              .pathExists(target)
+              .then((exists) => {
+                if (exists) get().navigate(otherId, target);
+              })
+              .finally(() => {
+                syncingPane = false;
+              });
+          }
+        }
+      }
+    }
   },
 
   jump: (id, delta) => {
@@ -338,6 +383,34 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
       return { ...tab, index, path: tab.history[index] };
     });
     if (!changed) return;
+    set({ tabs });
+    saveSession(get());
+  },
+
+  jumpTo: (id, index) => {
+    const state = get();
+    let changed = false;
+    const tabs = state.tabs.map((tab) => {
+      if (tab.id !== id) return tab;
+      const next = Math.min(Math.max(index, 0), tab.history.length - 1);
+      if (next === tab.index) return tab;
+      changed = true;
+      return { ...tab, index: next, path: tab.history[next] };
+    });
+    if (!changed) return;
+    set({ tabs });
+    saveSession(get());
+  },
+
+  reorderTabs: (fromId, toId) => {
+    if (fromId === toId) return;
+    const state = get();
+    const fromIndex = state.tabs.findIndex((tab) => tab.id === fromId);
+    const toIndex = state.tabs.findIndex((tab) => tab.id === toId);
+    if (fromIndex < 0 || toIndex < 0) return;
+    const tabs = [...state.tabs];
+    const [moved] = tabs.splice(fromIndex, 1);
+    tabs.splice(toIndex, 0, moved);
     set({ tabs });
     saveSession(get());
   },
@@ -420,6 +493,27 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
     set({ favorites });
   },
 
+  updateFavorite: (path, patch) => {
+    const key = pathKey(path);
+    const favorites = get().favorites.map((item) =>
+      pathKey(item.path) === key ? { ...item, ...patch } : item
+    );
+    writeJson(STORAGE_KEYS.favorites, favorites);
+    set({ favorites });
+  },
+
+  reorderFavorites: (fromPath, toPath) => {
+    if (pathKey(fromPath) === pathKey(toPath)) return;
+    const favorites = [...get().favorites];
+    const fromIndex = favorites.findIndex((item) => pathKey(item.path) === pathKey(fromPath));
+    const toIndex = favorites.findIndex((item) => pathKey(item.path) === pathKey(toPath));
+    if (fromIndex < 0 || toIndex < 0) return;
+    const [moved] = favorites.splice(fromIndex, 1);
+    favorites.splice(toIndex, 0, moved);
+    writeJson(STORAGE_KEYS.favorites, favorites);
+    set({ favorites });
+  },
+
   setClipboard: (paths, cut) => set({ clipboard: { paths, cut } }),
 
   clearClipboard: () => set({ clipboard: { paths: [], cut: false } }),
@@ -428,7 +522,14 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
 
   updateOp: (op) =>
     set((state) => ({
-      ops: state.ops.map((item) => (item.jobId === op.jobId ? op : item)),
+      ops: state.ops.map((item) =>
+        item.jobId === op.jobId ? { ...op, paused: item.paused ?? op.paused } : item
+      ),
+    })),
+
+  setOpPaused: (jobId, paused) =>
+    set((state) => ({
+      ops: state.ops.map((item) => (item.jobId === jobId ? { ...item, paused } : item)),
     })),
 
   removeOp: (jobId) => set((state) => ({ ops: state.ops.filter((item) => item.jobId !== jobId) })),

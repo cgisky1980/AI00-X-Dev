@@ -54,9 +54,14 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
         {t('commands.openDefault')}
       </ContextMenuItem>
       {!target.isDirectory && (
-        <ContextMenuItem onSelect={() => void actions.openWithDefault(target.path)}>
-          {t('toolbar.openDefault')}
-        </ContextMenuItem>
+        <>
+          <ContextMenuItem onSelect={() => void actions.openWithDefault(target.path)}>
+            {t('toolbar.openDefault')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void actions.openWithDialog(target.path)}>
+            {t('toolbar.openWithDialog')}
+          </ContextMenuItem>
+        </>
       )}
       {target.isDirectory && (
         <>

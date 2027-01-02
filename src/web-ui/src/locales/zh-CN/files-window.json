@@ -16,7 +16,12 @@
     "pinTab": "固定标签页",
     "unpinTab": "取消固定",
     "addFavorite": "收藏当前文件夹",
-    "removeFavorite": "移除收藏"
+    "removeFavorite": "移除收藏",
+    "tree": "文件夹",
+    "renameFavorite": "重命名收藏",
+    "newGroup": "新建分组",
+    "ungrouped": "未分组",
+    "home": "主页"
   },
   "places": {
     "home": "个人目录",
@@ -89,7 +94,30 @@
     "extractToFolder": "解压到同名文件夹",
     "compress": "添加到压缩包…",
     "quickLook": "快速查看",
-    "favorites": "收藏夹"
+    "favorites": "收藏夹",
+    "columns": "列",
+    "openWithDialog": "打开方式…",
+    "swap": "交换双栏",
+    "sync": "同步浏览",
+    "compare": "比较文件夹",
+    "home": "主页",
+    "backHistory": "后退历史",
+    "forwardHistory": "前进历史",
+    "suggestions": "路径建议",
+    "compareOnly": "仅显示差异项",
+    "compareSame": "相同",
+    "compareDifferent": "不同",
+    "compareLeftOnly": "仅左侧",
+    "compareRightOnly": "仅右侧"
+  },
+  "home": {
+    "title": "主页",
+    "favorites": "收藏",
+    "recent": "最近访问",
+    "drives": "驱动器",
+    "places": "常用位置",
+    "empty": "还没有收藏，点击“收藏当前文件夹”或侧栏星标添加。",
+    "recentEmpty": "还没有访问记录"
   },
   "columns": {
     "name": "名称",
@@ -147,7 +175,10 @@
     "undoFailed": "撤销失败：{{message}}",
     "redoDone": "已重做：{{label}}",
     "noUndo": "该操作不可撤销",
-    "recycleHint": "已移入回收站"
+    "recycleHint": "已移入回收站",
+    "pause": "暂停",
+    "resume": "继续",
+    "paused": "已暂停"
   },
   "dialog": {
     "ok": "确定",
@@ -208,6 +239,7 @@
       "showHidden": "显示隐藏文件",
       "showExtensions": "显示文件扩展名",
       "showThumbnails": "显示缩略图",
+      "showTree": "侧栏显示文件夹树",
       "confirmPermanentDelete": "永久删除前确认",
       "confirmDelete": "删除到回收站前确认",
       "defaultView": "默认视图",
@@ -282,6 +314,11 @@
     "home": "个人目录",
     "recycleBin": "回收站",
     "collapseSidebar": "折叠/展开侧栏",
-    "addFavorite": "收藏当前文件夹"
+    "addFavorite": "收藏当前文件夹",
+    "home": "主页",
+    "swapPanes": "交换双栏",
+    "syncPanes": "同步浏览",
+    "comparePanes": "比较文件夹",
+    "renameTab": "重命名标签页"
   }
 }
