@@ -74,6 +74,7 @@ export interface FilesWindowState {
   closeTab: (id: string) => void;
   reopenClosedTab: () => void;
   activateTab: (id: string) => void;
+  assignTabToPane: (id: string, side: Side) => void;
   navigate: (id: string, path: string) => void;
   jump: (id: string, delta: number) => void;
   jumpTo: (id: string, index: number) => void;
@@ -363,6 +364,34 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
       }
     }
     set({ leftId: id, activeSide: 'left' });
+    saveSession(get());
+  },
+
+  assignTabToPane: (id, side) => {
+    const state = get();
+    if (!state.tabs.some((tab) => tab.id === id)) return;
+    if (side === 'left') {
+      if (state.leftId === id) {
+        set({ activeSide: 'left' });
+        return;
+      }
+      if (state.rightId === id) {
+        set({ leftId: id, rightId: state.leftId, activeSide: 'left' });
+      } else {
+        set({ leftId: id, activeSide: 'left' });
+      }
+    } else {
+      if (state.rightId === id) {
+        set({ activeSide: 'right' });
+        return;
+      }
+      if (!state.rightId) return;
+      if (state.leftId === id) {
+        set({ leftId: state.rightId, rightId: id, activeSide: 'right' });
+      } else {
+        set({ rightId: id, activeSide: 'right' });
+      }
+    }
     saveSession(get());
   },
 

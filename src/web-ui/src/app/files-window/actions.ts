@@ -914,6 +914,12 @@ export function extractArchiveToFolder(archivePath: string): void {
   void requestExtract(archivePath, joinPath(dirname(archivePath), stem));
 }
 
+export function extractArchiveToOtherPane(archivePath: string): void {
+  const target = getPaneApi(otherSide())?.getPath() ?? '';
+  if (!target || isSpecialPath(target)) return;
+  void requestExtract(archivePath, target);
+}
+
 export function extractArchiveEntries(archivePath: string, entries: string[], destination: string): void {
   archiveBridge?.extractEntries(archivePath, entries, destination);
 }

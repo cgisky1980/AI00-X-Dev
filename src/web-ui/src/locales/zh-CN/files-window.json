@@ -107,6 +107,7 @@
     "openInOtherPane": "在另一栏打开",
     "extractHere": "解压到当前目录",
     "extractToFolder": "解压到同名文件夹",
+    "extractToOtherPane": "解压到另一栏",
     "compress": "添加到压缩包…",
     "quickLook": "快速查看",
     "customCommands": "自定义命令",

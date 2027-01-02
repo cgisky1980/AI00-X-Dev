@@ -22,6 +22,7 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
   const single = selection.length === 1 ? selection[0] : null;
   const archiveTarget = selection.find((entry) => !entry.isDirectory && isArchiveName(entry.name)) ?? null;
   const customCommands = useFilesWindowStore((state) => state.settings.customCommands);
+  const rightId = useFilesWindowStore((state) => state.rightId);
   const availableCommands = target
     ? customCommands.filter(
         (command) =>
@@ -142,6 +143,11 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
           <ContextMenuItem onSelect={() => actions.extractSelectionToFolder()}>
             {t('toolbar.extractToFolder')}
           </ContextMenuItem>
+          {rightId && (
+            <ContextMenuItem onSelect={() => actions.extractArchiveToOtherPane(archiveTarget.path)}>
+              {t('toolbar.extractToOtherPane')}
+            </ContextMenuItem>
+          )}
         </>
       )}
       <ContextMenuItem onSelect={() => actions.compressSelection()}>{t('toolbar.compress')}</ContextMenuItem>

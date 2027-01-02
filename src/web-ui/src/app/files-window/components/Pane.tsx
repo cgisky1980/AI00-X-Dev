@@ -1150,12 +1150,24 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
           <div
             className="fb-pane__body"
             onDragOver={(event) => {
+              if (event.dataTransfer.types.includes('application/x-ai00x-tab')) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                return;
+              }
               const drag = getInternalDrag();
               if (!drag || drag.sourceDir === path) return;
               event.preventDefault();
               event.dataTransfer.dropEffect = event.ctrlKey ? 'copy' : 'move';
             }}
             onDrop={(event) => {
+              const tabId = event.dataTransfer.getData('application/x-ai00x-tab');
+              if (tabId) {
+                event.preventDefault();
+                event.stopPropagation();
+                useFilesWindowStore.getState().assignTabToPane(tabId, side);
+                return;
+              }
               const drag = getInternalDrag();
               if (!drag || drag.sourceDir === path) return;
               event.preventDefault();
