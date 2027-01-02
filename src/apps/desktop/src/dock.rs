@@ -6,7 +6,7 @@
 //!
 //! 非 Windows 平台命令返回空列表 / 错误，前端按平台门控不渲染 Dock。
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// 一个可进入 Dock 的运行中顶层窗口。
 #[derive(Debug, Clone, Serialize)]
@@ -67,6 +67,137 @@ pub struct DockStatusSnapshot {
     pub wifi_connected: Option<bool>,
     pub battery_percent: Option<u8>,
     pub battery_charging: Option<bool>,
+}
+
+// ---------------------------------------------------------------------------
+// 系统栏 / 显示区域（M1 v1 接口）
+// ---------------------------------------------------------------------------
+
+/// 物理像素矩形（Windows 虚拟屏坐标，副屏可为负）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhysicalRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// 物理像素四边占位（系统栏）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PhysicalInsets {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+/// overlay 局部逻辑坐标矩形（CSS px）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LogicalRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// overlay 局部逻辑坐标四边占位（CSS px）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LogicalInsets {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+/// 侧栏停靠边。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DockEdgeValue {
+    Left,
+    Right,
+}
+
+/// 常驻预留（物理像素）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DockReservation {
+    pub edge: DockEdgeValue,
+    pub width: i32,
+}
+
+/// 常驻预留（overlay 局部逻辑 px）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DockReservationLocal {
+    pub edge: DockEdgeValue,
+    pub width: f64,
+}
+
+/// 前台窗口占用状态（前端传值；常驻全屏仍保持预留）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ForegroundValue {
+    #[default]
+    Normal,
+    Maximized,
+    Fullscreen,
+}
+
+/// 常驻预留请求。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReserveRequest {
+    pub edge: DockEdgeValue,
+    pub width_logical: f64,
+}
+
+/// 系统栏应用请求。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemBarsRequest {
+    pub takeover: bool,
+    #[serde(default)]
+    pub reserve: Option<ReserveRequest>,
+    #[serde(default)]
+    pub monitor_id: Option<String>,
+    #[serde(default)]
+    pub foreground: ForegroundValue,
+}
+
+/// 显示区域（全部针对 overlay 所在目标显示器）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayRegion {
+    pub monitor_id: String,
+    pub primary: bool,
+    pub revision: u64,
+    pub scale_factor: f64,
+    pub bounds: PhysicalRect,
+    pub reserved_edges: PhysicalInsets,
+    pub usable: PhysicalRect,
+    pub dock_reservation: Option<DockReservation>,
+    pub content: PhysicalRect,
+    pub bounds_local: LogicalRect,
+    pub usable_local: LogicalRect,
+    pub reserved_edges_local: LogicalInsets,
+    pub dock_reservation_local: Option<DockReservationLocal>,
+    pub content_local: LogicalRect,
+}
+
+/// 系统栏应用结果。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemBarsState {
+    pub takeover_requested: bool,
+    pub takeover_active: bool,
+    pub original_mode: Option<u32>,
+    pub failure: Option<String>,
+    pub revision: u64,
+    pub region: DisplayRegion,
 }
 
 // ---------------------------------------------------------------------------
@@ -207,6 +338,41 @@ pub async fn dock_open_task_manager() -> Result<(), String> {
     open_task_manager()
 }
 
+/// 应用系统栏接管 / 常驻预留，返回最新状态与显示区域（M1 v1 接口）。
+#[tauri::command]
+pub async fn dock_apply_system_bars(
+    app: tauri::AppHandle,
+    request: SystemBarsRequest,
+) -> Result<SystemBarsState, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tokio::task::spawn_blocking(move || imp::apply_system_bars(&app, request))
+            .await
+            .map_err(|error| format!("dock apply system bars task failed: {error}"))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (&app, &request);
+        Err("Dock 仅支持 Windows".to_string())
+    }
+}
+
+/// 读取 overlay 所在显示器的当前显示区域（M1 v1 接口）。
+#[tauri::command]
+pub async fn dock_display_region(app: tauri::AppHandle) -> Result<DisplayRegion, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tokio::task::spawn_blocking(move || imp::display_region(&app))
+            .await
+            .map_err(|error| format!("dock display region task failed: {error}"))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = &app;
+        Err("Dock 仅支持 Windows".to_string())
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Windows implementation
 // ---------------------------------------------------------------------------
@@ -217,18 +383,19 @@ mod imp {
     use std::ffi::{c_void, OsString};
     use std::io::Cursor;
     use std::path::Path;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Mutex, OnceLock};
 
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use image::{ImageBuffer, Rgba};
-    use tauri::Manager;
+    use tauri::{Emitter, Manager};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows::Win32::Graphics::Gdi::{
-        CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
-        GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, ReleaseDC, SelectObject, BITMAPINFO,
-        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, MONITORINFO,
-        MONITOR_DEFAULTTONEAREST,
+        CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, EnumDisplayMonitors,
+        GetDC, GetDIBits, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, ReleaseDC,
+        SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ,
+        HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
     };
     use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
     use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PROPVARIANT};
@@ -237,6 +404,7 @@ mod imp {
         PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::System::Variant::VT_LPWSTR;
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Shell::PropertiesSystem::{
         IPropertyStore, SHGetPropertyStoreForWindow,
     };
@@ -245,11 +413,17 @@ mod imp {
         GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
         GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW,
         SetForegroundWindow, ShowWindow, ShowWindowAsync, SwitchToThisWindow, GWL_EXSTYLE,
-        GW_HWNDNEXT, GW_OWNER, SC_RESTORE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_CLOSE,
-        WM_SYSCOMMAND, WS_EX_TOOLWINDOW,
+        GW_HWNDNEXT, GW_OWNER, MONITORINFOF_PRIMARY, SC_RESTORE, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
+        WM_CLOSE, WM_SYSCOMMAND, WS_EX_TOOLWINDOW,
     };
 
-    use super::{DockOverlayMonitor, DockScreenState, DockStatusSnapshot, DockWindowItem};
+    use crate::dock_geometry::{self, DockEdge, ForegroundKind, InsetsI, RectI, RegionInput};
+
+    use super::{
+        DisplayRegion, DockEdgeValue, DockOverlayMonitor, DockReservation, DockReservationLocal,
+        DockScreenState, DockStatusSnapshot, DockWindowItem, ForegroundValue, LogicalInsets,
+        LogicalRect, PhysicalInsets, PhysicalRect, SystemBarsRequest, SystemBarsState,
+    };
 
     /// Dock 最多保留的窗口数（同应用多窗口都保留，供聚合与预览）。
     const MAX_DOCK_WINDOWS: usize = 80;
@@ -1271,6 +1445,326 @@ mod imp {
             battery_percent,
             battery_charging,
         }
+    }
+
+    // ---- 系统栏 / 显示区域（M1 v1） ----
+
+    static REGION_REVISION: AtomicU64 = AtomicU64::new(0);
+    static REGION_WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
+
+    #[derive(Clone)]
+    struct MonitorEntry {
+        device: String,
+        bounds: RECT,
+        work: RECT,
+        primary: bool,
+        scale: f64,
+    }
+
+    fn region_cell() -> &'static Mutex<Option<DisplayRegion>> {
+        static CELL: OnceLock<Mutex<Option<DisplayRegion>>> = OnceLock::new();
+        CELL.get_or_init(|| Mutex::new(None))
+    }
+
+    unsafe fn monitor_entry(hmon: HMONITOR) -> Option<MonitorEntry> {
+        let mut info = MONITORINFOEXW {
+            monitorInfo: MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFOEXW>() as u32,
+                rcMonitor: RECT::default(),
+                rcWork: RECT::default(),
+                dwFlags: 0,
+            },
+            szDevice: [0u16; 32],
+        };
+        if !GetMonitorInfoW(hmon, &mut info.monitorInfo).as_bool() {
+            return None;
+        }
+        let device = String::from_utf16_lossy(&info.szDevice)
+            .trim_end_matches('\0')
+            .trim()
+            .to_string();
+        let mut dpi_x = 96u32;
+        let mut dpi_y = 96u32;
+        let scale = match GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) {
+            Ok(()) if dpi_x > 0 => f64::from(dpi_x) / 96.0,
+            _ => 1.0,
+        };
+        Some(MonitorEntry {
+            device,
+            bounds: info.monitorInfo.rcMonitor,
+            work: info.monitorInfo.rcWork,
+            primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+            scale,
+        })
+    }
+
+    fn enumerate_monitors() -> Vec<MonitorEntry> {
+        struct Ctx {
+            list: Vec<MonitorEntry>,
+        }
+        unsafe extern "system" fn callback(
+            hmon: HMONITOR,
+            _hdc: HDC,
+            _rect: *mut RECT,
+            lparam: LPARAM,
+        ) -> windows::core::BOOL {
+            let ctx = unsafe { &mut *(lparam.0 as *mut Ctx) };
+            if let Some(entry) = unsafe { monitor_entry(hmon) } {
+                ctx.list.push(entry);
+            }
+            windows::core::BOOL(1)
+        }
+        let mut ctx = Ctx { list: Vec::new() };
+        // SAFETY: 仅枚举显示器并写入栈上 ctx，回调期间 ctx 有效。
+        unsafe {
+            let _ = EnumDisplayMonitors(
+                None,
+                None,
+                Some(callback),
+                LPARAM((&mut ctx as *mut Ctx) as isize),
+            );
+        }
+        ctx.list
+    }
+
+    fn overlay_monitor_entry(app: &tauri::AppHandle) -> Option<MonitorEntry> {
+        let win = app.get_webview_window("overlay")?;
+        let monitor = win.current_monitor().ok().flatten()?;
+        let pos = monitor.position();
+        let size = monitor.size();
+        let center = POINT {
+            x: pos.x + size.width as i32 / 2,
+            y: pos.y + size.height as i32 / 2,
+        };
+        // SAFETY: 只读显示器信息。
+        let hmon = unsafe { MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST) };
+        unsafe { monitor_entry(hmon) }
+    }
+
+    fn primary_monitor_entry() -> Option<MonitorEntry> {
+        // SAFETY: 只读主屏显示器信息。
+        let hmon = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+        unsafe { monitor_entry(hmon) }
+    }
+
+    fn physical_rect(rect: RectI) -> PhysicalRect {
+        PhysicalRect {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+        }
+    }
+
+    fn physical_insets(insets: InsetsI) -> PhysicalInsets {
+        PhysicalInsets {
+            left: insets.left,
+            top: insets.top,
+            right: insets.right,
+            bottom: insets.bottom,
+        }
+    }
+
+    fn logical_rect(rect: dock_geometry::RectF) -> LogicalRect {
+        LogicalRect {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+        }
+    }
+
+    fn logical_insets(insets: dock_geometry::InsetsF) -> LogicalInsets {
+        LogicalInsets {
+            left: insets.left,
+            top: insets.top,
+            right: insets.right,
+            bottom: insets.bottom,
+        }
+    }
+
+    fn edge_value(edge: DockEdge) -> DockEdgeValue {
+        match edge {
+            DockEdge::Left => DockEdgeValue::Left,
+            DockEdge::Right => DockEdgeValue::Right,
+        }
+    }
+
+    fn edge_from_value(edge: DockEdgeValue) -> DockEdge {
+        match edge {
+            DockEdgeValue::Left => DockEdge::Left,
+            DockEdgeValue::Right => DockEdge::Right,
+        }
+    }
+
+    fn foreground_from_value(value: ForegroundValue) -> ForegroundKind {
+        match value {
+            ForegroundValue::Normal => ForegroundKind::Normal,
+            ForegroundValue::Maximized => ForegroundKind::Maximized,
+            ForegroundValue::Fullscreen => ForegroundKind::Fullscreen,
+        }
+    }
+
+    fn rect_i(rect: RECT) -> RectI {
+        RectI {
+            x: rect.left,
+            y: rect.top,
+            width: (rect.right - rect.left).max(0),
+            height: (rect.bottom - rect.top).max(0),
+        }
+    }
+
+    fn compute_region(app: &tauri::AppHandle) -> Result<DisplayRegion, String> {
+        let snapshot = crate::taskbar::bars_snapshot();
+        let monitor = overlay_monitor_entry(app)
+            .or_else(primary_monitor_entry)
+            .ok_or_else(|| "无法读取显示器信息".to_string())?;
+        let bounds = rect_i(monitor.bounds);
+        let scale = if monitor.scale.is_finite() && monitor.scale > 0.0 {
+            monitor.scale
+        } else {
+            1.0
+        };
+        let reserved_edges = if monitor.primary && snapshot.takeover_active {
+            snapshot.other_insets.unwrap_or_default()
+        } else {
+            dock_geometry::insets_from_rects(bounds, rect_i(monitor.work))
+        };
+        let (edge, side_width_logical) = snapshot.reserve.unwrap_or((DockEdge::Left, 0.0));
+        let input = RegionInput {
+            bounds,
+            scale_factor: scale,
+            reserved_edges,
+            takeover_active: snapshot.takeover_active,
+            reserve_allowed: monitor.primary
+                && snapshot.target_primary
+                && snapshot.reserve.is_some(),
+            mode: if snapshot.reserve.is_some() {
+                dock_geometry::DockMode::Always
+            } else {
+                dock_geometry::DockMode::Smart
+            },
+            edge,
+            side_width_logical,
+            foreground: snapshot.foreground,
+        };
+        let output = dock_geometry::compute_display_region(&input);
+        Ok(DisplayRegion {
+            monitor_id: monitor.device,
+            primary: monitor.primary,
+            revision: 0,
+            scale_factor: scale,
+            bounds: physical_rect(output.bounds),
+            reserved_edges: physical_insets(output.reserved_edges),
+            usable: physical_rect(output.usable),
+            dock_reservation: output.dock_reservation.map(|reservation| DockReservation {
+                edge: edge_value(reservation.edge),
+                width: reservation.width,
+            }),
+            content: physical_rect(output.content),
+            bounds_local: logical_rect(output.bounds_local),
+            usable_local: logical_rect(output.usable_local),
+            reserved_edges_local: logical_insets(output.reserved_edges_local),
+            dock_reservation_local: output.dock_reservation_local.map(|reservation| {
+                DockReservationLocal {
+                    edge: edge_value(reservation.edge),
+                    width: reservation.width,
+                }
+            }),
+            content_local: logical_rect(output.content_local),
+        })
+    }
+
+    fn publish_region(app: &tauri::AppHandle, mut region: DisplayRegion) -> DisplayRegion {
+        let mut guard = match region_cell().lock() {
+            Ok(guard) => guard,
+            Err(_) => return region,
+        };
+        if let Some(last) = guard.as_ref() {
+            let mut probe = region.clone();
+            probe.revision = last.revision;
+            if *last == probe {
+                return last.clone();
+            }
+        }
+        let revision = REGION_REVISION.fetch_add(1, Ordering::SeqCst) + 1;
+        region.revision = revision;
+        *guard = Some(region.clone());
+        drop(guard);
+        let _ = app.emit("dock-display-region-changed", &region);
+        region
+    }
+
+    /// 仅在接管/常驻预留期间运行的变化监听；原布局（未接管且无预留）不启动轮询。
+    fn ensure_region_watcher(app: &tauri::AppHandle) {
+        if REGION_WATCHER_STARTED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                if crate::shutdown::is_shutting_down() {
+                    break;
+                }
+                let snapshot = crate::taskbar::bars_snapshot();
+                if !snapshot.takeover_active && snapshot.reserve.is_none() {
+                    break;
+                }
+                if let Ok(region) = compute_region(&handle) {
+                    let _ = publish_region(&handle, region);
+                }
+            }
+            REGION_WATCHER_STARTED.store(false, Ordering::SeqCst);
+        });
+    }
+
+    pub(super) fn apply_system_bars(
+        app: &tauri::AppHandle,
+        request: SystemBarsRequest,
+    ) -> Result<SystemBarsState, String> {
+        if request.takeover || request.reserve.is_some() {
+            ensure_region_watcher(app);
+        }
+        let target_primary = match request.monitor_id.as_deref().map(str::trim) {
+            None | Some("") => true,
+            Some(id) => match enumerate_monitors()
+                .into_iter()
+                .find(|monitor| monitor.device.eq_ignore_ascii_case(id))
+            {
+                Some(monitor) => monitor.primary,
+                None => true,
+            },
+        };
+        let reserve = request.reserve.as_ref().map(|reserve| {
+            let width = if reserve.width_logical.is_finite() && reserve.width_logical > 0.0 {
+                reserve.width_logical
+            } else {
+                dock_geometry::DEFAULT_SIDE_WIDTH_LOGICAL
+            };
+            (edge_from_value(reserve.edge), width)
+        });
+        let bars = crate::taskbar::BarsRequest {
+            takeover: request.takeover,
+            reserve,
+            target_primary,
+            foreground: foreground_from_value(request.foreground),
+        };
+        let snapshot = crate::taskbar::apply_bars(bars);
+        let region = publish_region(app, compute_region(app)?);
+        Ok(SystemBarsState {
+            takeover_requested: snapshot.takeover_requested,
+            takeover_active: snapshot.takeover_active,
+            original_mode: snapshot.original_mode,
+            failure: snapshot.failure,
+            revision: region.revision,
+            region,
+        })
+    }
+
+    pub(super) fn display_region(app: &tauri::AppHandle) -> Result<DisplayRegion, String> {
+        let region = compute_region(app)?;
+        Ok(publish_region(app, region))
     }
 }
 

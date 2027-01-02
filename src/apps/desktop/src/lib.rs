@@ -19,6 +19,7 @@ pub mod browser_api;
 pub mod browser_state;
 pub mod desktop;
 pub mod dock;
+mod dock_geometry;
 pub mod download_manager;
 pub mod fluid_cursor;
 mod local_models;
@@ -566,6 +567,8 @@ pub async fn run() {
             dock::dock_list_apps,
             dock::dock_window_thumbnail,
             dock::dock_overlay_monitor,
+            dock::dock_apply_system_bars,
+            dock::dock_display_region,
             dock::dock_resolve_shortcut,
             dock::dock_status_snapshot,
             dock::dock_open_start,
