@@ -68,7 +68,10 @@
       "empty": "归档为空",
       "unsupported": "该归档格式暂不支持预览（支持 ZIP / TAR / TAR.GZ / GZ）。",
       "truncated": "仅显示前 {{shown}} 项，共 {{total}} 项。",
-      "pickDestination": "选择解压目标文件夹"
+      "pickDestination": "选择解压目标文件夹",
+      "passwordPlaceholder": "输入归档密码",
+      "passwordConfirm": "确定",
+      "passwordInvalid": "密码不正确"
     }
   },
   "islandTasks": { "active": "任务标签 {{count}}", "stop": "停止", "clear": "移除标签", "openTask": "点击在工作台查看", "viewTask": "点击在岛内查看", "unfocus": "正在关注 · 点击返回默认", "focusing": "正在关注", "backToDefault": "返回默认", "noteSaved": "已记到「{{title}}」的任务说明里。",

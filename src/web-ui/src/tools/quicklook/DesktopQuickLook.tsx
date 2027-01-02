@@ -111,7 +111,19 @@ export const DesktopQuickLook: React.FC = () => {
   useEffect(() => {
     if (!target) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === ' ') {
+      const targetEl = event.target as HTMLElement | null
+      const typing =
+        targetEl != null &&
+        (targetEl.tagName === 'INPUT' ||
+          targetEl.tagName === 'TEXTAREA' ||
+          targetEl.isContentEditable)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+        return
+      }
+      if (event.key === ' ' && !typing) {
         event.preventDefault()
         event.stopPropagation()
         close()

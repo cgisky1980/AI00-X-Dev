@@ -717,7 +717,8 @@
       "settings": "设置",
       "system-manager": "系统管理器",
       "files": "文件管理器",
-      "software": "软件管理"
+      "software": "软件管理",
+      "archive": "归档管理器"
     }
   },
   "newProject": {
@@ -956,8 +957,10 @@
     "revealOpening": "正在打开文件管理器",
     "compress": "压缩为",
     "compressZip": "ZIP 压缩包 (.zip)",
+    "compress7z": "7Z 压缩包 (.7z)",
     "compressTarGz": "TAR.GZ 压缩包 (.tar.gz)",
     "compressCustom": "自定义…",
+    "openInArchiveManager": "用归档管理器打开",
     "extractHere": "解压到当前目录",
     "extractToFolder": "解压到 {{name}}/",
     "extractTo": "解压到…",

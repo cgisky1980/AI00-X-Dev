@@ -3,7 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Modal, Input, Select, Button } from '@/component-library';
 import type { ArchiveConflictPolicy, ArchiveFormat } from '@/infrastructure/api/service-api/ArchiveAPI';
 import { basenamePath, dirnameAbsolutePath, joinPath } from '@/shared/utils/pathUtils';
-import { ARCHIVE_FORMAT_EXTENSION, archiveStem, stripArchiveExtension } from '../utils';
+import {
+  ARCHIVE_FORMAT_EXTENSION,
+  archiveStem,
+  isSingleFileFormat,
+  stripArchiveExtension,
+  supportsPassword,
+} from '../utils';
 import type { CompressOptions } from '../types';
 import './ArchiveCompressDialog.scss';
 
@@ -16,6 +22,20 @@ interface ArchiveCompressDialogProps {
   onConfirm: (options: CompressOptions) => void;
 }
 
+function resolveInitialFormat(
+  defaultFormat: ArchiveFormat | undefined,
+  allowSingleFile: boolean
+): ArchiveFormat {
+  if (
+    defaultFormat &&
+    defaultFormat !== 'rar' &&
+    (allowSingleFile || !isSingleFileFormat(defaultFormat))
+  ) {
+    return defaultFormat;
+  }
+  return 'zip';
+}
+
 export const ArchiveCompressDialog: React.FC<ArchiveCompressDialogProps> = ({
   isOpen,
   paths,
@@ -25,7 +45,7 @@ export const ArchiveCompressDialog: React.FC<ArchiveCompressDialogProps> = ({
   onConfirm,
 }) => {
   const { t } = useTranslation('panels/files');
-  const allowGz = paths.length === 1 && !isDirectory;
+  const allowSingleFile = paths.length === 1 && !isDirectory;
   const parentDir = useMemo(() => (paths[0] ? dirnameAbsolutePath(paths[0]) : ''), [paths]);
   const initialStem = useMemo(() => {
     if (paths.length !== 1 || !paths[0]) {
@@ -34,42 +54,48 @@ export const ArchiveCompressDialog: React.FC<ArchiveCompressDialogProps> = ({
     return archiveStem(paths[0]) || 'archive';
   }, [paths]);
 
-  const resolveInitialFormat = (): ArchiveFormat => {
-    if (defaultFormat && (defaultFormat !== 'gz' || allowGz)) {
-      return defaultFormat;
-    }
-    return 'zip';
-  };
-
-  const [format, setFormat] = useState<ArchiveFormat>(resolveInitialFormat);
+  const [format, setFormat] = useState<ArchiveFormat>(() =>
+    resolveInitialFormat(defaultFormat, allowSingleFile)
+  );
   const [fileName, setFileName] = useState('');
   const [level, setLevel] = useState('6');
   const [conflict, setConflict] = useState<ArchiveConflictPolicy>('rename');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       return;
     }
-    const nextFormat = defaultFormat && (defaultFormat !== 'gz' || allowGz) ? defaultFormat : 'zip';
+    const nextFormat = resolveInitialFormat(defaultFormat, allowSingleFile);
     setFormat(nextFormat);
     setFileName(`${initialStem}${ARCHIVE_FORMAT_EXTENSION[nextFormat]}`);
     setLevel('6');
     setConflict('rename');
+    setPassword('');
     setError(null);
-  }, [isOpen, defaultFormat, allowGz, initialStem]);
+  }, [isOpen, defaultFormat, allowSingleFile, initialStem]);
 
   const formatOptions = useMemo(() => {
     const options = [
       { value: 'zip', label: t('archive.compress.formatZip') },
+      { value: '7z', label: t('archive.compress.format7z') },
       { value: 'tar_gz', label: t('archive.compress.formatTarGz') },
+      { value: 'tar_bz2', label: t('archive.compress.formatTarBz2') },
+      { value: 'tar_xz', label: t('archive.compress.formatTarXz') },
+      { value: 'tar_zst', label: t('archive.compress.formatTarZst') },
       { value: 'tar', label: t('archive.compress.formatTar') },
     ];
-    if (allowGz) {
-      options.push({ value: 'gz', label: t('archive.compress.formatGz') });
+    if (allowSingleFile) {
+      options.push(
+        { value: 'gz', label: t('archive.compress.formatGz') },
+        { value: 'bz2', label: t('archive.compress.formatBz2') },
+        { value: 'xz', label: t('archive.compress.formatXz') },
+        { value: 'zst', label: t('archive.compress.formatZst') }
+      );
     }
     return options;
-  }, [allowGz, t]);
+  }, [allowSingleFile, t]);
 
   const levelOptions = useMemo(
     () => [
@@ -116,6 +142,7 @@ export const ArchiveCompressDialog: React.FC<ArchiveCompressDialogProps> = ({
       destination,
       compressionLevel: format === 'tar' ? undefined : Number(level),
       conflict,
+      ...(supportsPassword(format) && password ? { password } : {}),
     });
   };
 
@@ -179,6 +206,22 @@ export const ArchiveCompressDialog: React.FC<ArchiveCompressDialogProps> = ({
                 value={level}
                 onChange={(value) => setLevel(String(value))}
                 size="small"
+              />
+            </div>
+          )}
+
+          {supportsPassword(format) && (
+            <div className="archive-compress-dialog__field">
+              <label className="archive-compress-dialog__label">
+                {t('archive.compress.password')}
+              </label>
+              <Input
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={t('archive.compress.passwordPlaceholder')}
+                autoComplete="new-password"
+                inputSize="small"
               />
             </div>
           )}

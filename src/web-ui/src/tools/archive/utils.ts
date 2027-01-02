@@ -4,17 +4,54 @@ import { basenamePath, dirnameAbsolutePath, joinPath } from '@/shared/utils/path
 const ARCHIVE_SUFFIXES: Array<{ suffix: string; format: ArchiveFormat }> = [
   { suffix: '.tar.gz', format: 'tar_gz' },
   { suffix: '.tgz', format: 'tar_gz' },
+  { suffix: '.tar.bz2', format: 'tar_bz2' },
+  { suffix: '.tbz2', format: 'tar_bz2' },
+  { suffix: '.tbz', format: 'tar_bz2' },
+  { suffix: '.tar.xz', format: 'tar_xz' },
+  { suffix: '.txz', format: 'tar_xz' },
+  { suffix: '.tar.zst', format: 'tar_zst' },
+  { suffix: '.tzst', format: 'tar_zst' },
   { suffix: '.tar', format: 'tar' },
   { suffix: '.zip', format: 'zip' },
+  { suffix: '.7z', format: '7z' },
+  { suffix: '.rar', format: 'rar' },
   { suffix: '.gz', format: 'gz' },
+  { suffix: '.bz2', format: 'bz2' },
+  { suffix: '.xz', format: 'xz' },
+  { suffix: '.zst', format: 'zst' },
 ];
 
 export const ARCHIVE_FORMAT_EXTENSION: Record<ArchiveFormat, string> = {
   zip: '.zip',
+  '7z': '.7z',
   tar: '.tar',
   tar_gz: '.tar.gz',
+  tar_bz2: '.tar.bz2',
+  tar_xz: '.tar.xz',
+  tar_zst: '.tar.zst',
   gz: '.gz',
+  bz2: '.bz2',
+  xz: '.xz',
+  zst: '.zst',
+  rar: '.rar',
 };
+
+/** 单文件压缩格式（只接受单个普通文件）。 */
+export const SINGLE_FILE_FORMATS: ArchiveFormat[] = ['gz', 'bz2', 'xz', 'zst'];
+
+/** 支持密码的格式（RAR 仅解压）。 */
+export const PASSWORD_FORMATS: ArchiveFormat[] = ['zip', '7z'];
+
+/** 仅解压、不可创建的格式。 */
+export const EXTRACT_ONLY_FORMATS: ArchiveFormat[] = ['rar'];
+
+export function isSingleFileFormat(format: ArchiveFormat): boolean {
+  return SINGLE_FILE_FORMATS.includes(format);
+}
+
+export function supportsPassword(format: ArchiveFormat): boolean {
+  return PASSWORD_FORMATS.includes(format);
+}
 
 export function detectArchiveFormatFromPath(path: string): ArchiveFormat | null {
   const lower = path.toLowerCase();

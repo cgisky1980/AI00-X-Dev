@@ -57,6 +57,39 @@
     }
   }
 
+  &__password {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--size-gap-2);
+    padding: var(--size-gap-2) var(--size-gap-3);
+    border: var(--style-stroke-width, 1px) solid var(--border-subtle);
+    border-radius: var(--size-radius-base);
+    background: var(--color-bg-sunken);
+
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: var(--size-gap-1) var(--size-gap-2);
+      border: var(--style-stroke-width, 1px) solid var(--border-subtle);
+      border-radius: var(--size-radius-sm);
+      background: transparent;
+      color: var(--color-text-primary);
+      font-size: var(--font-size-xs);
+      outline: none;
+
+      &:focus {
+        border-color: var(--border-accent);
+      }
+    }
+  }
+
+  &__password-error {
+    flex: none;
+    font-size: var(--font-size-xs);
+    color: var(--color-error);
+  }
+
   &__progress {
     flex: none;
     display: flex;

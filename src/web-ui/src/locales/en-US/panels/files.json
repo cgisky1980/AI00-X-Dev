@@ -71,9 +71,18 @@
     "compress": {
       "title": "Compress to",
       "formatZip": "ZIP (.zip)",
+      "format7z": "7Z (.7z)",
       "formatTarGz": "TAR.GZ (.tar.gz)",
+      "formatTarBz2": "TAR.BZ2 (.tar.bz2)",
+      "formatTarXz": "TAR.XZ (.tar.xz)",
+      "formatTarZst": "TAR.ZST (.tar.zst)",
       "formatTar": "TAR (.tar)",
       "formatGz": "GZ (.gz)",
+      "formatBz2": "BZ2 (.bz2)",
+      "formatXz": "XZ (.xz)",
+      "formatZst": "ZST (.zst)",
+      "password": "Password (optional)",
+      "passwordPlaceholder": "Leave empty for no encryption",
       "format": "Format",
       "fileName": "File name",
       "location": "Save to",
@@ -114,6 +123,35 @@
       "failed": "Operation failed: {{error}}",
       "startFailed": "Unable to start: {{error}}",
       "pickDestination": "Choose extraction destination folder"
+    },
+    "password": {
+      "title": "Archive password",
+      "description": "This archive is encrypted. Enter the password to continue extracting.",
+      "invalid": "Incorrect password. Please try again.",
+      "placeholder": "Archive password",
+      "confirm": "OK",
+      "cancel": "Cancel"
+    },
+    "manager": {
+      "openArchive": "Open archive…",
+      "newArchive": "New archive…",
+      "emptyTitle": "No archive opened",
+      "entryCount": "{{count}} entries",
+      "searchPlaceholder": "Filter entry paths…",
+      "extractAll": "Extract all…",
+      "extractSelected": "Extract selected ({{count}})…",
+      "extractDoneToast": "Extracted {{files}} files",
+      "createDoneToast": "Created {{name}}",
+      "pickArchive": "Choose an archive to open",
+      "pickSources": "Choose files to compress",
+      "loading": "Reading archive…",
+      "emptyHint": "Open an archive file, or right-click one in the file tree and choose “Open in Archive Manager”.",
+      "noMatches": "No matching entries",
+      "emptyArchive": "Archive is empty",
+      "previewHint": "Select a file entry to preview",
+      "previewLoading": "Reading entry…",
+      "previewTruncated": "truncated",
+      "previewBinary": "Binary file — preview is not supported"
     }
   }
 }

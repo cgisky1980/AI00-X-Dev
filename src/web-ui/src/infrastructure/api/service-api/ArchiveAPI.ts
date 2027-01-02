@@ -1,5 +1,5 @@
 /**
- * Archive API — 客户端内置压缩/解压（zip / tar / tar.gz / gz）。
+ * Archive API — 客户端内置压缩/解压（zip / 7z / tar.* / gz / bz2 / xz / zst / rar 只解压）。
  *
  * 解压与压缩为异步任务：命令立即返回 jobId，进度与结果通过
  * `archive://progress` / `archive://done` / `archive://error` 事件广播。
@@ -9,7 +9,20 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { api } from './ApiClient';
 import { createTauriCommandError } from '../errors/TauriCommandError';
 
-export type ArchiveFormat = 'zip' | 'tar' | 'tar_gz' | 'gz';
+export type ArchiveFormat =
+  | 'zip'
+  | '7z'
+  | 'tar'
+  | 'tar_gz'
+  | 'tar_bz2'
+  | 'tar_xz'
+  | 'tar_zst'
+  | 'gz'
+  | 'bz2'
+  | 'xz'
+  | 'zst'
+  | 'rar';
+
 export type ArchiveConflictPolicy = 'rename' | 'overwrite' | 'skip';
 export type ArchivePhase = 'extracting' | 'compressing';
 
@@ -36,6 +49,9 @@ export interface ArchiveExtractRequest {
   destination: string;
   conflict?: ArchiveConflictPolicy;
   format?: ArchiveFormat;
+  password?: string;
+  /** 仅解压指定条目（目录路径会包含其子项）。 */
+  entries?: string[];
 }
 
 export interface ArchiveCreateRequest {
@@ -44,6 +60,7 @@ export interface ArchiveCreateRequest {
   format?: ArchiveFormat;
   compressionLevel?: number;
   conflict?: ArchiveConflictPolicy;
+  password?: string;
 }
 
 export interface ArchiveJobStarted {
@@ -52,6 +69,13 @@ export interface ArchiveJobStarted {
 
 export interface ArchiveCancelResponse {
   cancelled: boolean;
+}
+
+export interface ArchiveReadEntryResponse {
+  path: string;
+  size: number;
+  truncated: boolean;
+  dataBase64: string;
 }
 
 export interface ArchiveExtractOutcome {
@@ -92,6 +116,7 @@ export interface ArchiveErrorEvent {
   jobId: string;
   message: string;
   cancelled: boolean;
+  code: string | null;
 }
 
 const ARCHIVE_PROGRESS_EVENT = 'archive://progress';
@@ -99,11 +124,33 @@ const ARCHIVE_DONE_EVENT = 'archive://done';
 const ARCHIVE_ERROR_EVENT = 'archive://error';
 
 export class ArchiveAPI {
-  async list(path: string): Promise<ArchiveListing> {
+  async list(path: string, password?: string): Promise<ArchiveListing> {
     try {
-      return await api.invoke<ArchiveListing>('archive_list', { request: { path } });
+      return await api.invoke<ArchiveListing>('archive_list', {
+        request: { path, ...(password ? { password } : {}) },
+      });
     } catch (error) {
       throw createTauriCommandError('archive_list', error, { path });
+    }
+  }
+
+  async readEntry(
+    path: string,
+    entryPath: string,
+    password?: string,
+    maxBytes?: number
+  ): Promise<ArchiveReadEntryResponse> {
+    try {
+      return await api.invoke<ArchiveReadEntryResponse>('archive_read_entry', {
+        request: {
+          path,
+          entryPath,
+          ...(password ? { password } : {}),
+          ...(maxBytes ? { maxBytes } : {}),
+        },
+      });
+    } catch (error) {
+      throw createTauriCommandError('archive_read_entry', error, { path, entryPath });
     }
   }
 

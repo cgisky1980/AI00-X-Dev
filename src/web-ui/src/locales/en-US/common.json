@@ -716,7 +716,8 @@
       "settings": "Settings",
       "system-manager": "System Manager",
       "files": "Files",
-      "software": "Software Manager"
+      "software": "Software Manager",
+      "archive": "Archive Manager"
     }
   },
   "newProject": {
@@ -955,8 +956,10 @@
     "revealOpening": "Opening file manager",
     "compress": "Compress to",
     "compressZip": "ZIP archive (.zip)",
+    "compress7z": "7Z archive (.7z)",
     "compressTarGz": "TAR.GZ archive (.tar.gz)",
     "compressCustom": "Custom…",
+    "openInArchiveManager": "Open in Archive Manager",
     "extractHere": "Extract Here",
     "extractToFolder": "Extract to {{name}}/",
     "extractTo": "Extract to…",

@@ -957,8 +957,9 @@ pub async fn run() {
             image_association::image_studio_register_association,
             image_association::image_studio_unregister_association,
             image_association::image_studio_open_default_apps_settings,
-            // Archive API (zip/tar/tar.gz/gz)
+            // Archive API (zip/7z/tar.*/gz/bz2/xz/zst/rar)
             api::archive_api::archive_list,
+            api::archive_api::archive_read_entry,
             api::archive_api::archive_extract_start,
             api::archive_api::archive_create_start,
             api::archive_api::archive_cancel,

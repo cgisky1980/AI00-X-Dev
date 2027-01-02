@@ -1,8 +1,9 @@
 /**
- * QuickLook 归档预览：条目列表 + 解压入口（ZIP / TAR / TAR.GZ / GZ）。
+ * QuickLook 归档预览：条目列表 + 解压入口（ZIP / 7Z / TAR.* / GZ / BZ2 / XZ / ZST / RAR）。
  *
  * 列表走 `archive_list`；解压走 `archive_extract_start`，监听
  * `archive://progress` / `archive://done` / `archive://error`。
+ * 加密归档（ZIP 条目加密 / 7Z / RAR）在列表或解压报密码错误时就地弹出密码输入。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { File as FileIcon, Folder as FolderIcon, Link2, Lock } from 'lucide-react'
@@ -43,30 +44,51 @@ export const QuickLookArchivePreview: React.FC<QuickLookArchivePreviewProps> = (
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [job, setJob] = useState<QuickLookJobState | null>(null)
+  const [needsPassword, setNeedsPassword] = useState(false)
+  const [invalidPassword, setInvalidPassword] = useState(false)
+  const [passwordInput, setPasswordInput] = useState('')
   const jobRef = useRef<QuickLookJobState | null>(null)
   jobRef.current = job
+  const appliedPasswordRef = useRef('')
+  const pendingDestinationRef = useRef<string | null>(null)
+
+  const loadListing = useCallback(
+    async (passwordOverride?: string) => {
+      const password = passwordOverride ?? appliedPasswordRef.current
+      setLoading(true)
+      setError('')
+      try {
+        const value = await archiveAPI.list(path, password || undefined)
+        setListing(value)
+        setNeedsPassword(false)
+        setInvalidPassword(false)
+      } catch (reason) {
+        const message = String(reason)
+        if (message.toLowerCase().includes('password required')) {
+          setNeedsPassword(true)
+          setInvalidPassword(Boolean(password))
+          setListing(null)
+        } else {
+          setError(message)
+        }
+      } finally {
+        setLoading(false)
+      }
+    },
+    [path]
+  )
 
   useEffect(() => {
-    let cancelled = false
+    appliedPasswordRef.current = ''
+    pendingDestinationRef.current = null
     setListing(null)
-    setLoading(true)
-    setError('')
     setJob(null)
-    archiveAPI
-      .list(path)
-      .then((value) => {
-        if (!cancelled) setListing(value)
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) setError(String(reason))
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [path])
+    setError('')
+    setNeedsPassword(false)
+    setInvalidPassword(false)
+    setPasswordInput('')
+    void loadListing()
+  }, [loadListing])
 
   useEffect(() => {
     let disposed = false
@@ -91,6 +113,7 @@ export const QuickLookArchivePreview: React.FC<QuickLookArchivePreviewProps> = (
       archiveAPI.onDone((event) => {
         if (event.operation !== 'extract' || !event.extract) return
         const outcome = event.extract
+        pendingDestinationRef.current = null
         setJob((prev) =>
           prev && prev.jobId === event.jobId
             ? { ...prev, status: 'done', outcome }
@@ -100,6 +123,18 @@ export const QuickLookArchivePreview: React.FC<QuickLookArchivePreviewProps> = (
     )
     register(
       archiveAPI.onError((event) => {
+        if (
+          event.code === 'password_required' ||
+          event.code === 'invalid_password'
+        ) {
+          if (event.code === 'invalid_password') {
+            appliedPasswordRef.current = ''
+          }
+          setJob((prev) => (prev && prev.jobId === event.jobId ? null : prev))
+          setNeedsPassword(true)
+          setInvalidPassword(event.code === 'invalid_password')
+          return
+        }
         setJob((prev) => {
           if (!prev || prev.jobId !== event.jobId) return prev
           if (event.cancelled) return null
@@ -119,16 +154,20 @@ export const QuickLookArchivePreview: React.FC<QuickLookArchivePreviewProps> = (
   }, [])
 
   const startExtract = useCallback(
-    async (destination: string) => {
+    async (destination: string, passwordOverride?: string) => {
       if (!destination) return
+      const password = passwordOverride ?? appliedPasswordRef.current
+      pendingDestinationRef.current = destination
       try {
         const { jobId } = await archiveAPI.extract({
           archivePath: path,
           destination,
           conflict: 'rename',
+          ...(password ? { password } : {}),
         })
         setJob({ jobId, status: 'running', progress: null })
       } catch (reason) {
+        pendingDestinationRef.current = null
         setJob({ jobId: '', status: 'error', progress: null, errorMessage: String(reason) })
       }
     },
@@ -162,6 +201,20 @@ export const QuickLookArchivePreview: React.FC<QuickLookArchivePreviewProps> = (
       setJob({ jobId: '', status: 'error', progress: null, errorMessage: String(reason) })
     }
   }, [startExtract, t])
+
+  const submitPassword = useCallback(() => {
+    const value = passwordInput
+    if (!value) return
+    appliedPasswordRef.current = value
+    setPasswordInput('')
+    setInvalidPassword(false)
+    const pendingDestination = pendingDestinationRef.current
+    if (pendingDestination) {
+      void startExtract(pendingDestination, value)
+    } else {
+      void loadListing(value)
+    }
+  }, [passwordInput, startExtract, loadListing])
 
   const cancelJob = useCallback(() => {
     if (job && job.status === 'running' && job.jobId) {
@@ -224,6 +277,35 @@ export const QuickLookArchivePreview: React.FC<QuickLookArchivePreviewProps> = (
           </button>
         </div>
       </div>
+
+      {needsPassword && (
+        <div className="desktop-ql-archive__password">
+          <input
+            type="password"
+            value={passwordInput}
+            autoFocus
+            placeholder={t('desktopQuickLook.archive.passwordPlaceholder')}
+            onChange={(event) => {
+              setPasswordInput(event.target.value)
+              if (invalidPassword) setInvalidPassword(false)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                submitPassword()
+              }
+            }}
+          />
+          <button type="button" className="desktop-ql-archive__btn" onClick={submitPassword}>
+            {t('desktopQuickLook.archive.passwordConfirm')}
+          </button>
+          {invalidPassword && (
+            <span className="desktop-ql-archive__password-error">
+              {t('desktopQuickLook.archive.passwordInvalid')}
+            </span>
+          )}
+        </div>
+      )}
 
       {job && job.status === 'running' && (
         <div className="desktop-ql-archive__progress" role="status">
@@ -337,7 +419,9 @@ export const QuickLookArchivePreview: React.FC<QuickLookArchivePreviewProps> = (
               </div>
             </div>
           )
-        ) : null}
+        ) : (
+          <div className="desktop-ql-archive__state">{t('desktopQuickLook.loading')}</div>
+        )}
       </div>
 
       {listing && listing.entries.length > MAX_PREVIEW_ENTRIES && (

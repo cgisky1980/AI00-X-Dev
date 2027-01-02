@@ -10,6 +10,7 @@ import { workspaceManager } from '../../../infrastructure/services/business/work
 import { isRemoteWorkspace } from '../../../shared/types';
 import { addFileMentionToChat } from '@/shared/utils/chatContext';
 import { archiveStem, isSupportedArchivePath } from '@/tools/archive/utils';
+import { openArchiveInManager } from '@/tools/archive/services/openArchiveManager';
 
 export class FileExplorerMenuProvider implements IMenuProvider {
   readonly id = 'file-explorer';
@@ -238,6 +239,15 @@ export class FileExplorerMenuProvider implements IMenuProvider {
               });
             }
           });
+
+          items.push({
+            id: 'file-archive-open-manager',
+            label: i18nService.t('common:file.openInArchiveManager'),
+            icon: 'Archive',
+            onClick: () => {
+              openArchiveInManager(fileContext.filePath);
+            }
+          });
         }
 
         items.push({
@@ -254,6 +264,18 @@ export class FileExplorerMenuProvider implements IMenuProvider {
                   paths: [fileContext.filePath],
                   isDirectory,
                   format: 'zip',
+                });
+              }
+            },
+            {
+              id: 'file-compress-7z',
+              label: i18nService.t('common:file.compress7z'),
+              icon: 'FileArchive',
+              onClick: () => {
+                globalEventBus.emit('file:archive-compress', {
+                  paths: [fileContext.filePath],
+                  isDirectory,
+                  format: '7z',
                 });
               }
             },

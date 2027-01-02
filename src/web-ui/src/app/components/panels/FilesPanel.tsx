@@ -173,6 +173,9 @@ const FilesPanel: React.FC<FilesPanelProps> = ({
     confirmCompress: confirmArchiveCompress,
     cancelTask: cancelArchiveTask,
     dismissTask: dismissArchiveTask,
+    passwordPrompt: archivePasswordPrompt,
+    submitPassword: submitArchivePassword,
+    cancelPassword: cancelArchivePassword,
   } = useArchiveJobs({
     onCompleted: useCallback(() => {
       loadFileTree(workspacePath || '', true);
@@ -1085,6 +1088,22 @@ const FilesPanel: React.FC<FilesPanelProps> = ({
           void cancelArchiveTask();
         }}
         onClose={dismissArchiveTask}
+      />
+
+      <InputDialog
+        isOpen={Boolean(archivePasswordPrompt)}
+        onClose={cancelArchivePassword}
+        onConfirm={submitArchivePassword}
+        title={t('archive.password.title')}
+        description={
+          archivePasswordPrompt?.invalid
+            ? t('archive.password.invalid')
+            : t('archive.password.description')
+        }
+        placeholder={t('archive.password.placeholder')}
+        confirmText={t('archive.password.confirm')}
+        cancelText={t('archive.password.cancel')}
+        inputType="password"
       />
     </div>
   );

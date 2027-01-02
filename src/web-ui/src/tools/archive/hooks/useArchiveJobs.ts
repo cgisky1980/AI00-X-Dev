@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { archiveAPI } from '@/infrastructure/api';
-import type { ArchiveFormat } from '@/infrastructure/api/service-api/ArchiveAPI';
+import type {
+  ArchiveConflictPolicy,
+  ArchiveFormat,
+} from '@/infrastructure/api/service-api/ArchiveAPI';
 import { useNotification } from '@/shared/notification-system';
 import { basenamePath, dirnameAbsolutePath, joinPath } from '@/shared/utils/pathUtils';
 import { archiveStem, defaultArchiveDestination } from '../utils';
@@ -11,11 +14,22 @@ interface UseArchiveJobsOptions {
   onCompleted?: () => void;
 }
 
+interface PendingExtract {
+  archivePath: string;
+  destination: string;
+  conflict: ArchiveConflictPolicy;
+}
+
+export interface ArchivePasswordPrompt extends PendingExtract {
+  invalid: boolean;
+}
+
 export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
   const { t } = useTranslation('panels/files');
   const notification = useNotification();
   const [task, setTask] = useState<ArchiveTaskState | null>(null);
   const [compressRequest, setCompressRequest] = useState<CompressDialogRequest | null>(null);
+  const [passwordPrompt, setPasswordPrompt] = useState<ArchivePasswordPrompt | null>(null);
 
   const onCompletedRef = useRef(onCompleted);
   onCompletedRef.current = onCompleted;
@@ -23,6 +37,8 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
   tRef.current = t;
   const notificationRef = useRef(notification);
   notificationRef.current = notification;
+  const pendingRef = useRef<Map<string, PendingExtract>>(new Map());
+  const passwordCacheRef = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     let disposed = false;
@@ -51,6 +67,7 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
 
     register(
       archiveAPI.onDone((event) => {
+        pendingRef.current.delete(event.jobId);
         setTask((prev) => {
           if (!prev || prev.jobId !== event.jobId) {
             return prev;
@@ -92,9 +109,22 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
       archiveAPI.onError((event) => {
         const translate = tRef.current;
         const notify = notificationRef.current;
+        const pending = pendingRef.current.get(event.jobId);
+        pendingRef.current.delete(event.jobId);
         if (event.cancelled) {
           setTask((prev) => (prev && prev.jobId === event.jobId ? null : prev));
           notify.info(translate('archive.notifications.cancelled'));
+          return;
+        }
+        if (
+          (event.code === 'password_required' || event.code === 'invalid_password') &&
+          pending
+        ) {
+          if (event.code === 'invalid_password') {
+            passwordCacheRef.current.delete(pending.archivePath);
+          }
+          setTask((prev) => (prev && prev.jobId === event.jobId ? null : prev));
+          setPasswordPrompt({ ...pending, invalid: event.code === 'invalid_password' });
           return;
         }
         setTask((prev) =>
@@ -113,9 +143,21 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
   }, []);
 
   const startExtract = useCallback(
-    async (archivePath: string, destination: string, conflict: 'rename' | 'overwrite' | 'skip' = 'rename') => {
+    async (
+      archivePath: string,
+      destination: string,
+      conflict: ArchiveConflictPolicy = 'rename',
+      password?: string
+    ) => {
+      const effectivePassword = password ?? passwordCacheRef.current.get(archivePath);
       try {
-        const { jobId } = await archiveAPI.extract({ archivePath, destination, conflict });
+        const { jobId } = await archiveAPI.extract({
+          archivePath,
+          destination,
+          conflict,
+          ...(effectivePassword ? { password: effectivePassword } : {}),
+        });
+        pendingRef.current.set(jobId, { archivePath, destination, conflict });
         setTask({
           jobId,
           operation: 'extract',
@@ -142,6 +184,7 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
           format: options.format,
           compressionLevel: options.compressionLevel,
           conflict: options.conflict,
+          ...(options.password ? { password: options.password } : {}),
         });
         const name =
           paths.length === 1
@@ -250,9 +293,27 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
     setTask(null);
   }, []);
 
+  const submitPassword = useCallback(
+    (password: string) => {
+      const prompt = passwordPrompt;
+      setPasswordPrompt(null);
+      if (!prompt || !password) {
+        return;
+      }
+      passwordCacheRef.current.set(prompt.archivePath, password);
+      void startExtract(prompt.archivePath, prompt.destination, prompt.conflict, password);
+    },
+    [passwordPrompt, startExtract]
+  );
+
+  const cancelPassword = useCallback(() => {
+    setPasswordPrompt(null);
+  }, []);
+
   return {
     task,
     compressRequest,
+    passwordPrompt,
     extractHere,
     extractToFolder,
     extractTo,
@@ -262,5 +323,7 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
     confirmCompress,
     cancelTask,
     dismissTask,
+    submitPassword,
+    cancelPassword,
   };
 }

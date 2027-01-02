@@ -71,9 +71,18 @@
     "compress": {
       "title": "压缩为",
       "formatZip": "ZIP (.zip)",
+      "format7z": "7Z (.7z)",
       "formatTarGz": "TAR.GZ (.tar.gz)",
+      "formatTarBz2": "TAR.BZ2 (.tar.bz2)",
+      "formatTarXz": "TAR.XZ (.tar.xz)",
+      "formatTarZst": "TAR.ZST (.tar.zst)",
       "formatTar": "TAR (.tar)",
       "formatGz": "GZ (.gz)",
+      "formatBz2": "BZ2 (.bz2)",
+      "formatXz": "XZ (.xz)",
+      "formatZst": "ZST (.zst)",
+      "password": "密码（可选）",
+      "passwordPlaceholder": "留空表示不加密",
       "format": "压缩格式",
       "fileName": "文件名",
       "location": "保存到",
@@ -114,6 +123,35 @@
       "failed": "操作失败：{{error}}",
       "startFailed": "无法开始操作：{{error}}",
       "pickDestination": "选择解压目标文件夹"
+    },
+    "password": {
+      "title": "输入归档密码",
+      "description": "该归档已加密，请输入密码后继续解压。",
+      "invalid": "密码不正确，请重新输入。",
+      "placeholder": "归档密码",
+      "confirm": "确定",
+      "cancel": "取消"
+    },
+    "manager": {
+      "openArchive": "打开归档…",
+      "newArchive": "新建压缩包…",
+      "emptyTitle": "未打开归档",
+      "entryCount": "{{count}} 个条目",
+      "searchPlaceholder": "筛选条目路径…",
+      "extractAll": "解压全部…",
+      "extractSelected": "解压所选（{{count}}）…",
+      "extractDoneToast": "已解压 {{files}} 个文件",
+      "createDoneToast": "已创建 {{name}}",
+      "pickArchive": "选择要打开的归档",
+      "pickSources": "选择要压缩的文件",
+      "loading": "正在读取归档…",
+      "emptyHint": "打开一个归档文件，或在文件树右键选择「用归档管理器打开」。",
+      "noMatches": "没有匹配的条目",
+      "emptyArchive": "归档为空",
+      "previewHint": "选择一个文件条目以预览内容",
+      "previewLoading": "正在读取条目…",
+      "previewTruncated": "已截断",
+      "previewBinary": "二进制文件，暂不支持预览"
     }
   }
 }

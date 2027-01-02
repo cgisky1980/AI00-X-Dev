@@ -151,5 +151,22 @@
     "alwaysOnTop": false,
     "skipTaskbar": false,
     "injectTheme": true
+  },
+  {
+    "id": "archive",
+    "label": "archive",
+    "title": "归档管理器",
+    "page": "archive",
+    "width": 1180,
+    "height": 760,
+    "minWidth": 860,
+    "minHeight": 560,
+    "resizable": true,
+    "center": true,
+    "decorations": false,
+    "transparent": false,
+    "alwaysOnTop": false,
+    "skipTaskbar": false,
+    "injectTheme": true
   }
 ]

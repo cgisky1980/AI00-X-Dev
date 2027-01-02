@@ -30,4 +30,5 @@ export interface CompressOptions {
   destination: string;
   compressionLevel?: number;
   conflict: ArchiveConflictPolicy;
+  password?: string;
 }
