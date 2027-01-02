@@ -13,6 +13,12 @@ import {
   type FileExplorerToolbarHandlers,
 } from '@/tools/file-system';
 import { useExplorerSearch } from '@/tools/file-explorer';
+import {
+  ArchiveCompressDialog,
+  ArchiveTaskDialog,
+  useArchiveJobs,
+} from '@/tools/archive';
+import type { ArchiveFormat } from '@/infrastructure/api/service-api/ArchiveAPI';
 import { Search, IconButton, Tooltip } from '@/component-library';
 import { FileSearchResults } from '@/tools/file-system/components/FileSearchResults';
 import { workspaceAPI } from '@/infrastructure/api';
@@ -154,6 +160,24 @@ const FilesPanel: React.FC<FilesPanelProps> = ({
   const handleNodeExpandLazy = useCallback((path: string) => {
     expandFolderLazy(path);
   }, [expandFolderLazy]);
+
+  const {
+    task: archiveTask,
+    compressRequest: archiveCompressRequest,
+    extractHere: archiveExtractHere,
+    extractToFolder: archiveExtractToFolder,
+    extractTo: archiveExtractTo,
+    compressQuick: archiveCompressQuick,
+    openCompressDialog: openArchiveCompressDialog,
+    closeCompressDialog: closeArchiveCompressDialog,
+    confirmCompress: confirmArchiveCompress,
+    cancelTask: cancelArchiveTask,
+    dismissTask: dismissArchiveTask,
+  } = useArchiveJobs({
+    onCompleted: useCallback(() => {
+      loadFileTree(workspacePath || '', true);
+    }, [loadFileTree, workspacePath]),
+  });
 
   const prevWorkspacePathRef = useRef<string | undefined>(workspacePath);
   useEffect(() => {
@@ -481,6 +505,47 @@ const FilesPanel: React.FC<FilesPanelProps> = ({
     executePaste(data.targetDirectory);
   }, [executePaste]);
 
+  const handleArchiveCompress = useCallback(
+    (data: { paths?: string[]; isDirectory?: boolean; format?: ArchiveFormat }) => {
+      if (!data.paths || data.paths.length === 0) {
+        return;
+      }
+      if (data.format) {
+        archiveCompressQuick(data.paths, data.format);
+      } else {
+        openArchiveCompressDialog({
+          paths: data.paths,
+          isDirectory: Boolean(data.isDirectory),
+        });
+      }
+    },
+    [archiveCompressQuick, openArchiveCompressDialog]
+  );
+
+  const handleArchiveExtract = useCallback(
+    (data: { archivePath?: string; mode?: 'here' | 'folder' }) => {
+      if (!data.archivePath) {
+        return;
+      }
+      if (data.mode === 'folder') {
+        archiveExtractToFolder(data.archivePath);
+      } else {
+        archiveExtractHere(data.archivePath);
+      }
+    },
+    [archiveExtractHere, archiveExtractToFolder]
+  );
+
+  const handleArchiveExtractTo = useCallback(
+    (data: { archivePath?: string }) => {
+      if (!data.archivePath) {
+        return;
+      }
+      void archiveExtractTo(data.archivePath);
+    },
+    [archiveExtractTo]
+  );
+
   const handlePasteFromKeyboard = useCallback(() => {
     executePaste();
   }, [executePaste]);
@@ -519,6 +584,9 @@ const FilesPanel: React.FC<FilesPanelProps> = ({
     globalEventBus.on('file:reveal', handleReveal);
     globalEventBus.on('file:download', handleFileDownload);
     globalEventBus.on('file:paste', handlePasteFromContextMenu);
+    globalEventBus.on('file:archive-compress', handleArchiveCompress);
+    globalEventBus.on('file:archive-extract', handleArchiveExtract);
+    globalEventBus.on('file:archive-extract-to', handleArchiveExtractTo);
     globalEventBus.on('file-tree:refresh', handleFileTreeRefresh);
     globalEventBus.on('file-explorer:navigate', handleNavigateToPath);
 
@@ -531,10 +599,13 @@ const FilesPanel: React.FC<FilesPanelProps> = ({
       globalEventBus.off('file:reveal', handleReveal);
       globalEventBus.off('file:download', handleFileDownload);
       globalEventBus.off('file:paste', handlePasteFromContextMenu);
+      globalEventBus.off('file:archive-compress', handleArchiveCompress);
+      globalEventBus.off('file:archive-extract', handleArchiveExtract);
+      globalEventBus.off('file:archive-extract-to', handleArchiveExtractTo);
       globalEventBus.off('file-tree:refresh', handleFileTreeRefresh);
       globalEventBus.off('file-explorer:navigate', handleNavigateToPath);
     };
-  }, [handleOpenFile, handleNewFile, handleNewFolder, handleStartRename, handleDelete, handleReveal, handleFileDownload, handlePasteFromContextMenu, handleFileTreeRefresh, handleNavigateToPath]);
+  }, [handleOpenFile, handleNewFile, handleNewFolder, handleStartRename, handleDelete, handleReveal, handleFileDownload, handlePasteFromContextMenu, handleArchiveCompress, handleArchiveExtract, handleArchiveExtractTo, handleFileTreeRefresh, handleNavigateToPath]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -995,6 +1066,25 @@ const FilesPanel: React.FC<FilesPanelProps> = ({
           }
           return null;
         }}
+      />
+
+      <ArchiveCompressDialog
+        isOpen={Boolean(archiveCompressRequest)}
+        paths={archiveCompressRequest?.paths ?? []}
+        isDirectory={archiveCompressRequest?.isDirectory ?? false}
+        {...(archiveCompressRequest?.defaultFormat
+          ? { defaultFormat: archiveCompressRequest.defaultFormat }
+          : {})}
+        onClose={closeArchiveCompressDialog}
+        onConfirm={confirmArchiveCompress}
+      />
+
+      <ArchiveTaskDialog
+        task={archiveTask}
+        onCancel={() => {
+          void cancelArchiveTask();
+        }}
+        onClose={dismissArchiveTask}
       />
     </div>
   );

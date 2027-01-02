@@ -66,5 +66,54 @@
     "pastingFiles": "Pasting {{count}} files to {{target}}...",
     "openExplorerFailed": "Failed to open file explorer: {{error}}",
     "selectWorkspaceFirst": "Please open a workspace first"
+  },
+  "archive": {
+    "compress": {
+      "title": "Compress to",
+      "formatZip": "ZIP (.zip)",
+      "formatTarGz": "TAR.GZ (.tar.gz)",
+      "formatTar": "TAR (.tar)",
+      "formatGz": "GZ (.gz)",
+      "format": "Format",
+      "fileName": "File name",
+      "location": "Save to",
+      "level": "Compression level",
+      "levelStore": "0 - Store only",
+      "levelFast": "1 - Fastest",
+      "levelNormal": "6 - Normal",
+      "levelMax": "9 - Maximum",
+      "conflict": "If destination exists",
+      "conflictRename": "Auto rename",
+      "conflictOverwrite": "Overwrite",
+      "conflictSkip": "Skip",
+      "confirm": "Start compression",
+      "cancel": "Cancel",
+      "nameRequired": "Enter a file name",
+      "invalidName": "File name contains invalid characters",
+      "multiSources": "{{count}} items"
+    },
+    "task": {
+      "extractTitle": "Extracting {{name}}",
+      "compressTitle": "Compressing {{name}}",
+      "extracting": "Extracting",
+      "compressing": "Compressing",
+      "entriesProgress": "{{processed}} / {{total}} items",
+      "extractResult": "Extracted {{files}} files ({{size}})",
+      "createResult": "Archive created: {{entries}} entries ({{size}})",
+      "skipped": "Skipped {{count}} items",
+      "cancel": "Cancel",
+      "close": "Close",
+      "failed": "Operation failed",
+      "multiSources": "{{count}} items"
+    },
+    "notifications": {
+      "extractSuccess": "Extraction finished: {{files}} files",
+      "extractSuccessSkipped": "Extraction finished: {{files}} files, skipped {{skipped}} items",
+      "compressSuccess": "Compression finished: {{path}}",
+      "cancelled": "Cancelled",
+      "failed": "Operation failed: {{error}}",
+      "startFailed": "Unable to start: {{error}}",
+      "pickDestination": "Choose extraction destination folder"
+    }
   }
 }

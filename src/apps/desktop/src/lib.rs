@@ -921,6 +921,11 @@ pub async fn run() {
             api::image_studio_api::image_studio_open_path,
             api::image_studio_api::image_studio_thumb,
             api::image_studio_api::image_studio_metadata,
+            // Archive API (zip/tar/tar.gz/gz)
+            api::archive_api::archive_list,
+            api::archive_api::archive_extract_start,
+            api::archive_api::archive_create_start,
+            api::archive_api::archive_cancel,
             api::ai_memory_api::forget_island_receipts,
             api::ai_memory_api::add_memory,
             api::ai_memory_api::update_memory,

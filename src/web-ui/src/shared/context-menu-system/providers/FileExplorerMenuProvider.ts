@@ -9,6 +9,7 @@ import { i18nService } from '../../../infrastructure/i18n';
 import { workspaceManager } from '../../../infrastructure/services/business/workspaceManager';
 import { isRemoteWorkspace } from '../../../shared/types';
 import { addFileMentionToChat } from '@/shared/utils/chatContext';
+import { archiveStem, isSupportedArchivePath } from '@/tools/archive/utils';
 
 export class FileExplorerMenuProvider implements IMenuProvider {
   readonly id = 'file-explorer';
@@ -197,6 +198,91 @@ export class FileExplorerMenuProvider implements IMenuProvider {
         label: '',
         separator: true
       });
+
+      // 压缩/解压仅支持本地文件（远程工作区无法直接访问本地归档 API）
+      if (!revealInExplorerDisabled) {
+        if (!isDirectory && isSupportedArchivePath(fileContext.filePath)) {
+          items.push({
+            id: 'file-archive-extract-here',
+            label: i18nService.t('common:file.extractHere'),
+            icon: 'FolderOutput',
+            onClick: () => {
+              globalEventBus.emit('file:archive-extract', {
+                archivePath: fileContext.filePath,
+                mode: 'here',
+              });
+            }
+          });
+
+          items.push({
+            id: 'file-archive-extract-folder',
+            label: i18nService.t('common:file.extractToFolder', {
+              name: archiveStem(fileContext.filePath) || 'extracted',
+            }),
+            icon: 'FolderInput',
+            onClick: () => {
+              globalEventBus.emit('file:archive-extract', {
+                archivePath: fileContext.filePath,
+                mode: 'folder',
+              });
+            }
+          });
+
+          items.push({
+            id: 'file-archive-extract-to',
+            label: i18nService.t('common:file.extractTo'),
+            icon: 'FolderOpen',
+            onClick: () => {
+              globalEventBus.emit('file:archive-extract-to', {
+                archivePath: fileContext.filePath,
+              });
+            }
+          });
+        }
+
+        items.push({
+          id: 'file-compress',
+          label: i18nService.t('common:file.compress'),
+          icon: 'Archive',
+          submenu: [
+            {
+              id: 'file-compress-zip',
+              label: i18nService.t('common:file.compressZip'),
+              icon: 'FileArchive',
+              onClick: () => {
+                globalEventBus.emit('file:archive-compress', {
+                  paths: [fileContext.filePath],
+                  isDirectory,
+                  format: 'zip',
+                });
+              }
+            },
+            {
+              id: 'file-compress-tar-gz',
+              label: i18nService.t('common:file.compressTarGz'),
+              icon: 'FileArchive',
+              onClick: () => {
+                globalEventBus.emit('file:archive-compress', {
+                  paths: [fileContext.filePath],
+                  isDirectory,
+                  format: 'tar_gz',
+                });
+              }
+            },
+            {
+              id: 'file-compress-custom',
+              label: i18nService.t('common:file.compressCustom'),
+              icon: 'Settings2',
+              onClick: () => {
+                globalEventBus.emit('file:archive-compress', {
+                  paths: [fileContext.filePath],
+                  isDirectory,
+                });
+              }
+            }
+          ]
+        });
+      }
     }
 
     

@@ -950,6 +950,13 @@
     "createFolderSuccess": "Created new folder",
     "renameStarted": "Rename started",
     "revealOpening": "Opening file manager",
+    "compress": "Compress to",
+    "compressZip": "ZIP archive (.zip)",
+    "compressTarGz": "TAR.GZ archive (.tar.gz)",
+    "compressCustom": "Custom…",
+    "extractHere": "Extract Here",
+    "extractToFolder": "Extract to {{name}}/",
+    "extractTo": "Extract to…",
     "compressedPathTooltip": "Compressed path: {{compressed}}\nFull path: {{full}}"
   },
   "editor": {

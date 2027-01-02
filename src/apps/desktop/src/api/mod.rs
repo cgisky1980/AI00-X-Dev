@@ -6,6 +6,7 @@ pub mod ai_once_api;
 pub mod ai_rules_api;
 pub mod ai_usage_api;
 pub mod app_state;
+pub mod archive_api;
 pub mod asr_api;
 pub mod browser_api;
 pub mod clipboard_file_api;

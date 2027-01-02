@@ -951,6 +951,13 @@
     "createFolderSuccess": "创建新文件夹",
     "renameStarted": "开始重命名",
     "revealOpening": "正在打开文件管理器",
+    "compress": "压缩为",
+    "compressZip": "ZIP 压缩包 (.zip)",
+    "compressTarGz": "TAR.GZ 压缩包 (.tar.gz)",
+    "compressCustom": "自定义…",
+    "extractHere": "解压到当前目录",
+    "extractToFolder": "解压到 {{name}}/",
+    "extractTo": "解压到…",
     "compressedPathTooltip": "压缩路径: {{compressed}}\n完整路径: {{full}}"
   },
   "editor": {

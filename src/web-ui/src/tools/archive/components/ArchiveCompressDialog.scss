@@ -1,0 +1,53 @@
+.archive-compress-dialog {
+  display: flex;
+  flex-direction: column;
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-gap-3);
+    padding: var(--size-gap-4);
+  }
+
+  &__sources {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-gap-1);
+  }
+
+  &__label {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+
+  &__path {
+    padding: var(--size-gap-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--size-radius-sm);
+    background: var(--element-bg-subtle);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--size-gap-2);
+    padding: var(--size-gap-3) var(--size-gap-4);
+    border-top: 1px solid var(--border-subtle);
+  }
+}

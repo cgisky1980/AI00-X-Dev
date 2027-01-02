@@ -66,5 +66,54 @@
     "pastingFiles": "正在粘贴 {{count}} 个文件到 {{target}}...",
     "openExplorerFailed": "打开文件管理器失败: {{error}}",
     "selectWorkspaceFirst": "请先打开工作区"
+  },
+  "archive": {
+    "compress": {
+      "title": "压缩为",
+      "formatZip": "ZIP (.zip)",
+      "formatTarGz": "TAR.GZ (.tar.gz)",
+      "formatTar": "TAR (.tar)",
+      "formatGz": "GZ (.gz)",
+      "format": "压缩格式",
+      "fileName": "文件名",
+      "location": "保存到",
+      "level": "压缩级别",
+      "levelStore": "0 - 仅存储",
+      "levelFast": "1 - 最快",
+      "levelNormal": "6 - 标准",
+      "levelMax": "9 - 最大",
+      "conflict": "目标已存在时",
+      "conflictRename": "自动重命名",
+      "conflictOverwrite": "覆盖",
+      "conflictSkip": "跳过",
+      "confirm": "开始压缩",
+      "cancel": "取消",
+      "nameRequired": "请输入文件名",
+      "invalidName": "文件名包含非法字符",
+      "multiSources": "{{count}} 个项目"
+    },
+    "task": {
+      "extractTitle": "正在解压 {{name}}",
+      "compressTitle": "正在压缩 {{name}}",
+      "extracting": "解压中",
+      "compressing": "压缩中",
+      "entriesProgress": "{{processed}} / {{total}} 项",
+      "extractResult": "已解压 {{files}} 个文件（{{size}}）",
+      "createResult": "已创建压缩包：{{entries}} 个条目（{{size}}）",
+      "skipped": "跳过 {{count}} 项",
+      "cancel": "取消",
+      "close": "关闭",
+      "failed": "操作失败",
+      "multiSources": "{{count}} 个项目"
+    },
+    "notifications": {
+      "extractSuccess": "解压完成：{{files}} 个文件",
+      "extractSuccessSkipped": "解压完成：{{files}} 个文件，跳过 {{skipped}} 项",
+      "compressSuccess": "压缩完成：{{path}}",
+      "cancelled": "已取消",
+      "failed": "操作失败：{{error}}",
+      "startFailed": "无法开始操作：{{error}}",
+      "pickDestination": "选择解压目标文件夹"
+    }
   }
 }
