@@ -9,6 +9,8 @@ export const SETTINGS_TAB_SEARCH_CONTENT: Record<ConfigTab, readonly SettingsTab
   ui: [
     { ns: 'settings/basics', key: 'uiSettings.title' },
     { ns: 'settings/basics', key: 'uiSettings.subtitle' },
+    { ns: 'settings/basics', key: 'launchAtLogin.sections.title' },
+    { ns: 'settings/basics', key: 'launchAtLogin.sections.hint' },
     { ns: 'settings/basics', key: 'appearance.title' },
     { ns: 'settings/basics', key: 'appearance.hint' },
     { ns: 'settings/basics', key: 'appearance.fontSize.title' },
@@ -19,8 +21,6 @@ export const SETTINGS_TAB_SEARCH_CONTENT: Record<ConfigTab, readonly SettingsTab
   system: [
     { ns: 'settings/basics', key: 'systemSettings.title' },
     { ns: 'settings/basics', key: 'systemSettings.subtitle' },
-    { ns: 'settings/basics', key: 'launchAtLogin.sections.title' },
-    { ns: 'settings/basics', key: 'launchAtLogin.sections.hint' },
     { ns: 'settings/basics', key: 'logging.sections.logging' },
     { ns: 'settings/basics', key: 'logging.sections.loggingHint' },
     { ns: 'settings/basics', key: 'terminal.sections.terminal' },

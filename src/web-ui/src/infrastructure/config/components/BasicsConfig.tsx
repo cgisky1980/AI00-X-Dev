@@ -127,6 +127,9 @@ export function BasicsLaunchAtLoginSection() {
       setSaving(true);
       try {
         await systemAPI.setLaunchAtLoginEnabled(next);
+        if (await systemAPI.getLaunchAtLoginEnabled() !== next) {
+          throw new Error('Launch at login state did not change');
+        }
       } catch (error) {
         setEnabled(previous);
         log.error('Failed to set launch-at-login', { next, error });

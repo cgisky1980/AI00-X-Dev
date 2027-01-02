@@ -9,8 +9,8 @@
     "searchClear": "清除搜索",
     "beta": "Beta",
     "tabDescriptions": {
-      "ui": "界面语言、主题外观、字体与通知偏好。",
-      "system": "开机自启、日志级别与默认终端 Shell。",
+      "ui": "自动启动、界面语言、主题外观、字体与通知。",
+      "system": "日志级别、默认终端与网页搜索。",
       "voiceSettings": "音频输入输出设备、语音输入触发参数。",
       "basics": "语言、主题、日志、终端 Shell 与开机启动。",
       "taskModels": "AI 文本模型、API 密钥、供应商与代理。",
@@ -47,7 +47,7 @@
       "capabilityExchange": "能力互助"
     },
     "tabs": {
-      "ui": "界面设置",
+      "ui": "启动与外观",
       "system": "系统设置",
       "voiceSettings": "语音设置",
       "basics": "基础",

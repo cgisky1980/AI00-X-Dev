@@ -8,6 +8,7 @@ import {
 } from './common';
 import {
   BasicsAppearanceSection,
+  BasicsLaunchAtLoginSection,
   BasicsNotificationsSection,
 } from './BasicsConfig';
 import './BasicsConfig.scss';
@@ -19,6 +20,7 @@ const UiSettingsConfig: React.FC = () => {
     <ConfigPageLayout className="ai00-x-basics-config">
       <ConfigPageHeader title={t('uiSettings.title')} subtitle={t('uiSettings.subtitle')} />
       <ConfigPageContent className="ai00-x-basics-config__content">
+        <BasicsLaunchAtLoginSection />
         <BasicsAppearanceSection />
         <FontPreferencePanel />
         <BasicsNotificationsSection />

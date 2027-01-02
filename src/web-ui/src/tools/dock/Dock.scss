@@ -228,6 +228,15 @@
   }
 }
 
+.ai-dock__avatar {
+  display: block;
+  width: var(--size-gap-8);
+  height: var(--size-gap-8);
+  object-fit: cover;
+  object-position: center;
+  border-radius: var(--size-radius-full);
+}
+
 .ai-dock__start {
   color: var(--color-text-primary);
 }

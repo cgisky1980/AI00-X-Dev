@@ -43,6 +43,7 @@ import ChatHistoryBackupSection from '@/infrastructure/config/components/ChatHis
 import { getMemberProfile } from '@/infrastructure/account/api';
 import { requestCreditsTab } from '@/app/scenes/credits/creditsSceneEvents';
 import { changeMemberPassword, memberLogout } from '../chatApi';
+import { publishWindowMessage } from '@/infrastructure/windows/windowBus';
 import { MemberAvatar } from '../components/MemberAvatar';
 import { NOTIFY_DESKTOP_KEY, useMemberChatStore } from '../store/memberChatStore';
 import './SettingsPage.scss';
@@ -255,7 +256,10 @@ const AvatarSection: React.FC = () => {
           <AvatarProfileEditor
             key={myProfile.avatarRevision}
             profile={myProfile}
-            onUpdated={loadMyProfile}
+            onUpdated={async () => {
+              publishWindowMessage('account:avatar-updated');
+              await loadMyProfile();
+            }}
           />
         ) : (
           <p className="member-chat__settings-hint">
@@ -285,7 +289,7 @@ const SecuritySection: React.FC = () => {
         t('memberChat.passwordChanged', { defaultValue: '密码已修改，请重新登录' }),
       );
       // 服务端已吊销 token；清本机会话并刷新 → 回到未登录引导态
-      await memberLogout();
+      await memberLogout().finally(() => publishWindowMessage('account:logout'));
       await useMemberChatStore.getState().initSession();
     } catch (e) {
       toastError((e as Error).message);
@@ -304,7 +308,7 @@ const SecuritySection: React.FC = () => {
     });
     if (!ok) return;
     try {
-      await memberLogout();
+      await memberLogout().finally(() => publishWindowMessage('account:logout'));
       await useMemberChatStore.getState().initSession();
     } catch (e) {
       toastError((e as Error).message);

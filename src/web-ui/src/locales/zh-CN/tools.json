@@ -405,6 +405,7 @@
     "showDesktop": "显示桌面",
     "taskManager": "任务管理器",
     "taskbarSettings": "任务栏设置",
+    "desktopSettings": "桌面设置",
     "restoreTaskbar": "恢复 Windows 任务栏"
   }
 }

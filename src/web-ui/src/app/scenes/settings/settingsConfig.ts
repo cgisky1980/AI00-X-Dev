@@ -57,7 +57,7 @@ export interface ConfigCategoryDef {
   tabs: ConfigTabDef[];
 }
 
-export const SETTINGS_CATEGORIES: ConfigCategoryDef[] = [
+const ALL_CATEGORIES: ConfigCategoryDef[] = [
   {
     id: 'models',
     nameKey: 'configCenter.categories.models',
@@ -254,10 +254,6 @@ export const SETTINGS_CATEGORIES: ConfigCategoryDef[] = [
           'shell',
           'pwsh',
           'powershell',
-          'autostart',
-          'login',
-          'boot',
-          'launch',
         ],
       },
       {
@@ -357,12 +353,31 @@ export const SETTINGS_CATEGORIES: ConfigCategoryDef[] = [
   },
 ];
 
-export const DEFAULT_SETTINGS_TAB: ConfigTab = 'ui';
+// 两个窗口共用同一份配置，导航和搜索只展示各自负责的设置。
+function categoriesFor(desktop: boolean): ConfigCategoryDef[] {
+  return ALL_CATEGORIES.map(category => ({
+    ...category,
+    tabs: category.tabs.filter(tab => {
+      const global = category.id === 'desktop-beautify' || category.id === 'spells'
+        || category.id === 'island' || tab.id === 'ui' || tab.id === 'voice-settings';
+      return global === desktop;
+    }),
+  })).filter(category => category.tabs.length > 0);
+}
 
-const KNOWN_TABS: ConfigTab[] = SETTINGS_CATEGORIES.flatMap((c) => c.tabs.map((t) => t.id));
+export const DESKTOP_CATEGORIES = categoriesFor(true);
+export const SETTINGS_CATEGORIES = categoriesFor(false);
+export const DEFAULT_SETTINGS_TAB: ConfigTab = 'models';
+
+export function isDesktopTab(tab: string): tab is ConfigTab {
+  return DESKTOP_CATEGORIES.some(category => category.tabs.some(item => item.id === tab));
+}
+
+const KNOWN_TABS: ConfigTab[] = ALL_CATEGORIES.flatMap((c) => c.tabs.map((t) => t.id));
 
 export function normalizeSettingsTab(section: string): ConfigTab {
-  if (section === 'basics' || section === 'theme' || section === 'logging' || section === 'terminal' || section === 'system') return 'ui';
+  if (['basics', 'theme', 'appearance', 'autostart'].includes(section)) return 'ui';
+  if (section === 'logging' || section === 'terminal') return 'system';
   if (section === 'lsp' || section === 'shortcuts' || section === 'keybindings' || section === 'hotkeys'
     || section === 'session-config' || section === 'ai-context' || section === 'mcp-tools' || section === 'editor'
     || section === 'keyboard') return DEFAULT_SETTINGS_TAB;

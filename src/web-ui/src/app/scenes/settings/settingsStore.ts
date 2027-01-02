@@ -7,7 +7,8 @@
 
 import { create } from 'zustand';
 import type { ConfigTab } from './settingsConfig';
-import { DEFAULT_SETTINGS_TAB, SETTINGS_CATEGORIES } from './settingsConfig';
+import { openDesktopSettings } from './openDesktopSettings';
+import { DEFAULT_SETTINGS_TAB, SETTINGS_CATEGORIES, isDesktopTab } from './settingsConfig';
 
 interface SettingsState {
   activeTab: ConfigTab;
@@ -21,7 +22,13 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   activeTab: DEFAULT_SETTINGS_TAB,
   searchQuery: '',
 
-  setActiveTab: (tab) => set({ activeTab: tab }),
+  setActiveTab: (tab) => {
+    if (isDesktopTab(tab)) {
+      void openDesktopSettings(tab).catch(error => console.warn('Desktop settings unavailable', error));
+      return;
+    }
+    set({ activeTab: tab });
+  },
   setSearchQuery: (query) => set({ searchQuery: query }),
 }));
 

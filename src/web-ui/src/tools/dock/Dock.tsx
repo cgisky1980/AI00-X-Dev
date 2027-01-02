@@ -25,6 +25,8 @@ import {
   Pin,
   PinOff,
   Search,
+  Settings,
+  UserRound,
   SlidersHorizontal,
   Volume2,
   VolumeX,
@@ -45,6 +47,10 @@ import {
 import { ToolsActivity } from '../island/components/activities/ToolsActivity'
 import { useI18n } from '@/infrastructure/i18n'
 import { refreshRegions } from '@/infrastructure/overlay'
+import { getMyProfile } from '@/infrastructure/account/api'
+import { isAvatarSnapshotDataUrl } from '@/app/member-chat/components/avatarSnapshot'
+import { openDesktopSettings } from '@/app/scenes/settings/openDesktopSettings'
+import { subscribeWindowMessage } from '@/infrastructure/windows/windowBus'
 import { WindowAPI } from '@/infrastructure/windows/WindowAPI'
 import { DockClock, TrayIcons } from './DockTray'
 import { trayApi } from './trayApi'
@@ -64,6 +70,35 @@ import {
 import './Dock.scss'
 
 const log = createLogger('Dock')
+
+function DockAvatar() {
+  const [snapshot, setSnapshot] = useState<string | null>(null)
+  useEffect(() => {
+    let controller: AbortController | undefined
+    const refresh = () => {
+      controller?.abort()
+      controller = new AbortController()
+      const { signal } = controller
+      void getMyProfile(signal).then(profile => {
+        if (!signal.aborted) setSnapshot(isAvatarSnapshotDataUrl(profile.avatarSnapshot) ? profile.avatarSnapshot : null)
+      }).catch(error => {
+        if (!signal.aborted) log.debug('Dock avatar unavailable', error)
+      })
+    }
+    const off = subscribeWindowMessage(message => {
+      if (message.type === 'account:avatar-updated') refresh()
+      if (message.type === 'account:logout') {
+        controller?.abort()
+        setSnapshot(null)
+      }
+    })
+    refresh()
+    return () => { controller?.abort(); off() }
+  }, [])
+  return snapshot
+    ? <img className="ai-dock__avatar" src={snapshot} alt="" draggable={false} onError={() => setSnapshot(null)} />
+    : <UserRound aria-hidden="true" />
+}
 
 const POLL_WINDOWS_MS = 1500
 const POLL_STATE_MS = 2000
@@ -999,7 +1034,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
             <Popover open={panel === 'start'} onOpenChange={open => changePanel(open ? 'start' : null)}>
               <PopoverTrigger asChild>
                 <button type="button" className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始">
-                  <BrandMark variant="seal" size={24} />
+                  <DockAvatar />
                 </button>
               </PopoverTrigger>
               <PopoverContent side="top" align="start" sideOffset={24} collisionPadding={12}
@@ -1060,6 +1095,15 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
               <span className="ai-dock__search-label">
                 {t('dock.search', { defaultValue: 'Search' })}
               </span>
+            </button>
+            <button
+              type="button"
+              className="ai-dock__btn"
+              title={t('dock.desktopSettings')}
+              aria-label={t('dock.desktopSettings')}
+              onClick={() => { changePanel(null); void openDesktopSettings().catch(error => log.warn('Open desktop settings failed', error)) }}
+            >
+              <Settings aria-hidden="true" />
             </button>
             <div className="ai-dock__tools" role="group" aria-label="Ai00-X 工具">
               <ToolsActivity placement="dock" />
@@ -1314,7 +1358,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
         </ContextMenuItem>
         <ContextMenuItem
           onSelect={() => {
-            void WindowAPI.open('settings').catch(() => {})
+            void openDesktopSettings('taskbar').catch(error => log.warn('Open taskbar settings failed', error))
           }}
         >
           <SlidersHorizontal aria-hidden="true" className="ai-dock__menu-icon" />

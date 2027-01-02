@@ -11,7 +11,7 @@ import { NetworkRadio, RadioIslandRow, useRadioState } from '../../music-window/
 import { useI18n } from '@/infrastructure/i18n'
 import { ToolsActivity } from './activities/ToolsActivity'
 import { AudioLines, Minus, Settings, Volume2, VolumeX, X } from 'lucide-react'
-import { requestWorkbenchScene, WORKBENCH_SETTINGS_SCENE_ID } from '@/infrastructure/plugins/workbenchSession'
+import { openDesktopSettings } from '@/app/scenes/settings/openDesktopSettings'
 import { useHorizontalScroll } from '../hooks/useHorizontalScroll'
 import { SoundIcon, soundIdFromPath } from '../../music-window/SoundIcon'
 import { SfxSection } from '../../music-window/SfxSection'
@@ -399,8 +399,7 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
                     <div className="island-l3-controls" onPointerDown={e => e.stopPropagation()}>
                       <button type="button" title="最小化" aria-label="最小化" onClick={dock}><Minus size={16} aria-hidden="true" /></button>
                       <button type="button" title="灵动岛设置" aria-label="灵动岛设置" onClick={() => {
-                        requestWorkbenchScene(WORKBENCH_SETTINGS_SCENE_ID, 'island-assistant')
-                        void WindowAPI.open('workbench').catch(error => console.error('[DynamicIsland] 打开设置失败', error))
+                        void openDesktopSettings('island-assistant').catch(error => console.error('[DynamicIsland] 打开设置失败', error))
                       }}><Settings size={16} aria-hidden="true" /></button>
                     </div>
                   </div>

@@ -405,6 +405,7 @@
     "showDesktop": "Show desktop",
     "taskManager": "Task Manager",
     "taskbarSettings": "Taskbar settings",
+    "desktopSettings": "Desktop settings",
     "restoreTaskbar": "Restore Windows taskbar"
   }
 }

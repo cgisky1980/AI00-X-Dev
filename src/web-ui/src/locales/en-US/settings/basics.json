@@ -2,12 +2,12 @@
   "title": "Basics",
   "subtitle": "Interface language, theme, logging, terminal, and login startup",
   "uiSettings": {
-    "title": "UI Settings",
-    "subtitle": "Language, theme, fonts, and notifications"
+    "title": "Startup and appearance",
+    "subtitle": "Launch at login, language, theme, fonts, and notifications"
   },
   "systemSettings": {
     "title": "System Settings",
-    "subtitle": "Launch at login, logging level, and terminal configuration"
+    "subtitle": "Logging, terminal configuration, and web search"
   },
   "webSearch": {
     "title": "Web Search",

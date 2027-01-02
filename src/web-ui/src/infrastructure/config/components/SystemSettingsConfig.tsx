@@ -10,7 +10,6 @@ import {
   ConfigPageRow,
 } from './common';
 import {
-  BasicsLaunchAtLoginSection,
   BasicsLoggingSection,
   BasicsTerminalSection,
 } from './BasicsConfig';
@@ -135,7 +134,6 @@ const SystemSettingsConfig: React.FC = () => {
     <ConfigPageLayout className="ai00-x-basics-config">
       <ConfigPageHeader title={t('systemSettings.title')} subtitle={t('systemSettings.subtitle')} />
       <ConfigPageContent className="ai00-x-basics-config__content">
-        <BasicsLaunchAtLoginSection />
         <BasicsLoggingSection />
         <BasicsTerminalSection />
         <WebSearchSection />

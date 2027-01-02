@@ -2,12 +2,12 @@
   "title": "基础",
   "subtitle": "界面语言、主题、日志、终端与登录启动",
   "uiSettings": {
-    "title": "界面设置",
-    "subtitle": "语言、主题外观、字体与通知"
+    "title": "启动与外观",
+    "subtitle": "自动启动、语言、皮肤、字体与通知"
   },
   "systemSettings": {
     "title": "系统设置",
-    "subtitle": "开机启动、日志级别与终端配置"
+    "subtitle": "日志级别、终端配置与网页搜索"
   },
   "webSearch": {
     "title": "网页搜索",
@@ -79,11 +79,11 @@
   },
   "launchAtLogin": {
     "sections": {
-      "title": "登录时启动",
-      "hint": "登录本用户后是否自动运行 Ai00-X"
+      "title": "自动启动",
+      "hint": "仅对当前系统用户生效"
     },
-    "toggleLabel": "开机自动启动",
-    "toggleDescription": "登录系统后自动启动 Ai00-X；具体表现因操作系统而异。",
+    "toggleLabel": "随系统启动 Ai00-X",
+    "toggleDescription": "登录系统后自动打开 Ai00-X 桌面。",
     "messages": {
       "loading": "加载中…",
       "loadFailed": "无法读取开机启动设置",

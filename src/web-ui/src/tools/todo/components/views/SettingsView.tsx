@@ -1,25 +1,9 @@
-/**
- * SettingsView — 策窗口「设」视图：系统设置（自 task 窗口设置中心迁移）。
- *
- * 竖列二级导航（分组：模型/咒法/基础）+ 右侧内容区；内容组件与 task 窗口
- * SettingsScene 同源（getSettingsTabContent），选中态为本视图本地 UI 态，
- * 不写 settingsStore（与 task 窗口设置页互不干扰，数据本体同源全局生效）。
- * ui（主题外观）归「美」视图，不在此处。
- */
-import React, { useState } from 'react';
+/** Dock 打开的桌面设置窗口，与工作台共用配置组件。 */
+import React, { useEffect, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import {
-  Activity,
-  Bot,
-  Cpu,
-  Hand,
-  Layers,
-  Mic,
-  Settings2,
-  Sparkles,
-  Terminal,
-  Volume2,
-} from 'lucide-react';
+import { DESKTOP_CATEGORIES, isDesktopTab } from '@/app/scenes/settings/settingsConfig';
+import { DESKTOP_SETTINGS_TAB } from '@/app/scenes/settings/openDesktopSettings';
+import { subscribeWindowMessage, takePendingIntents } from '@/infrastructure/windows/windowBus';
 import { useI18n } from '@/infrastructure/i18n';
 import type { ConfigTab } from '@/app/scenes/settings/settingsConfig';
 import { getSettingsTabContent } from '@/app/scenes/settings/settingsContent';
@@ -73,45 +57,23 @@ export const SecondaryNavLayout: React.FC<{
   );
 };
 
-/** 「设」二级导航分组：模型 / 咒法 / 基础（ui 归美）。 */
-const SETTINGS_GROUPS: SecondaryNavGroup[] = [
-  {
-    id: 'models',
-    nameKey: 'configCenter.categories.models',
-    items: [
-      { tab: 'models', labelKey: 'configCenter.tabs.taskModels', Icon: Cpu },
-      { tab: 'voice', labelKey: 'configCenter.tabs.voiceModels', Icon: Mic },
-      { tab: 'dsh-plugins', labelKey: 'configCenter.tabs.dshPlugins', Icon: Bot },
-    ],
-  },
-  {
-    id: 'island',
-    nameKey: 'configCenter.categories.island',
-    items: [
-      { tab: 'island-assistant', labelKey: 'configCenter.tabs.islandAssistant', Icon: Sparkles },
-      { tab: 'island-diagnostics', labelKey: 'configCenter.tabs.islandDiagnostics', Icon: Activity },
-    ],
-  },
-  {
-    id: 'spells',
-    nameKey: 'configCenter.categories.spells',
-    items: [
-      { tab: 'gesture-config', labelKey: 'configCenter.tabs.gestureConfig', Icon: Hand },
-      { tab: 'gesture-templates', labelKey: 'configCenter.tabs.gestureTemplates', Icon: Layers },
-      { tab: 'gesture-actions', labelKey: 'configCenter.tabs.gestureActions', Icon: Settings2 },
-    ],
-  },
-  {
-    id: 'basic',
-    nameKey: 'configCenter.categories.basic',
-    items: [
-      { tab: 'system', labelKey: 'configCenter.tabs.system', Icon: Terminal },
-      { tab: 'voice-settings', labelKey: 'configCenter.tabs.voiceSettings', Icon: Volume2 },
-    ],
-  },
-];
+const groups = DESKTOP_CATEGORIES.map(({ id, nameKey, tabs }) => ({
+  id, nameKey,
+  items: tabs.map(({ id: tab, labelKey, icon: Icon }) => ({ tab, labelKey, Icon })),
+})).sort((a, b) => Number(b.id === 'basic') - Number(a.id === 'basic'));
 
 export const SettingsView: React.FC = () => {
-  const [active, setActive] = useState<ConfigTab>('models');
-  return <SecondaryNavLayout groups={SETTINGS_GROUPS} active={active} onSelect={setActive} />;
+  const [active, setActive] = useState<ConfigTab>('ui');
+  useEffect(() => {
+    const select = (tab: unknown) => {
+      if (typeof tab === 'string' && isDesktopTab(tab)) setActive(tab);
+    };
+    select(takePendingIntents<string>(DESKTOP_SETTINGS_TAB)[0]);
+    return subscribeWindowMessage(message => {
+      if (message.type !== DESKTOP_SETTINGS_TAB) return;
+      takePendingIntents(DESKTOP_SETTINGS_TAB);
+      select(message.payload);
+    });
+  }, []);
+  return <SecondaryNavLayout groups={groups} active={active} onSelect={setActive} />;
 };

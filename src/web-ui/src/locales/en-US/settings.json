@@ -9,8 +9,8 @@
     "searchClear": "Clear search",
     "beta": "Beta",
     "tabDescriptions": {
-      "ui": "Interface language, theme, fonts, and notification preferences.",
-      "system": "Launch at login, logging level, and default terminal shell.",
+      "ui": "Launch at login, language, theme, fonts, and notifications.",
+      "system": "Logging, default terminal shell, and web search.",
       "voiceSettings": "Audio input/output devices and voice input trigger parameters.",
       "basics": "Language, theme, logging, terminal shell, and launch at login.",
       "taskModels": "AI text models, API keys, providers, and proxy.",
@@ -47,7 +47,7 @@
       "capabilityExchange": "Capability Aid"
     },
     "tabs": {
-      "ui": "UI Settings",
+      "ui": "Startup and appearance",
       "system": "System Settings",
       "voiceSettings": "Voice Settings",
       "basics": "Basics",
