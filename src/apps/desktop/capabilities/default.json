@@ -39,6 +39,7 @@
     "core:webview:allow-webview-hide",
     "core:webview:allow-webview-close",
     "core:window:allow-set-ignore-cursor-events",
+    "core:window:allow-set-progress-bar",
     "core:window:allow-create",
     "core:window:allow-set-focus",
     "core:window:allow-set-fullscreen",

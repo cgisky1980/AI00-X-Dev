@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newTabOpensHome: false,
   indexExclude: [],
   customCommands: [],
+  homeHidden: [],
   shortcuts: {},
 };
 

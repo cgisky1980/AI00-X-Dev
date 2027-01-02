@@ -77,6 +77,7 @@ export interface Settings {
   newTabOpensHome: boolean;
   indexExclude: string[];
   customCommands: CustomCommand[];
+  homeHidden: string[];
   shortcuts: Record<string, string[]>;
 }
 

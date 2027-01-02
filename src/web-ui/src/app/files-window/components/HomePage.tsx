@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Download,
+  EyeOff,
   FileText,
   Folder,
   HardDrive,
@@ -30,6 +31,8 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
   const { t } = useI18n('files-window');
   const favorites = useFilesWindowStore((state) => state.favorites);
   const recent = useFilesWindowStore((state) => state.recent);
+  const hidden = useFilesWindowStore((state) => state.settings.homeHidden ?? []);
+  const updateSettings = useFilesWindowStore((state) => state.updateSettings);
   const [places, setPlaces] = useState<PlaceInfo[]>([]);
   const [drives, setDrives] = useState<FbDrive[]>([]);
 
@@ -51,11 +54,44 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
     };
   }, []);
 
+  const section = (key: string, titleKey: string, body: ReactNode) => {
+    if (hidden.includes(key)) return null;
+    return (
+      <section key={key} className="fb-home__section">
+        <h3 className="fb-home__head">
+          <span>{t(titleKey)}</span>
+          <button
+            type="button"
+            className="fb-iconbtn fb-home__hide"
+            title={t('home.hideSection')}
+            aria-label={t('home.hideSection')}
+            onClick={() => updateSettings({ homeHidden: [...hidden, key] })}
+          >
+            <EyeOff size={13} />
+          </button>
+        </h3>
+        {body}
+      </section>
+    );
+  };
+
   return (
     <div className="fb-home">
-      <section className="fb-home__section">
-        <h3>{t('home.favorites')}</h3>
-        {favorites.length === 0 ? (
+      {hidden.length > 0 && (
+        <div className="fb-home__toolbar">
+          <button
+            type="button"
+            className="fb-linkbtn"
+            onClick={() => updateSettings({ homeHidden: [] })}
+          >
+            {t('home.showHidden')}
+          </button>
+        </div>
+      )}
+      {section(
+        'favorites',
+        'home.favorites',
+        favorites.length === 0 ? (
           <p className="fb-home__empty">{t('home.empty')}</p>
         ) : (
           <div className="fb-home__grid">
@@ -73,11 +109,12 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
               </button>
             ))}
           </div>
-        )}
-      </section>
+        )
+      )}
 
-      <section className="fb-home__section">
-        <h3>{t('home.places')}</h3>
+      {section(
+        'places',
+        'home.places',
         <div className="fb-home__grid">
           {places.map((place) => {
             const Icon = PLACE_ICONS[place.id];
@@ -96,14 +133,16 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
             );
           })}
         </div>
-      </section>
+      )}
 
-      <section className="fb-home__section">
-        <h3>{t('home.drives')}</h3>
+      {section(
+        'drives',
+        'home.drives',
         <div className="fb-home__grid">
           {drives.map((drive) => {
             const used = drive.totalBytes > 0 ? drive.totalBytes - drive.freeBytes : 0;
-            const percent = drive.totalBytes > 0 ? Math.min(100, Math.round((used / drive.totalBytes) * 100)) : 0;
+            const percent =
+              drive.totalBytes > 0 ? Math.min(100, Math.round((used / drive.totalBytes) * 100)) : 0;
             return (
               <button
                 key={drive.path}
@@ -121,7 +160,10 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
                       <span className="fb-drive__fill" style={{ width: `${percent}%` }} />
                     </span>
                     <small className="fb-home__path fb-data">
-                      {t('driveFree', { free: formatBytes(drive.freeBytes), total: formatBytes(drive.totalBytes) })}
+                      {t('driveFree', {
+                        free: formatBytes(drive.freeBytes),
+                        total: formatBytes(drive.totalBytes),
+                      })}
                     </small>
                   </>
                 )}
@@ -129,11 +171,12 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
             );
           })}
         </div>
-      </section>
+      )}
 
-      <section className="fb-home__section">
-        <h3>{t('home.recent')}</h3>
-        {recent.length === 0 ? (
+      {section(
+        'recent',
+        'home.recent',
+        recent.length === 0 ? (
           <p className="fb-home__empty">{t('home.recentEmpty')}</p>
         ) : (
           <div className="fb-home__recent">
@@ -150,8 +193,8 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
               </button>
             ))}
           </div>
-        )}
-      </section>
+        )
+      )}
     </div>
   );
 }

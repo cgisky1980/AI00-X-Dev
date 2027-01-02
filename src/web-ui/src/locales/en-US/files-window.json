@@ -149,7 +149,9 @@
     "drives": "Drives",
     "places": "Places",
     "empty": "No favorites yet. Use “Favorite current folder” or the star in the sidebar.",
-    "recentEmpty": "No recent locations yet"
+    "recentEmpty": "No recent locations yet",
+    "hideSection": "Hide this section",
+    "showHidden": "Show all sections"
   },
   "columns": {
     "name": "Name",

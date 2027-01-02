@@ -1784,6 +1784,27 @@
   font-weight: 600;
 }
 
+.fb-home__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-gap-2);
+}
+
+.fb-home__hide {
+  opacity: 0;
+}
+
+.fb-home__section:hover .fb-home__hide,
+.fb-home__hide:focus-visible {
+  opacity: 1;
+}
+
+.fb-home__toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .fb-home__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));

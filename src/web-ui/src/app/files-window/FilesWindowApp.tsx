@@ -38,6 +38,7 @@ export default function FilesWindowApp() {
   const activeSide = useFilesWindowStore((state) => state.activeSide);
   const settings = useFilesWindowStore((state) => state.settings);
   const dialog = useFilesWindowStore((state) => state.dialog);
+  const ops = useFilesWindowStore((state) => state.ops);
   const closeDialog = useFilesWindowStore((state) => state.closeDialog);
 
   const archive = useArchiveJobs({
@@ -176,6 +177,48 @@ export default function FilesWindowApp() {
       offs.forEach((off) => off());
     };
   }, []);
+
+  // 任务栏进度条：跟随文件操作队列汇总进度，队列清空后隐藏
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { getCurrentWindow, ProgressBarStatus } = await import('@tauri-apps/api/window');
+        if (cancelled) return;
+        const win = getCurrentWindow();
+        if (ops.length === 0) {
+          await win.setProgressBar({ status: ProgressBarStatus.None });
+          return;
+        }
+        let total = 0;
+        let done = 0;
+        for (const op of ops) {
+          if (op.totalBytes > 0) {
+            total += op.totalBytes;
+            done += op.doneBytes;
+          } else {
+            total += op.totalFiles;
+            done += op.doneFiles;
+          }
+        }
+        if (total <= 0) {
+          await win.setProgressBar({ status: ProgressBarStatus.Indeterminate });
+          return;
+        }
+        const paused = ops.every((op) => op.paused);
+        const progress = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+        await win.setProgressBar({
+          status: paused ? ProgressBarStatus.Paused : ProgressBarStatus.Normal,
+          progress,
+        });
+      } catch {
+        // 权限或非 Tauri 环境下忽略任务栏进度
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ops]);
 
   // 全局快捷键（命令表驱动）
   useEffect(() => {

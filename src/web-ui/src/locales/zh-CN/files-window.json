@@ -149,7 +149,9 @@
     "drives": "驱动器",
     "places": "常用位置",
     "empty": "还没有收藏，点击“收藏当前文件夹”或侧栏星标添加。",
-    "recentEmpty": "还没有访问记录"
+    "recentEmpty": "还没有访问记录",
+    "hideSection": "隐藏此区块",
+    "showHidden": "显示全部区块"
   },
   "columns": {
     "name": "名称",
