@@ -53,6 +53,7 @@ import { initTodoWindowSync } from '@/tools/todo/sync/todoWindowSync';
 import { useTodoStore } from '@/tools/todo/store/todoStore';
 import { NotificationContainer } from '@/shared/notification-system';
 import { addFileMentionToChat } from '@/shared/utils/chatContext';
+import { requestChatPrefill } from '@/shared/utils/chatPrefill';
 import './WorkbenchWindowApp.scss';
 
 /** 窄窗口断点：低于它 AI 区以浮层形式出现（与样式表保持一致）。 */
@@ -159,6 +160,32 @@ const WorkbenchWindowApp: React.FC = () => {
       if (message.type !== 'workbench:add-context') return;
       apply(message.payload as AddContextIntent | undefined);
       takePendingIntents<AddContextIntent>('workbench:add-context');
+    });
+  }, []);
+
+  // 文件管理器 → 工作台「问 AI」：把选中项加入对话上下文并预填提问（双时序：pending + 广播）。
+  useEffect(() => {
+    interface AskAiIntent {
+      items?: { path: string; name: string; isDirectory: boolean }[];
+      prompt?: string;
+    }
+    const apply = (intent: AskAiIntent | undefined): void => {
+      const items = intent?.items ?? [];
+      const prompt = intent?.prompt?.trim() ?? '';
+      if (items.length === 0 && !prompt) return;
+      setChatVisible(true);
+      writeFlag(CHAT_KEY, true);
+      for (const item of items) {
+        addFileMentionToChat({ path: item.path, name: item.name, isDirectory: item.isDirectory });
+      }
+      if (prompt) requestChatPrefill(prompt);
+    };
+    const pending = takePendingIntents<AskAiIntent>('workbench:ask-ai');
+    if (pending[0]) apply(pending[0]);
+    return subscribeWindowMessage((message) => {
+      if (message.type !== 'workbench:ask-ai') return;
+      apply(message.payload as AskAiIntent | undefined);
+      takePendingIntents<AskAiIntent>('workbench:ask-ai');
     });
   }, []);
 

@@ -77,6 +77,9 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
       <ContextMenuItem onSelect={() => void actions.addSelectionToChat()}>
         {t('toolbar.addToChat')}
       </ContextMenuItem>
+      <ContextMenuItem onSelect={() => void actions.askAi()}>
+        {t('toolbar.askAi')}
+      </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => actions.copySelection(true)}>{t('toolbar.cut')}</ContextMenuItem>
       <ContextMenuItem onSelect={() => actions.copySelection(false)}>{t('toolbar.copy')}</ContextMenuItem>

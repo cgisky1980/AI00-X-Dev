@@ -90,6 +90,7 @@ export const COMMANDS: CommandDef[] = [
   { id: 'syncPanes', titleKey: 'commands.syncPanes', defaultKeys: [], run: () => actions.toggleSyncPanes() },
   { id: 'comparePanes', titleKey: 'commands.comparePanes', defaultKeys: [], run: () => actions.toggleComparePanes() },
   { id: 'addToChat', titleKey: 'commands.addToChat', defaultKeys: [], run: () => actions.addSelectionToChat() },
+  { id: 'askAi', titleKey: 'commands.askAi', defaultKeys: [], run: () => actions.askAi() },
   { id: 'viewPhotos', titleKey: 'commands.viewPhotos', defaultKeys: ['Ctrl+Shift+9'], run: () => actions.setActiveView('photos') },
   { id: 'viewColumns', titleKey: 'commands.viewColumns', defaultKeys: ['Ctrl+Shift+7'], run: () => actions.setActiveView('columns') },
   { id: 'globalSearch', titleKey: 'commands.globalSearch', defaultKeys: ['Ctrl+K'], run: () => actions.openGlobalSearch() },

@@ -542,6 +542,29 @@ export async function addSelectionToChat(): Promise<void> {
   }
 }
 
+/** AI 原生入口：把选中项加入工作台对话并预填提问。 */
+export async function askAi(): Promise<void> {
+  const targets = paneTargetEntries();
+  if (targets.length === 0) return;
+  const items = targets.map((entry) => ({
+    path: entry.path,
+    name: entry.name,
+    isDirectory: entry.isDirectory,
+  }));
+  const prompt =
+    targets.length === 1
+      ? tr('ai.askPromptSingle', { name: targets[0].name })
+      : tr('ai.askPromptMulti', { count: targets.length });
+  queueWindowIntent('workbench:ask-ai', { items, prompt }, 120_000);
+  publishWindowMessage('workbench:ask-ai', { items, prompt });
+  try {
+    await fbApi.openWorkbenchWindow();
+    toastSuccess(tr('toast.askedAi'));
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
 export function openSelectionInNewTab(): void {
   const target = paneTargetEntries()[0];
   if (!target) return;

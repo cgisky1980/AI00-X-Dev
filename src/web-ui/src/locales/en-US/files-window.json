@@ -78,6 +78,7 @@
       "columns": "Columns"
     },
     "addToChat": "Add to chat",
+    "askAi": "Ask AI",
     "sort": "Sort",
     "sortBy": {
       "name": "Name",
@@ -316,6 +317,7 @@
     "exists": "An item with that name already exists",
     "existsSuggestion": "An item with that name exists. Rename to “{{name}}”?",
     "addedToChat": "Added to chat context ({{count}} items)",
+    "askedAi": "Prompt prefilled in the workbench chat",
     "created": "Created",
     "renamed": "Renamed",
     "deleted": "Deleted",
@@ -385,6 +387,7 @@
     "comparePanes": "Compare folders",
     "renameTab": "Rename tab",
     "addToChat": "Add to chat",
+    "askAi": "Ask AI (prefill prompt)",
     "viewPhotos": "Photos view",
     "searchRecursive": "Search current folder recursively",
     "viewColumns": "Columns view",
@@ -449,5 +452,9 @@
     "emptyConfirmMessage": "Permanently delete all {{count}} items in the Recycle Bin? This cannot be undone.",
     "loadFailed": "Failed to read Recycle Bin: {{message}}",
     "openSystem": "Open system Recycle Bin"
+  },
+  "ai": {
+    "askPromptSingle": "Please analyze the file \"{{name}}\":",
+    "askPromptMulti": "Please analyze these {{count}} items:"
   }
 }

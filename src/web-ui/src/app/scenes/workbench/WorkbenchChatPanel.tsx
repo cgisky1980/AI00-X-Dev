@@ -13,7 +13,7 @@
  * 接线配方与 SessionChatPanel 同源（历史基线 + connectMux 实时流 →
  * foldEvents；审批/提问走 $events waterfall 应答）。
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, History, Plus } from 'lucide-react';
 import {
@@ -26,6 +26,7 @@ import {
 } from '@/component-library';
 import type { WorkbenchOpenSessionIntent } from '@/infrastructure/plugins/workbenchSession';
 import type { WorkbenchEntry } from '@/infrastructure/plugins/workbenchRegistry';
+import { consumeChatPrefill, onChatPrefill } from '@/shared/utils/chatPrefill';
 import { useWorkbenchSession } from './useWorkbenchSession';
 import { WorkbenchMessageStream } from './WorkbenchMessageStream';
 import { WorkbenchComposerDock } from './WorkbenchComposerDock';
@@ -123,6 +124,17 @@ export const WorkbenchChatPanel: React.FC<WorkbenchChatPanelProps> = ({
   });
   const { project, bound, binding, bindError, bindProject, taskRunning } = session;
   const { conversations, conversationCreating, conversationError } = session;
+  const { setDraft } = session;
+
+  // 文件管理器「问 AI」等外部入口预填提问（面板未挂载时先暂存，挂载后取走）
+  useEffect(() => {
+    const apply = (text: string) => {
+      setDraft((prev) => (prev.trim() ? `${prev}\n${text}` : text));
+    };
+    const initial = consumeChatPrefill();
+    if (initial) apply(initial);
+    return onChatPrefill(apply);
+  }, [setDraft]);
 
   // 插件页不可用：AI 区给出明确的不可用状态，不建立会话、不显示输入框
   // （外部会话不依赖插件页：仍可对话与应答审批）

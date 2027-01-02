@@ -78,6 +78,7 @@
       "columns": "分栏"
     },
     "addToChat": "添加到对话",
+    "askAi": "问 AI",
     "sort": "排序",
     "sortBy": {
       "name": "名称",
@@ -316,6 +317,7 @@
     "exists": "目标已存在同名项目",
     "existsSuggestion": "目标已存在同名项目，是否改名为「{{name}}」？",
     "addedToChat": "已添加到对话上下文（{{count}} 项）",
+    "askedAi": "已在工作台对话预填提问",
     "created": "已创建",
     "renamed": "已重命名",
     "deleted": "已删除",
@@ -385,6 +387,7 @@
     "comparePanes": "比较文件夹",
     "renameTab": "重命名标签页",
     "addToChat": "添加到对话",
+    "askAi": "问 AI（预填提问）",
     "viewPhotos": "照片视图",
     "searchRecursive": "递归搜索当前文件夹",
     "viewColumns": "分栏视图",
@@ -449,5 +452,9 @@
     "emptyConfirmMessage": "确定要永久删除回收站中的全部 {{count}} 个项目吗？此操作无法撤销。",
     "loadFailed": "读取回收站失败：{{message}}",
     "openSystem": "在系统回收站中打开"
+  },
+  "ai": {
+    "askPromptSingle": "请分析文件「{{name}}」：",
+    "askPromptMulti": "请分析以下 {{count}} 个项目："
   }
 }
