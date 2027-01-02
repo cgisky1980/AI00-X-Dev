@@ -1,4 +1,5 @@
 import { Check, Loader2, TriangleAlert } from 'lucide-react';
+import { Button } from '@ai00-x/design-system';
 import { AvatarProfileSetup } from '@/components/AvatarProfileSetup';
 import type { MemberProfileV1Response } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -91,7 +92,9 @@ export function OnboardingPanel({
                 <span className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{t('avatarProfile.unavailable')}</span>
               )}
             </div>
-            {entering ? (
+            {progressInfo.failed ? (
+              <Button variant="outline" onClick={() => window.location.reload()}>{t('retry')}</Button>
+            ) : entering ? (
               <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--color-accent-500)' }}>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 {t('homeOpenMainApp')}

@@ -103,12 +103,12 @@ pub async fn check_app_update(
     latest(&app).await
 }
 
-pub async fn install_app_update(
+pub async fn download_app_update(
     app: AppHandle,
     mut update: tauri_plugin_updater::Update,
-) -> Result<(), String> {
+) -> Result<(tauri_plugin_updater::Update, Vec<u8>), String> {
     log::info!(
-        "[updater] installing update {} (current {})",
+        "[updater] downloading update {} (current {})",
         update.version,
         update.current_version
     );
@@ -138,8 +138,7 @@ pub async fn install_app_update(
             )
             .await
         {
-            update.install(bytes).map_err(|e| format!("install: {e}"))?;
-            app.restart()
+            return Ok((update, bytes));
         }
     }
     Err("No valid signed installer available".into())

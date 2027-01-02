@@ -299,6 +299,11 @@ async fn entry_state(key: &str, entry: &ResourceEntry, local: &LocalState) -> St
     let state = match entry.kind.as_str() {
         "zip" => {
             let path = dir.join(&entry.file);
+            if matches!(entry.file.as_str(), "main.zip" | "underlay.zip")
+                && !valid_desktop_zip(&path)
+            {
+                return "missing".into();
+            }
             match std::fs::metadata(&path) {
                 Ok(m) if m.len() == entry.size => match local.installed.get(key) {
                     Some(sha) if sha == &entry.sha256 => "ok".into(),
@@ -349,6 +354,30 @@ async fn entry_state(key: &str, entry: &ResourceEntry, local: &LocalState) -> St
         }
     };
     state
+}
+
+pub(crate) fn valid_desktop_zip(path: &std::path::Path) -> bool {
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let Ok(mut archive) = zip::ZipArchive::new(file) else {
+        return false;
+    };
+    let Ok(mut index) = archive.by_name("index.html") else {
+        return false;
+    };
+    matches!(std::io::copy(&mut index, &mut std::io::sink()), Ok(n) if n > 0)
+}
+
+#[tauri::command]
+pub async fn desktop_resources_ready() -> Result<bool, String> {
+    if cfg!(debug_assertions) {
+        return Ok(true);
+    }
+    let dir = exe_dir()?;
+    Ok(["main.zip", "underlay.zip"]
+        .iter()
+        .all(|name| valid_desktop_zip(&dir.join(name))))
 }
 
 /// 启动期清单拉取的总体预算：多条候选 URL 逐条重试，最坏情况会把加载页

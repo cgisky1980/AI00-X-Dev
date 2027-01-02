@@ -6,7 +6,6 @@ import { setLoggedInPair, getCurrentUser, logout, downloadProfile } from "@/lib/
 import { authApi, DeviceBindError, DEVICE_BIND_ERROR_CODES, getMyProfile } from "@/lib/api";
 import { tokenManager } from "@/lib/tokenManager";
 import { useI18n } from "@/lib/i18n";
-import { storage } from "@/lib/storage";
 import { BrandMark } from "@ai00-x/design-system/react";
 
 type Mode = "login" | "register" | "success";
@@ -87,8 +86,6 @@ export function LoginPage() {
       if (!token) {
         throw new Error("no valid access token");
       }
-      // 标记本次会话已通过登录，通知 AuthProvider 设置 isLoggedIn=true
-      await storage.set("login_passed", "1");
       window.dispatchEvent(new CustomEvent("ai00-login-success"));
       navigate("/");
     } catch (e) {
@@ -127,8 +124,6 @@ export function LoginPage() {
     await setLoggedInPair(username, accessToken, refreshToken, planTier, memberId);
     setLoggedInUser(username);
     setMode("success");
-    // 标记本次会话已通过登录验证
-    await storage.set("login_passed", "1");
     window.dispatchEvent(new CustomEvent("ai00-login-success"));
 
     // 后台拉取服务端 profile（新设备恢复配置，非阻塞，失败不影响登录）

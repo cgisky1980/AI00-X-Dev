@@ -1,4 +1,26 @@
 use super::*;
+
+#[test]
+fn desktop_needs_readable_entry_before_silent_start() {
+    use crate::resource_manager::valid_desktop_zip;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("main.zip");
+    assert!(!valid_desktop_zip(&path));
+    fs::write(&path, b"broken").unwrap();
+    assert!(!valid_desktop_zip(&path));
+    for (entry, content, expected) in [
+        ("other.html", "ok", false),
+        ("index.html", "", false),
+        ("index.html", "ok", true),
+    ] {
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        zip.start_file(entry, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+        drop(zip.finish().unwrap());
+        assert_eq!(valid_desktop_zip(&path), expected);
+    }
+}
 use serde_json::json;
 use sha2::{Digest, Sha256};
 #[test]

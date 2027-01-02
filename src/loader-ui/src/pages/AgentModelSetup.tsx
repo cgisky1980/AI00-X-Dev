@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -33,6 +34,10 @@ export function AgentModelSetup({ onReady }: { onReady: () => void }) {
     });
     return () => { cancelled = true; };
   }, [attempt, onReady]);
+
+  useEffect(() => {
+    if (setup || error) void getCurrentWindow().show();
+  }, [setup, error]);
 
   async function confirm() {
     setProgress(0);

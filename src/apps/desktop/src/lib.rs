@@ -311,26 +311,15 @@ pub async fn run() {
                     log::warn!("[setup] bundled skills sync failed: {e}");
                 }
             });
-            // Loader 窗口统一从内嵌 salvo 服务器加载（与正式环境一致，走目录/zip 服务），
-            // 不再依赖 dev 模式的 Vite dev server，避免 dev/正式运行环境偏差。
-            // 服务器已在 tauri::Builder 之前完成端口绑定，隐藏窗口的首次加载不会再落到
-            // WebView 的连接错误页；这里只等监听可连通并留出首帧绘制时间后显示窗口。
+            // 登录、引导和修复由前端主动显示。WebView 加载失败时避免一直隐藏。
             {
                 let handle = app_handle.clone();
-                let loader_url = format!(
-                    "http://{}:{}/",
-                    ai00_x_core::service::config::server_endpoints::LOCAL_HOST,
-                    ai00_x_core::service::config::server_endpoints::LOCAL_EMBEDDED_SERVER_PORT
-                );
                 std::thread::spawn(move || {
-                    if !server::wait_until_ready(std::time::Duration::from_secs(10)) {
-                        log::warn!("[loader-window] embedded server did not accept connections in time");
+                    if server::wait_until_ready(std::time::Duration::from_secs(10)) {
+                        std::thread::sleep(std::time::Duration::from_secs(15));
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(200));
                     if let Some(loader) = handle.get_webview_window("loader") {
                         let _ = loader.show();
-                        let _ = loader.set_focus();
-                        log::info!("[loader-window] shown from {}", loader_url);
                     }
                 });
             }
@@ -676,7 +665,10 @@ pub async fn run() {
             island_telemetry::island_cua_evolve,
             island_telemetry::island_cua_rollback,
             island_telemetry::island_cua_verify_release,
-            components::loader_updates,
+            components::desktop_updates,
+            components::start_desktop_services,
+            components::prepare_desktop_engine,
+            resource_manager::desktop_resources_ready,
             island_telemetry::island_cua_recent_samples,
             island_telemetry::island_cua_revoke_sample,
             browser_state::island_browser_state_bind,

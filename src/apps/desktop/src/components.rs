@@ -317,7 +317,7 @@ async fn runtime_update(kind: &str, app: &tauri::AppHandle) -> Result<bool, Stri
     let base = root(kind);
     let mut s = read(&base).map_err(|e| e.to_string())?;
     if s.pending.is_some() || s.trial {
-        return Ok(false);
+        return Ok(s.pending.is_some());
     }
     let idx = channels::index(kind).await?;
     let next = contract(kind, &idx.data).map_err(|e| e.to_string())?;
@@ -362,25 +362,117 @@ pub fn progress(app: &tauri::AppHandle, kind: &str, percent: u64) {
     let _ = app.emit_to("loader", "loader-transfer", (kind, percent));
 }
 
+// A first installation needs a usable engine before the model picker can run.
 #[tauri::command]
-pub async fn loader_updates(
+pub async fn prepare_desktop_engine(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
-) -> Result<bool, String> {
-    use crate::api::update_api;
+) -> Result<(), String> {
     if window.label() != "loader" {
         return Err("loader only".into());
     }
-    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let _lock = LOCK.lock().await;
-    if DONE.swap(true, std::sync::atomic::Ordering::AcqRel) {
-        return Ok(false);
+    if !supported()
+        || overridden("engine")
+        || crate::llama_server_manager::find_engine_exe().is_some()
+    {
+        return Ok(());
     }
-    let (desktop, engine, dsh, jev) = tokio::join!(
-        update_api::check_app_update(app.clone()),
+    window.show().map_err(|e| e.to_string())?;
+    let _lock = LOCK.lock().await;
+    runtime_update("engine", &app).await?;
+    select("engine").map_err(|e| e.to_string())
+}
+
+async fn voice_startup(app: tauri::AppHandle, skip: bool) -> Result<(), String> {
+    use crate::model_init;
+    if !skip {
+        match model_init::check_model_updates().await {
+            Ok(result) => {
+                for model in result.updates {
+                    let Ok(id) = model_init::download_model(model).await else {
+                        continue;
+                    };
+                    while let Ok(Some(task)) = model_init::get_download_progress(id.clone()).await {
+                        if !matches!(task.status.as_str(), "Downloading" | "Pending") {
+                            break;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    }
+                }
+            }
+            Err(e) => log::warn!("model check: {e}"),
+        }
+    }
+    let path = model_init::get_models_dir_path()?.join("asr");
+    if let Err(e) =
+        model_init::init_asr_engine(path.to_string_lossy().into_owned(), app.clone()).await
+    {
+        log::warn!("ASR: {e}");
+    }
+    crate::api::voice_api::start_global_voice_input_service(app).await
+}
+
+#[tauri::command]
+pub fn start_desktop_services(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    dev: bool,
+    skip_models: bool,
+) -> Result<(), String> {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if window.label() != "loader" {
+        return Err("loader only".into());
+    }
+    if STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return Ok(());
+    }
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = crate::model_init::init_all_runtimes_cmd().await {
+            log::warn!("runtimes: {e}");
+        }
+        if let Err(e) = voice_startup(handle, dev || skip_models).await {
+            log::warn!("voice startup: {e}");
+        }
+    });
+    if !dev && !cfg!(debug_assertions) {
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = check_updates(app).await {
+                log::warn!("desktop updates: {e}");
+            }
+        });
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn desktop_updates(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<String, String> {
+    if !matches!(window.label(), "overlay" | "workbench" | "settings") {
+        return Err("desktop only".into());
+    }
+    check_updates(app).await
+}
+
+async fn check_updates(app: tauri::AppHandle) -> Result<String, String> {
+    use crate::api::update_api;
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let _lock = LOCK.try_lock().map_err(|_| "正在检查更新")?;
+    let (desktop, engine, dsh, jev, resources) = tokio::join!(
+        async {
+            match update_api::check_app_update(app.clone()).await? {
+                Some(info) => update_api::download_app_update(app.clone(), info)
+                    .await
+                    .map(Some),
+                None => Ok::<_, String>(None),
+            }
+        },
         runtime_update("engine", &app),
         runtime_update("dsh", &app),
-        crate::jev::update::jev_model_update(&app)
+        crate::jev::update::jev_model_update(&app),
+        crate::resource_manager::resources_download_all()
     );
     let mut failed = false;
     let mut restart = false;
@@ -392,32 +484,61 @@ pub async fn loader_updates(
                     || e.contains("已是当前版本")
                     || e.contains("override active") => {}
             Err(e) => {
-                log::warn!("loader component: {e}");
-                failed = true
+                log::warn!("component: {e}");
+                failed = true;
             }
         }
     }
-    match desktop {
-        Ok(status) => {
-            if let Some(info) = status {
-                stage(&app, &format!("Ai00-X {}", info.version));
-                if let Err(e) = update_api::install_app_update(app.clone(), info).await {
-                    log::warn!("desktop update: {e}");
-                    failed = true
-                }
+    match resources {
+        Ok(items) => {
+            for item in items {
+                failed |= !item.ok;
+                restart |= item.ok;
             }
         }
         Err(e) => {
-            log::warn!("desktop check: {e}");
-            failed = true
+            log::warn!("resources: {e}");
+            failed = true;
         }
     }
-    if restart {
-        stage(&app, "restart");
-        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-        app.restart()
+    let installer = match desktop {
+        Ok(value) => value,
+        Err(e) => {
+            log::warn!("desktop update: {e}");
+            failed = true;
+            None
+        }
+    };
+    if restart || installer.is_some() {
+        let title = installer.as_ref().map_or_else(
+            || "桌面组件".to_owned(),
+            |(u, _)| format!("Ai00-X {}", u.version),
+        );
+        let confirm = app
+            .dialog()
+            .message(format!(
+                "{title} 已下载。请先保存工作，是否立即安装并重启 Ai00-X？"
+            ))
+            .title("Ai00-X")
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "安装并重启".into(),
+                "稍后".into(),
+            ))
+            .blocking_show();
+        if confirm {
+            if let Some((update, bytes)) = installer {
+                update
+                    .install(bytes)
+                    .map_err(|e| format!("安装失败: {e}"))?;
+            }
+            app.restart()
+        }
+        return Ok("已推迟重启".into());
     }
-    Ok(failed)
+    if failed {
+        return Err("部分更新检查或下载失败，请稍后重试".into());
+    }
+    Ok("已是最新版本".into())
 }
 
 #[cfg(test)]

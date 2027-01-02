@@ -1,41 +1,14 @@
 import { hasSvgAvatar } from 'aa-avatar-editor/svg';
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { isAuthenticated } from "@/lib/auth";
 import { getMyProfile, type MemberProfileV1Response } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { storage } from "@/lib/storage";
 import { AgentModelSetup } from "@/pages/AgentModelSetup";
 import { OnboardingPanel } from "@/pages/OnboardingPanel";
 
-// 仅跳过语音和 GUI 资源检查。本地对话模型在所有构建中单独检查。
-const SKIP_MODEL_CHECK =
-  import.meta.env.DEV || localStorage.getItem('ai00x.skipModelCheck') === '1';
-
 type StartupState = "booting" | "ready" | "failed";
-
-interface ModelUpdateInfo {
-  component: string;
-  name: string;
-  downloadUrl: string;
-  url: string;
-}
-
-interface CheckResult {
-  has_update: boolean;
-  updates: ModelUpdateInfo[];
-}
-
-interface DownloadTask {
-  task_id: string;
-  status: string;
-  progress: number;
-  total: number;
-  error?: string;
-}
 
 interface ResourceStatus {
   key: string;
@@ -65,12 +38,10 @@ interface ResourcesOverallProgress {
 }
 
 export function HomePage() {
-  const navigate = useNavigate();
   const { t } = useI18n();
   const [downloadStatus, setDownloadStatus] = useState(t("initBooting"));
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [startupState, setStartupState] = useState<StartupState>("booting");
-  const cancelledRef = useRef(false);
   const [modelReady, setModelReady] = useState(false);
   const markModelReady = useCallback(() => setModelReady(true), []);
   const initialized = startupState === "ready" && modelReady;
@@ -80,7 +51,6 @@ export function HomePage() {
   const [profile, setProfile] = useState<MemberProfileV1Response>();
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [profileError, setProfileError] = useState('');
-  const onboardingLoadedRef = useRef(false);
   const profileControllerRef = useRef<AbortController | undefined>(undefined);
 
   const loadProfile = useCallback(async () => {
@@ -164,70 +134,52 @@ export function HomePage() {
       });
     };
 
+    let stop: (() => void) | undefined;
     const openMainAndListen = async () => {
       try {
+        stop = await listen('close-loader', async () => {
+          if (cancelled) return;
+          stop?.();
+          openWorkbench();
+          await invoke("start_desktop_services", {
+            dev: import.meta.env.DEV,
+            skipModels: localStorage.getItem('ai00x.skipModelCheck') === '1',
+          }).catch(error => console.warn("Desktop startup:", error));
+          await getCurrentWindow().close();
+        });
+        if (cancelled) return stop();
         await invoke("open_overlay_force");
       } catch (e) {
-        console.warn("[HomePage] open_overlay_force failed:", e);
-      }
-      if (cancelled) return;
-
-      try {
-        const unlisten = await listen('close-loader', async () => {
-          unlisten();
-          openWorkbench();
-          try {
-            const currentWindow = await getCurrentWindow();
-            await currentWindow.close();
-          } catch {
-            // ignore
-          }
-        });
-      } catch {
-        setTimeout(async () => {
-          if (cancelled) return;
-          openWorkbench();
-          try {
-            const currentWindow = await getCurrentWindow();
-            await currentWindow.close();
-          } catch {
-            // ignore
-          }
-        }, 5000);
+        if (cancelled) return;
+        stop?.();
+        setStartupState("failed");
+        setDownloadStatus(String(e));
       }
     };
-    openMainAndListen();
-
-    return () => { cancelled = true; };
+    void openMainAndListen();
+    return () => { cancelled = true; stop?.(); };
   }, [entering, initialized, editMode]);
 
   useEffect(() => {
-    cancelledRef.current = false;
+    if (profileError || profile?.avatarSetupRequired || initFailed) {
+      void getCurrentWindow().show();
+    }
+  }, [profileError, profile, initFailed]);
 
+  useEffect(() => {
+    let disposed = false;
+    const cancelled = () => disposed;
     const runInit = async () => {
       try {
-        // 总是先到登录页（除非本次会话已通过登录验证）
-        // 这样已登录用户也会看到登录页的"免登录"入口，需要验证 token 后才能进入
-        const loginPassed = (await storage.get('login_passed')) === '1';
-        if (!loginPassed) {
-          navigate("/login");
+        if (disposed) return;
+        void loadProfile();
+        if (!import.meta.env.DEV) await invoke("prepare_desktop_engine");
+        if (import.meta.env.DEV || await invoke<boolean>("desktop_resources_ready")) {
+          if (!disposed) setStartupState("ready");
           return;
         }
-
-        const authed = await isAuthenticated();
-        if (!authed) {
-          navigate("/login");
-          return;
-        }
-
-        // 并行加载严格会员档案；失败时保持门禁关闭并提供重试。
-        if (!onboardingLoadedRef.current) {
-          onboardingLoadedRef.current = true;
-          void loadProfile();
-        }
-
-        const cancelled = () => cancelledRef.current;
-
+        if (disposed) return;
+        await getCurrentWindow().show();
         const setStatus = (status: string) => {
           if (!cancelled()) setDownloadStatus(status);
         };
@@ -238,61 +190,6 @@ export function HomePage() {
           }
         };
 
-        if (!import.meta.env.DEV && !cancelled()) {
-          setStatus(t("homeAutoUpdate"));
-          let unlisten: (() => void) | undefined;
-          let stopProgress: (() => void) | undefined;
-          let deferred = false;
-          try {
-            const transfers = new Map<string, string>();
-            const percentages = new Map<string, number>();
-            const label = (kind: string) => kind === "engine" ? "Ai00-X Engine" : kind === "dsh" ? "DSH" : kind;
-            const show = () => setStatus(Array.from(transfers.values()).join(" · "));
-            stopProgress = await listen<[string, number]>("loader-transfer", ({ payload: [kind, percent] }) => {
-              if (cancelled()) return;
-              transfers.set(kind, `${label(kind)} ${percent}%`);
-              show();
-              percentages.set(kind, percent);
-              setDownloadProgress(Math.round([...percentages.values()].reduce((sum, p) => sum + p, 0) / percentages.size));
-            }).catch(() => undefined);
-            unlisten = await listen<string>("loader-update", ({ payload }) => {
-              if (payload === "restart") return setStatus(t("homeUpdateRestart"));
-              if (payload.startsWith("unpack:")) {
-                const kind = payload.slice(7);
-                transfers.set(kind, `${label(kind)} · ${t("homeUnpack")}`);
-                show();
-              } else {
-                if (payload.startsWith("Ai00-X ")) {
-                  transfers.clear();
-                  percentages.clear();
-                  setDownloadProgress(0);
-                }
-                setStatus(payload);
-              }
-            }).catch(() => undefined);
-            deferred = await invoke<boolean>("loader_updates");
-          } catch (e) {
-            deferred = true;
-            warnInit(t("homeAutoUpdate"), e);
-          } finally {
-            unlisten?.();
-            stopProgress?.();
-            if (!cancelled()) setDownloadProgress(0);
-          }
-          if (cancelled()) return;
-          if (deferred) {
-            setStatus(t("homeUpdateDeferred"));
-            await new Promise(resolve => setTimeout(resolve, 1200));
-          }
-        }
-
-        // Step 0: Split-installer resources (main.zip / underlay.zip /
-        // sounds.zip / runtime-*.zip). The installer ships only the exe +
-        // loader.zip; everything else is fetched here on first run / update.
-        // All pending resources download in PARALLEL (ms/hf mirrors,
-        // throughput-probed host order) with one aggregate progress bar.
-        // Non-fatal: offline machines with resources already in place keep
-        // working (resources_check fails → skip).
         setStatus(t("homeResCheck"));
         try {
           const res = await invoke<ResourcesCheckResult>("resources_check");
@@ -352,145 +249,22 @@ export function HomePage() {
           warnInit(t("homeResCheck"), e);
         }
 
-        // Step 1: Check model updates
-        if (SKIP_MODEL_CHECK) {
-          console.log("[HomePage] dev mode: skip model check and download");
-          setStatus(t("homeInitRuntime"));
-        } else {
-          setStatus(t("homeVersionCheck"));
-          try {
-            const result = await invoke<CheckResult>("check_model_updates");
-
-            if (result && result.has_update && result.updates.length > 0) {
-              setStatus(t("homeStartDownload"));
-
-              for (const update of result.updates) {
-                if (cancelled()) return;
-
-                try {
-                  const taskId = await invoke<string>("download_model", {
-                    modelInfo: update,
-                  });
-
-                  let progress: DownloadTask | null = null;
-                  while (
-                    !cancelled() &&
-                    (progress === null ||
-                      progress.status === "Downloading" ||
-                      progress.status === "Pending")
-                  ) {
-                    await new Promise((resolve) => setTimeout(resolve, 1000));
-                    try {
-                      progress = await invoke<DownloadTask | null>(
-                        "get_download_progress",
-                        { taskId }
-                      );
-                      if (progress && progress.total > 0) {
-                        const pct = Math.round(
-                          (progress.progress / progress.total) * 100
-                        );
-                        if (!cancelled()) setDownloadProgress(pct);
-                        setStatus(
-                          `${t("homeDownloadingModel")} ${update.name} ${pct}%`
-                        );
-                      }
-                    } catch {
-                      break;
-                    }
-                  }
-
-                  if (progress && progress.status === "Failed") {
-                    warnInit(
-                      `${t("homeDownloadFailed")}: ${update.name}`,
-                      new Error(progress.error || progress.status)
-                    );
-                  }
-                } catch (e) {
-                  warnInit(`${t("homeDownloadFailed")}: ${update.name}`, e);
-                }
-              }
-
-              if (!cancelled()) {
-                setDownloadProgress(0);
-                setStatus(t("homeDownloadComplete"));
-              }
-            } else {
-              if (!cancelled()) {
-                setStatus(t("homeUpToDate"));
-              }
-            }
-          } catch (e) {
-            warnInit(t("homeVersionCheck"), e);
-          }
+        if (disposed) return;
+        if (!await invoke<boolean>("desktop_resources_ready")) {
+          throw new Error(t("homeResDownload"));
         }
-
-        if (cancelled()) return;
-
-        // Step 2: Initialize runtimes (self-developed ai00-engine sidecars)
-        setStatus(t("homeInitRuntime"));
-        try {
-          await invoke("init_all_runtimes_cmd");
-        } catch (e) {
-          warnInit(t("homeInitRuntime"), e);
-        }
-
-        // Step 3: Get exe directory + models directory
-        let exeDir = "";
-        let modelsDir = "";
-        try {
-          exeDir = await invoke<string>("get_exe_dir_cmd");
-        } catch (e) {
-          warnInit(t("homeInitRuntime"), e);
-        }
-        try {
-          // Respects AI00X_MODELS_DIR (dev → .ai00-x-dev/models), else exe_dir/models
-          modelsDir = await invoke<string>("get_models_dir_cmd");
-        } catch (e) {
-          warnInit(t("homeInitRuntime"), e);
-        }
-        if (!modelsDir) {
-          modelsDir = exeDir + "/models";
-        }
-
-        // Step 4: Initialize ASR engine
-        setStatus(t("homeInitAsr"));
-        try {
-          await invoke("init_asr_engine", {
-            modelDir: modelsDir + "/asr",
-          });
-        } catch (e) {
-          warnInit(t("homeInitAsr"), e);
-        }
-
-        // Step 5: Start global voice input service (non-fatal)
-        try {
-          await invoke("start_global_voice_input_service");
-        } catch (e) {
-          warnInit("start_global_voice_input_service", e);
-        }
-
-        // Step 6: 初始化完成。TTS / LLM / Embedding / AudioGen 不再在启动时
-        // 加载（首次使用时由 Rust 侧懒加载兜底自动拉起），启动只需 ASR +
-        // 模型检查下载，进主界面的等待大幅缩短。
-        // （不在此处打开主窗口，由独立 useEffect 在初始化完成 + 个人信息
-        // 已保存 两个条件都满足时才 open_overlay_force）
-        if (!cancelled()) {
-          setStatus(t("agentDetect"));
-          setDownloadProgress(0);
-          setStartupState("ready");
-        }
-      } catch {
-        if (!cancelledRef.current) {
-          // already handled by failInit
+        if (!disposed) setStartupState("ready");
+      } catch (error) {
+        if (!disposed) {
+          setStartupState("failed");
+          setDownloadStatus(String(error));
         }
       }
     };
-
-    runInit();
-    return () => {
-      cancelledRef.current = true;
-    };
-  }, [navigate, t, loadProfile]);
+    // StrictMode 会立即清理第一次 effect，延后至微任务避免重复初始化。
+    void Promise.resolve().then(runInit);
+    return () => { disposed = true; };
+  }, [t, loadProfile]);
 
   return (
     <div className="h-full min-h-0 w-full p-6">

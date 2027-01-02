@@ -447,6 +447,20 @@ const NotificationsSection: React.FC = () => {
 const AboutSection: React.FC<{ serverUrl: string }> = ({ serverUrl }) => {
   const { t } = useI18n();
   const version = getVersionInfo();
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState('');
+  const checkUpdates = async () => {
+    setChecking(true);
+    setResult('');
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      setResult(await invoke<string>('desktop_updates'));
+    } catch (error) {
+      setResult(String(error));
+    } finally {
+      setChecking(false);
+    }
+  };
 
   return (
     <div className="member-chat__settings-content">
@@ -459,6 +473,15 @@ const AboutSection: React.FC<{ serverUrl: string }> = ({ serverUrl }) => {
           <div className="member-chat__kv-row">
             <dt>{t('memberChat.appVersion', { defaultValue: '版本' })}</dt>
             <dd className="ds-data">{formatVersion(version.version, version.isDev)}</dd>
+          </div>
+          <div className="member-chat__kv-row">
+            <dt>{t('memberChat.updates', { defaultValue: '软件更新' })}</dt>
+            <dd>
+              <Button variant="secondary" size="small" disabled={checking} onClick={checkUpdates}>
+                {checking ? t('memberChat.checking', { defaultValue: '检查中…' }) : t('memberChat.checkUpdates', { defaultValue: '检查更新' })}
+              </Button>
+              <span role="status">{result}</span>
+            </dd>
           </div>
           <div className="member-chat__kv-row">
             <dt>{t('memberChat.server', { defaultValue: '服务器' })}</dt>
