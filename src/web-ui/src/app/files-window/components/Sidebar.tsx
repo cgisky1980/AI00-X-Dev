@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -80,6 +80,8 @@ export function Sidebar() {
   const startupWorkspaceId = useFilesWindowStore((state) => state.startupWorkspaceId);
   const settings = useFilesWindowStore((state) => state.settings);
   const collapsed = settings.sidebarCollapsed;
+  const [peek, setPeek] = useState(false);
+  const suppressPeekRef = useRef(false);
   const [places, setPlaces] = useState<PlaceInfo[]>([]);
   const [drives, setDrives] = useState<Awaited<ReturnType<typeof fbApi.drives>>>([]);
   const [drivesError, setDrivesError] = useState(false);
@@ -89,6 +91,10 @@ export function Sidebar() {
   const [wsEditingId, setWsEditingId] = useState<string | null>(null);
   const [wsEditingValue, setWsEditingValue] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!collapsed) setPeek(false);
+  }, [collapsed]);
 
   useEffect(() => {
     let live = true;
@@ -345,9 +351,20 @@ export function Sidebar() {
     );
   };
 
-  if (collapsed) {
+  if (collapsed && !peek) {
     return (
-      <nav className="fb-sidebar fb-sidebar--rail" aria-label={t('title')} data-fb-region="sidebar">
+      <nav
+        className="fb-sidebar fb-sidebar--rail"
+        aria-label={t('title')}
+        data-fb-region="sidebar"
+        onMouseEnter={() => {
+          if (suppressPeekRef.current) {
+            suppressPeekRef.current = false;
+            return;
+          }
+          setPeek(true);
+        }}
+      >
         <button
           type="button"
           className="fb-iconbtn"
@@ -428,10 +445,20 @@ export function Sidebar() {
 
   return (
     <nav
-      className="fb-sidebar"
+      className={`fb-sidebar${collapsed ? ' fb-sidebar--peek' : ''}`}
       style={{ width: settings.sidebarWidth }}
       aria-label={t('title')}
       data-fb-region="sidebar"
+      onMouseLeave={() => {
+        if (!collapsed) return;
+        suppressPeekRef.current = true;
+        setPeek(false);
+      }}
+      onClickCapture={() => {
+        if (!collapsed) return;
+        suppressPeekRef.current = true;
+        setPeek(false);
+      }}
     >
       <div className="fb-sidebar__top">
         <div className="fb-sidebar__actions">
