@@ -1,9 +1,9 @@
 // 水滴任务栏（Windows 专属 overlay 浮层）。
-// 五段独立水滴：普通屏紧凑居中，宽屏对称留白，窄屏分两行。
+// 四段水滴：启动、窗口、内部工具、通知区。状态按钮只占内容宽度。
 // 颜色/间距/字号/层级全部走 design-system token；浮层允许 backdrop-blur（规范：仅浮层可玻璃）。
 
 .ai-dock {
-  --dock-h: calc(var(--size-gap-14) + var(--size-gap-3));
+  --dock-h: var(--size-gap-14);
   --dock-item-size: var(--size-gap-10);
   --dock-icon-size: var(--size-gap-7);
 
@@ -29,6 +29,7 @@
   }
 
   &[data-icon-scale='large'] {
+    --dock-h: calc(var(--size-gap-14) + var(--size-gap-2));
     --dock-item-size: calc(var(--size-gap-10) + var(--size-gap-1));
     --dock-icon-size: var(--size-gap-8);
   }
@@ -116,18 +117,9 @@
     }
   }
 
-  &--tray {
-    flex: 0 1 auto;
-    min-width: calc(var(--size-gap-12) * 2);
-    max-width: 20%;
-    gap: 0;
-  }
-
   &--status {
-    flex: 0 1 25rem;
-    min-width: max-content;
-    justify-content: space-between;
-    gap: var(--size-gap-1);
+    flex: none;
+    gap: var(--size-gap-0-5);
     padding-right: var(--size-gap-2);
   }
 }
@@ -504,16 +496,21 @@
   }
 }
 
-.ai-dock-drop--tray {
-  justify-content: center;
-  gap: var(--size-gap-1);
-}
-
 .ai-dock__tray {
   flex: 0 1 auto;
+  gap: 0;
+  max-width: var(--size-gap-8);
 }
 
-// ---- 5 系统状态 ----
+@media (min-width: 70rem) {
+  .ai-dock__tray { max-width: calc(var(--size-gap-8) * 3); }
+}
+
+@media (min-width: 95rem) {
+  .ai-dock__tray { max-width: calc(var(--size-gap-8) * 4); }
+}
+
+// ---- 系统状态 ----
 
 .ai-dock__ime {
   width: var(--size-gap-10);
@@ -976,7 +973,7 @@ body .ai-dock__menu {
 @media (min-width: 110rem) {
   .ai-dock {
     display: grid;
-    grid-template-columns: 25rem minmax(0, 1fr) auto auto minmax(0, 1fr) 25rem;
+    grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
   }
 
   .ai-dock-drop--system {
@@ -984,19 +981,17 @@ body .ai-dock__menu {
   }
 
   .ai-dock-drop--apps {
-    grid-column: 3;
     width: max-content;
-    max-width: min(48rem, calc(100vw - 96rem));
+    max-width: min(44rem, calc(100vw - 84rem));
   }
 
   .ai-dock-drop--ai {
     width: max-content;
   }
 
-  .ai-dock-drop--tray {
+  .ai-dock-drop--status {
     justify-self: end;
     width: max-content;
-    max-width: min(22rem, 100%);
   }
 }
 
@@ -1051,12 +1046,9 @@ body .ai-dock__menu {
     height: var(--dock-h);
   }
 
-  .ai-dock-drop--tray {
-    max-width: none;
-  }
-
   .ai-dock-drop--status {
-    grid-column: span 2;
+    grid-column: 1 / -1;
+    justify-self: center;
   }
 }
 

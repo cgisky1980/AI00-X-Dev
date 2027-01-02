@@ -242,8 +242,9 @@ mod imp {
         BringWindowToTop, EnumChildWindows, GetClassNameW, GetForegroundWindow, GetTopWindow,
         GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
         GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW,
-        SetForegroundWindow, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, GW_HWNDNEXT, GW_OWNER,
-        SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_CLOSE, WS_EX_TOOLWINDOW,
+        SetForegroundWindow, ShowWindow, ShowWindowAsync, SwitchToThisWindow, GWL_EXSTYLE,
+        GW_HWNDNEXT, GW_OWNER, SC_RESTORE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_CLOSE,
+        WM_SYSCOMMAND, WS_EX_TOOLWINDOW,
     };
 
     use super::{DockOverlayMonitor, DockScreenState, DockStatusSnapshot, DockWindowItem};
@@ -748,10 +749,6 @@ mod imp {
             return None;
         }
         let iconic = IsIconic(hwnd).as_bool();
-        // 最小化的 Chromium 辅助窗口（Chrome_WidgetWin_0）不是主窗口。
-        if iconic && class_name.starts_with("Chrome_WidgetWin_0") {
-            return None;
-        }
         // 只收无 owner 的顶层主窗口，跳过对话框/弹出层。
         if let Ok(owner) = GetWindow(hwnd, GW_OWNER) {
             if !owner.is_invalid() {
@@ -763,10 +760,11 @@ mod imp {
             return None;
         }
         let mut rect = RECT::default();
-        if GetWindowRect(hwnd, &mut rect).is_err() {
-            return None;
-        }
-        if rect.right <= rect.left || rect.bottom <= rect.top {
+        if !iconic
+            && (GetWindowRect(hwnd, &mut rect).is_err()
+                || rect.right <= rect.left
+                || rect.bottom <= rect.top)
+        {
             return None;
         }
         let app_id = window_app_id(hwnd);
@@ -806,7 +804,7 @@ mod imp {
             class_name,
             app_id,
             is_minimized: iconic,
-            is_foreground: hwnd == foreground,
+            is_foreground: !iconic && hwnd == foreground,
         })
     }
 
@@ -850,17 +848,93 @@ mod imp {
                 return Ok(());
             }
             if IsIconic(hwnd).as_bool() {
-                let _ = ShowWindow(hwnd, SW_RESTORE);
+                // 让目标窗口的消息线程执行还原，确认状态后再请求前台。
+                if GetWindowThreadProcessId(hwnd, None)
+                    == windows::Win32::System::Threading::GetCurrentThreadId()
+                {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                } else {
+                    let _ = ShowWindowAsync(hwnd, SW_RESTORE);
+                }
+                for tick in 0..40 {
+                    if !IsWindow(Some(hwnd)).as_bool() {
+                        return Err("窗口已关闭".to_string());
+                    }
+                    if !IsIconic(hwnd).as_bool() {
+                        break;
+                    }
+                    if tick == 12 {
+                        let _ = PostMessageW(
+                            Some(hwnd),
+                            WM_SYSCOMMAND,
+                            WPARAM(SC_RESTORE as usize),
+                            LPARAM(0),
+                        );
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                if IsIconic(hwnd).as_bool() {
+                    return Err("窗口未响应还原请求".to_string());
+                }
             } else {
                 let _ = ShowWindow(hwnd, SW_SHOW);
             }
-            if !SetForegroundWindow(hwnd).as_bool() {
+            if !SetForegroundWindow(hwnd).as_bool() || GetForegroundWindow() != hwnd {
                 // 前台锁可能拒绝 SetForegroundWindow；再走一次 shell 级切换。
                 let _ = BringWindowToTop(hwnd);
                 SwitchToThisWindow(hwnd, true);
             }
         }
         Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires an interactive Windows desktop"]
+    fn restore_minimized_dock_window() {
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WS_OVERLAPPEDWINDOW,
+        };
+        // SAFETY: 创建和销毁的都是当前测试线程拥有的临时窗口。
+        unsafe {
+            let hwnd = CreateWindowExW(
+                Default::default(),
+                w!("STATIC"),
+                w!("Ai00-X Dock test"),
+                WS_OVERLAPPEDWINDOW,
+                40,
+                40,
+                240,
+                120,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let id = format!("0x{:X}", hwnd.0 as usize);
+            let _ = ShowWindow(hwnd, SW_SHOW);
+            minimize_window(&id).unwrap();
+            assert!(IsIconic(hwnd).as_bool());
+            let target = id.clone();
+            let worker = std::thread::spawn(move || activate_window(&target, true));
+            use windows::Win32::UI::WindowsAndMessaging::{
+                DispatchMessageW, PeekMessageW, MSG, PM_REMOVE,
+            };
+            while !worker.is_finished() {
+                let mut msg = MSG::default();
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let result = worker.join().unwrap();
+            let restored = !IsIconic(hwnd).as_bool();
+            let _ = DestroyWindow(hwnd);
+            result.unwrap();
+            assert!(restored);
+            assert!(activate_window(&id, false).is_err());
+        }
     }
 
     pub(super) fn minimize_window(window_id: &str) -> Result<(), String> {

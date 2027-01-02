@@ -1,12 +1,11 @@
 /**
  * 水滴任务栏（Windows 专属，挂在 overlay 窗口）。
  *
- * 按《参考/水滴任务栏设计.md》实现五段独立水滴，宽屏按左、中、右分组：
+ * 四段独立水滴，宽屏按左、中、右分组：
  *   1 开始 / 搜索 / 任务视图
  *   2 固定与运行窗口（同应用合并、运行圆点、前台短线、悬停预览、右键菜单）
  *   3 Ai00-X 工具（浏览器、桌面、聊天、工作台）
- *   4 系统托盘（箭头管溢出 + 固定托盘图标按需展开）
- *   5 系统状态（输入法 / 网络 / 音量 / 电池 / 时间日历 / 通知 / 显示桌面）
+ *   4 托盘与系统状态（输入法 / 网络 / 音量 / 电池 / 时间日历 / 通知 / 显示桌面）
  * 另：空白处/水滴内右键提供 任务管理器 / 任务栏设置 / 恢复 Windows 任务栏。
  *
  * 命中区：仅各水滴与浮层带 `.no-penetrate`，水滴之间的缝隙保持穿透桌面。
@@ -137,6 +136,12 @@ function parseAppearance(raw: string | null): DockAppearance {
 /** 运行中窗口的聚合键：UWP 用 AUMID，普通应用用 exe 路径，回退进程名。 */
 function runningGroupKey(item: DockWindowItem): string {
   return (item.appId || item.exePath || item.processName || item.title || item.hwnd).toLowerCase()
+}
+
+// 系统枚举按 Z 序返回，最小化会将窗口排到最后。保留已有按钮的相对顺序。
+function mergeWindows(previous: DockWindowItem[], next: DockWindowItem[]) {
+  const order = new Map(previous.map((item, index) => [item.hwnd, index]))
+  return [...next].sort((a, b) => (order.get(a.hwnd) ?? previous.length) - (order.get(b.hwnd) ?? previous.length))
 }
 
 function buildGroups(
@@ -475,7 +480,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     const tick = async () => {
       try {
         const list = await dockApi.listWindows()
-        if (!cancelled) setWindows(list)
+        if (!cancelled) setWindows(previous => mergeWindows(previous, list))
       } catch (error) {
         if (!cancelled) log.debug('list windows failed', { error: String(error) })
       }
@@ -690,7 +695,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const refreshNow = useCallback(() => {
     void dockApi
       .listWindows()
-      .then(setWindows)
+      .then(list => setWindows(previous => mergeWindows(previous, list)))
       .catch(() => {})
     void dockApi
       .screenState()
@@ -705,7 +710,10 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
         .then(() => {
           window.setTimeout(refreshNow, 120)
         })
-        .catch((error) => log.debug('activate failed', { error: String(error) }))
+        .catch((error) => {
+          log.warn('activate failed', { error: String(error) })
+          refreshNow()
+        })
     },
     [refreshNow]
   )
@@ -811,9 +819,9 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
         setPreviewKey(null)
         return
       }
-      // 多窗口：点击切到下一个窗口，并保持预览列表在屏
+      // 多窗口优先恢复最小化的成员；没有最小化成员再按稳定顺序轮换。
       const fgIndex = group.windows.findIndex((win) => win.isForeground)
-      const next = group.windows[(fgIndex + 1) % group.windows.length] ?? group.windows[0]
+      const next = group.windows.find(win => win.isMinimized) ?? group.windows[(fgIndex + 1) % group.windows.length]
       if (next) handleActivate(next.hwnd, false)
       setPreviewKey(group.key)
     },
@@ -1090,13 +1098,10 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
             <ToolsActivity placement="dock" />
           </div>
 
-          {/* 4 系统托盘 */}
-          <div className={`ai-dock-drop ai-dock-drop--tray${dropHit}`}>
-            <TrayIcons active={visible} open={panel === 'tray'} onOpenChange={open => changePanel(open ? 'tray' : null)} />
-          </div>
-
-          {/* 5 系统状态 */}
+          {/* 4 托盘和系统状态共享表面，只有程序图标可横向滚动 */}
           <div className={`ai-dock-drop ai-dock-drop--status${dropHit}`}>
+            <TrayIcons active={visible} open={panel === 'tray'} onOpenChange={open => changePanel(open ? 'tray' : null)} />
+            <span className="ai-dock__status-sep" aria-hidden="true" />
             <button
               type="button"
               className="ai-dock__btn ai-dock__ime"
