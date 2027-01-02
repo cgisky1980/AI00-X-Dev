@@ -51,6 +51,11 @@
     "truncated": "文件较大，仅显示前 256KB 内容。",
     "unsupported": "该格式暂不支持内置预览，可用系统默认程序打开。",
     "openInStudio": "在内置看图器中打开",
+    "prev": "上一项（←）",
+    "next": "下一项（→）",
+    "fullscreen": "全屏（F）",
+    "exitFullscreen": "退出全屏（F）",
+    "openWith": "打开方式…",
     "archive": {
       "entryCount": "{{count}} 个条目",
       "listLabel": "归档条目列表",

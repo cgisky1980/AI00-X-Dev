@@ -145,7 +145,11 @@ export const fbApi = {
   openWorkbenchWindow: () => invoke<void>('open_app_window', { id: 'workbench' }),
   probe: (path: string) => invoke<QuickLookProbe>('quicklook_probe', { path }),
   shellMenu: (path: string) => invoke<void>('file_context_menu', { path }),
-  emitQuickLook: (path: string) => emit('desktop://quicklook-open', { path }),
+  emitQuickLook: (path: string, siblings?: string[]) =>
+    emit('desktop://quicklook-open', {
+      path,
+      ...(siblings && siblings.length > 0 ? { siblings } : {}),
+    }),
   convertFileSrc,
 };
 

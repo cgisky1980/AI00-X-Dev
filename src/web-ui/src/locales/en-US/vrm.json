@@ -51,6 +51,11 @@
     "truncated": "Large file — showing the first 256KB only.",
     "unsupported": "No built-in preview for this format. Open it with the default app.",
     "openInStudio": "Open in Image Studio",
+    "prev": "Previous (←)",
+    "next": "Next (→)",
+    "fullscreen": "Fullscreen (F)",
+    "exitFullscreen": "Exit fullscreen (F)",
+    "openWith": "Open with…",
     "archive": {
       "entryCount": "{{count}} entries",
       "listLabel": "Archive entries",

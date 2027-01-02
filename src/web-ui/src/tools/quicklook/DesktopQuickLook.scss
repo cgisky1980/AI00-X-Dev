@@ -83,7 +83,23 @@
         background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
         color: var(--color-accent);
       }
+
+      &:disabled {
+        opacity: 0.4;
+        cursor: default;
+        background: transparent;
+        color: var(--color-text-muted);
+      }
     }
+  }
+
+  &__nav-index {
+    align-self: center;
+    font-family: var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    white-space: nowrap;
   }
 
   &__body {

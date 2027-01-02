@@ -512,10 +512,14 @@ export async function openSystemMenu(path?: string): Promise<void> {
 }
 
 export function quickLookSelection(): void {
+  const pane = getActivePaneApi();
   const targets = paneTargetEntries();
   const file = targets.find((entry) => !entry.isDirectory);
   if (!file) return;
-  void fbApi.emitQuickLook(file.path).catch(() => {});
+  const siblings = (pane?.getEntries() ?? [])
+    .filter((entry) => !entry.isDirectory)
+    .map((entry) => entry.path);
+  void fbApi.emitQuickLook(file.path, siblings).catch(() => {});
 }
 
 function clipboardStamp(): string {
