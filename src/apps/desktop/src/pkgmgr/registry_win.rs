@@ -10,8 +10,9 @@ use std::path::Path;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
-    HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE,
+    RegCloseKey, RegDeleteTreeW, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY,
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, REG_EXPAND_SZ, REG_SZ,
+    REG_VALUE_TYPE,
 };
 
 /// 一条注册表卸载项（原始字段）。
@@ -332,6 +333,40 @@ pub(crate) fn enumerate() -> Vec<RegistryApp> {
         }
     }
     apps
+}
+
+/// 返回 reg.exe 风格的完整注册表路径（如 `HKCU\SOFTWARE\...\Uninstall\<key>`）。
+pub(crate) fn full_key_path(scope: &str, arch: &str, key_name: &str) -> Option<String> {
+    let (hive, base) = match (scope, arch) {
+        ("machine", "x64") => ("HKLM", UNINSTALL_PATH),
+        ("machine", "x86") => ("HKLM", UNINSTALL_PATH_WOW),
+        ("user", "x64") => ("HKCU", UNINSTALL_PATH),
+        ("user", "x86") => ("HKCU", UNINSTALL_PATH_WOW),
+        _ => return None,
+    };
+    Some(format!("{hive}\\{base}\\{key_name}"))
+}
+
+/// 删除当前用户（HKCU）下的卸载注册表项（含子键）。
+/// 机器级（HKLM）需要管理员权限，由调用方走 `runas` 提权（`reg.exe delete`）。
+pub(crate) fn delete_user_entry(scope: &str, arch: &str, key_name: &str) -> Result<(), String> {
+    if scope != "user" {
+        return Err("机器级注册表项需要管理员权限，请走提权清理".to_string());
+    }
+    let base = match arch {
+        "x64" => UNINSTALL_PATH,
+        "x86" => UNINSTALL_PATH_WOW,
+        other => return Err(format!("不支持的注册表架构：{other}")),
+    };
+    let full = format!("{base}\\{key_name}");
+    let wide_full = wide(&full);
+    // SAFETY: 仅删除 HKCU Uninstall 下指定子键树；路径缓冲区在调用期间有效。
+    let rc = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(wide_full.as_ptr())) };
+    if rc == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(format!("删除注册表项失败（错误码 {}）", rc.0))
+    }
 }
 
 #[cfg(test)]

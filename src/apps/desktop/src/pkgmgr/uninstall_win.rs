@@ -6,7 +6,6 @@
 //! - MSI 只接受合法 GUID；机器级（HKLM）条目走 `runas` 提权（UAC 弹窗由用户确认）；
 //! - 操作可取消、带超时；取消/超时会结束子进程。
 
-use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -14,6 +13,7 @@ use std::time::Duration;
 
 use tokio::process::Command;
 
+use super::cmdline::parse_command_line;
 use super::ops::ExecOutcome;
 use super::registry_win;
 use super::winget;
@@ -151,76 +151,6 @@ pub(crate) fn parse_msi_guid(raw: &str) -> Option<String> {
             _ => ch.is_ascii_hexdigit(),
         });
     valid.then(|| guid.to_string())
-}
-
-/// 把命令行字符串解析成 `(program, args)`：支持引号路径、无引号含空格路径（取最长存在前缀）。
-pub(crate) fn parse_command_line(raw: &str) -> Option<(String, Vec<String>)> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Some(rest) = trimmed.strip_prefix('"') {
-        let (program, remainder) = match rest.split_once('"') {
-            Some((program, remainder)) => (program, remainder),
-            None => (rest, ""),
-        };
-        if program.is_empty() {
-            return None;
-        }
-        return Some((program.to_string(), split_args(remainder)));
-    }
-    let mut best: Option<(usize, &str)> = None;
-    for (idx, ch) in trimmed.char_indices() {
-        if ch == ' ' || ch == '\t' {
-            let candidate = &trimmed[..idx];
-            if !candidate.is_empty() && Path::new(candidate).is_file() {
-                best = Some((idx, candidate));
-            }
-        }
-    }
-    if let Some((idx, program)) = best {
-        return Some((program.to_string(), split_args(&trimmed[idx..])));
-    }
-    match trimmed.find([' ', '\t']) {
-        Some(idx) => {
-            let program = trimmed[..idx].trim();
-            if program.is_empty() {
-                None
-            } else {
-                Some((program.to_string(), split_args(&trimmed[idx..])))
-            }
-        }
-        None => Some((trimmed.to_string(), Vec::new())),
-    }
-}
-
-fn split_args(input: &str) -> Vec<String> {
-    let mut args = Vec::new();
-    let mut current = String::new();
-    let mut in_quotes = false;
-    let mut has_token = false;
-    for ch in input.chars() {
-        match ch {
-            '"' => {
-                in_quotes = !in_quotes;
-                has_token = true;
-            }
-            c if c.is_whitespace() && !in_quotes => {
-                if has_token {
-                    args.push(std::mem::take(&mut current));
-                    has_token = false;
-                }
-            }
-            c => {
-                current.push(c);
-                has_token = true;
-            }
-        }
-    }
-    if has_token {
-        args.push(current);
-    }
-    args
 }
 
 fn join_args(args: &[String]) -> String {
@@ -373,6 +303,28 @@ enum ElevatedWait {
     Cancelled,
 }
 
+/// 提权删除注册表项（HKLM 机器级残留清理）：`reg.exe delete "<path>" /f`。
+pub(crate) fn reg_delete_elevated(full_path: &str) -> Result<(), String> {
+    let plan = PlannedCommand {
+        program: "reg.exe".to_string(),
+        args: vec![
+            "delete".to_string(),
+            full_path.to_string(),
+            "/f".to_string(),
+        ],
+        elevate: true,
+        preview: format!("reg delete \"{full_path}\" /f"),
+    };
+    let cancel = AtomicBool::new(false);
+    match run_elevated(&plan, &cancel)? {
+        ElevatedWait::Exited(Some(0)) | ElevatedWait::Exited(None) => Ok(()),
+        ElevatedWait::Exited(Some(code)) => {
+            Err(format!("删除注册表项失败（reg.exe 退出码 {code}）"))
+        }
+        ElevatedWait::Cancelled => Err("已取消管理员授权（UAC）".to_string()),
+    }
+}
+
 /// 以 `runas`（UAC 提权）运行命令并等待退出；期间轮询取消标记。
 fn run_elevated(plan: &PlannedCommand, cancel: &AtomicBool) -> Result<ElevatedWait, String> {
     use std::ffi::OsStr;
@@ -456,21 +408,6 @@ mod tests {
         );
         assert_eq!(parse_msi_guid(r"C:\App\uninst.exe /S"), None);
         assert_eq!(parse_msi_guid("MsiExec.exe /I{not-a-guid}"), None);
-    }
-
-    #[test]
-    fn parses_quoted_and_unquoted_commands() {
-        let (program, args) =
-            parse_command_line(r#""C:\Program Files\App\uninst.exe" /S /NORESTART"#).unwrap();
-        assert_eq!(program, r"C:\Program Files\App\uninst.exe");
-        assert_eq!(args, vec!["/S", "/NORESTART"]);
-
-        let (program, args) =
-            parse_command_line("MsiExec.exe /X{12345678-1234-5678-9ABC-DEF012345678}").unwrap();
-        assert_eq!(program, "MsiExec.exe");
-        assert_eq!(args, vec!["/X{12345678-1234-5678-9ABC-DEF012345678}"]);
-
-        assert_eq!(parse_command_line("   "), None);
     }
 
     #[test]

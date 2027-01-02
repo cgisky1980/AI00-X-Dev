@@ -40,6 +40,7 @@
       "none": "No uninstaller"
     },
     "protected": "Protected",
+    "stale": "Stale entry",
     "updateAvailable": "Update {{version}}",
     "backendAvailable": "Available",
     "backendMissing": "Not found",
@@ -66,6 +67,15 @@
     "succeeded": "Uninstalled: {{name}}",
     "failed": "Uninstall failed: {{name}} ({{error}})",
     "cancelled": "Uninstall cancelled: {{name}}"
+  },
+  "cleanup": {
+    "action": "Clean up",
+    "actionHint": "The uninstaller file is missing; remove this stale registry entry",
+    "title": "Remove stale registry entry",
+    "confirm": "The uninstaller for \"{{name}}\" no longer exists. Its registry uninstall entry ({{id}}) will be deleted. Other software is not affected.",
+    "confirmButton": "Remove",
+    "success": "Cleaned: {{name}}",
+    "failed": "Cleanup failed: {{error}}"
   },
   "operations": {
     "heading": "Operations",

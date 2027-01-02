@@ -6,8 +6,10 @@
 //! 2. winget 源包（`source=winget/msstore`）按规范化名称匹配未命中的注册表条目，
 //!    命中后走 `winget uninstall`；未命中则作为独立条目展示。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
+use super::cmdline::parse_command_line;
 use super::registry_win::{resolve_icon_path, RegistryApp};
 use super::types::InstalledPackage;
 use super::winget::WingetRow;
@@ -69,6 +71,44 @@ fn is_protected_name(name: &str) -> bool {
         || lower.starts_with("ai00-x_")
 }
 
+fn path_exists(raw: &str) -> bool {
+    let trimmed = raw.trim().trim_matches('"');
+    !trimmed.is_empty() && Path::new(trimmed).exists()
+}
+
+/// 注册表残留判定：卸载命令指向的绝对路径文件不存在（且安装目录也不存在）。
+/// 裸命令名（`MsiExec.exe` / `rundll32.exe` 等系统程序）不算残留。
+pub(crate) fn is_stale_registry_app(app: &RegistryApp) -> bool {
+    let install_exists = app.install_location.as_deref().is_some_and(path_exists);
+    let raw = app
+        .quiet_uninstall_string
+        .as_deref()
+        .or(app.uninstall_string.as_deref())
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let Some(raw) = raw else {
+        // 没有卸载命令：安装目录也不存在才视为残留
+        return !install_exists
+            && app
+                .install_location
+                .as_deref()
+                .is_some_and(|value| !value.trim().is_empty());
+    };
+    let Some((program, _)) = parse_command_line(raw) else {
+        return false;
+    };
+    let program = program.trim().trim_matches('"');
+    if program.is_empty() {
+        return false;
+    }
+    let is_absolute =
+        (program.len() >= 3 && program.as_bytes()[1] == b':') || program.starts_with("\\\\");
+    if !is_absolute || Path::new(program).is_file() {
+        return false;
+    }
+    !install_exists
+}
+
 fn state_to_package(state: RegState) -> InstalledPackage {
     let app = state.app;
     let protected = is_protected_name(&app.name);
@@ -94,6 +134,7 @@ fn state_to_package(state: RegState) -> InstalledPackage {
         ("none".to_string(), None)
     };
     let can_uninstall = !protected && uninstall_kind != "none";
+    let stale = !state.winget_managed && is_stale_registry_app(&app);
     let icon_path = resolve_icon_path(app.display_icon.as_deref());
     InstalledPackage {
         id: format!("reg:{}:{}:{}", app.scope, app.arch, app.key_name),
@@ -112,6 +153,7 @@ fn state_to_package(state: RegState) -> InstalledPackage {
         uninstall_preview,
         can_uninstall,
         protected,
+        stale,
     }
 }
 
@@ -134,6 +176,7 @@ fn winget_only_package(row: &WingetRow) -> InstalledPackage {
         uninstall_preview: Some(format!("winget uninstall --id {} --exact --silent", row.id)),
         can_uninstall: !protected,
         protected,
+        stale: false,
     }
 }
 
@@ -166,6 +209,7 @@ pub(crate) fn merge(
     }
 
     let mut winget_only: Vec<InstalledPackage> = Vec::new();
+    let mut seen_winget_only: HashSet<String> = HashSet::new();
 
     for row in winget_rows {
         // UWP/MSIX 首期不做（名称多为未解析的 ms-resource 占位）。
@@ -217,7 +261,10 @@ pub(crate) fn merge(
                 state.app.version = row.version.clone();
             }
         } else {
-            winget_only.push(winget_only_package(&row));
+            // winget list 可能对同一包 id 输出多行（多版本/多架构），按 id 去重避免主键重复
+            if seen_winget_only.insert(format!("winget:{}", row.id)) {
+                winget_only.push(winget_only_package(&row));
+            }
         }
     }
 
@@ -323,6 +370,61 @@ mod tests {
         assert_eq!(packages[0].winget_id.as_deref(), Some("7zip.7zip"));
         assert_eq!(packages[0].uninstall_kind, "winget");
         assert_eq!(packages[0].available_version.as_deref(), Some("26.07"));
+    }
+
+    #[test]
+    fn detects_stale_registry_entries() {
+        let mut missing = reg_app(
+            "{AAAA1111-2222-3333-4444-555555555555}",
+            "user",
+            "x64",
+            "Ghost App",
+            "1.0",
+        );
+        missing.uninstall_string =
+            Some(r#""C:\Program Files\Ghost App\uninst.exe" /S"#.to_string());
+        assert!(is_stale_registry_app(&missing));
+
+        // MSI 系统命令不算残留
+        let mut msi = missing.clone();
+        msi.uninstall_string =
+            Some("MsiExec.exe /I{12345678-1234-5678-9ABC-DEF012345678}".to_string());
+        assert!(!is_stale_registry_app(&msi));
+
+        // 卸载程序存在（用当前测试 exe 路径模拟）→ 非残留
+        if let Ok(exe) = std::env::current_exe() {
+            let mut existing = missing.clone();
+            existing.uninstall_string = Some(format!("\"{}\" /S", exe.display()));
+            assert!(!is_stale_registry_app(&existing));
+        }
+
+        // 卸载程序缺失但安装目录存在 → 非残留
+        let mut with_dir = missing.clone();
+        with_dir.install_location = Some(std::env::temp_dir().to_string_lossy().to_string());
+        assert!(!is_stale_registry_app(&with_dir));
+    }
+
+    #[test]
+    fn dedupes_winget_only_rows_with_same_id() {
+        let rows = vec![
+            winget_row(
+                "Microsoft.DirectX",
+                "Microsoft.DirectX",
+                "1.0",
+                None,
+                Some("winget"),
+            ),
+            winget_row(
+                "Microsoft.DirectX",
+                "Microsoft.DirectX",
+                "1.1",
+                None,
+                Some("winget"),
+            ),
+        ];
+        let packages = merge(Vec::new(), rows);
+        assert_eq!(packages.len(), 1);
+        assert_eq!(packages[0].id, "winget:Microsoft.DirectX");
     }
 
     #[test]

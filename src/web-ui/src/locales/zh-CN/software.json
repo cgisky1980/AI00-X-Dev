@@ -40,6 +40,7 @@
       "none": "无卸载项"
     },
     "protected": "受保护",
+    "stale": "注册表残留",
     "updateAvailable": "可更新 {{version}}",
     "backendAvailable": "可用",
     "backendMissing": "未检测到",
@@ -66,6 +67,15 @@
     "succeeded": "已卸载：{{name}}",
     "failed": "卸载失败：{{name}}（{{error}}）",
     "cancelled": "已取消卸载：{{name}}"
+  },
+  "cleanup": {
+    "action": "清理",
+    "actionHint": "卸载程序文件已不存在，可清理该注册表残留项",
+    "title": "清理失效注册表项",
+    "confirm": "「{{name}}」的卸载程序已不存在，将删除它的注册表卸载项（{{id}}）。不会影响其他软件。",
+    "confirmButton": "清理",
+    "success": "已清理：{{name}}",
+    "failed": "清理失败：{{error}}"
   },
   "operations": {
     "heading": "操作记录",

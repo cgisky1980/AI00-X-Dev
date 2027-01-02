@@ -12,6 +12,8 @@
 pub mod types;
 
 #[cfg(target_os = "windows")]
+mod cmdline;
+#[cfg(target_os = "windows")]
 mod merge;
 mod ops;
 #[cfg(target_os = "windows")]
@@ -28,8 +30,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use types::{
-    BackendInfo, CancelOperationRequest, InstalledListResponse, InstalledPackage,
-    ListInstalledRequest, OperationRecord, UninstallRequest, UninstallStartResponse,
+    BackendInfo, CancelOperationRequest, CleanupRegistryRequest, InstalledListResponse,
+    InstalledPackage, ListInstalledRequest, OperationRecord, UninstallRequest,
+    UninstallStartResponse,
 };
 
 /// 已安装列表缓存有效期（避免每次进页面都等 winget）。
@@ -98,6 +101,61 @@ pub async fn pkgmgr_operation_log() -> Result<Vec<OperationRecord>, String> {
 #[tauri::command]
 pub async fn pkgmgr_cancel_operation(request: CancelOperationRequest) -> Result<(), String> {
     ops::cancel(&request.op_id)
+}
+
+/// 清理失效的注册表卸载项（仅当卸载程序文件确实不存在时允许；机器级走 UAC 提权）。
+#[tauri::command]
+pub async fn pkgmgr_cleanup_registry(request: CleanupRegistryRequest) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        cleanup_registry_win(request.package_id).await
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = request;
+        Err("当前平台尚未支持注册表清理".to_string())
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn cleanup_registry_win(package_id: String) -> Result<(), String> {
+    let rest = package_id
+        .strip_prefix("reg:")
+        .ok_or_else(|| "只能清理注册表来源的软件条目".to_string())?;
+    let mut parts = rest.splitn(3, ':');
+    let scope = parts.next().unwrap_or_default().to_string();
+    let arch = parts.next().unwrap_or_default().to_string();
+    let key = parts.next().unwrap_or_default().to_string();
+    if scope.is_empty() || arch.is_empty() || key.is_empty() {
+        return Err(format!("无效的注册表条目 id：{package_id}"));
+    }
+
+    let id_for_lookup = package_id.clone();
+    let entry = tokio::task::spawn_blocking(registry_win::enumerate)
+        .await
+        .map_err(|error| format!("枚举注册表任务失败: {error}"))?
+        .into_iter()
+        .find(|app| format!("reg:{}:{}:{}", app.scope, app.arch, app.key_name) == id_for_lookup)
+        .ok_or_else(|| "未找到该注册表项（可能已被清理）".to_string())?;
+    if !merge::is_stale_registry_app(&entry) {
+        return Err("该软件的卸载程序仍然存在，已拒绝清理".to_string());
+    }
+
+    if scope == "machine" {
+        let full = registry_win::full_key_path(&scope, &arch, &key)
+            .ok_or_else(|| format!("不支持的注册表位置：{scope}/{arch}"))?;
+        tokio::task::spawn_blocking(move || uninstall_win::reg_delete_elevated(&full))
+            .await
+            .map_err(|error| format!("清理注册表任务失败: {error}"))??;
+    } else {
+        registry_win::delete_user_entry(&scope, &arch, &key)?;
+    }
+
+    if let Ok(mut guard) = cache().lock() {
+        *guard = None;
+    }
+    log::info!("pkgmgr: cleaned stale registry entry {package_id}");
+    Ok(())
 }
 
 fn cached_package(package_id: &str) -> Option<InstalledPackage> {

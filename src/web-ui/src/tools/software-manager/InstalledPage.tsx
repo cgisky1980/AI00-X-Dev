@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, PackageSearch, RefreshCw, Search, X } from 'lucide-react'
-import { Button } from '@/component-library'
+import { Button, confirmDialog, toastError, toastSuccess } from '@/component-library'
+import { createLogger } from '@/shared/utils/logger'
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n'
 import { SoftwareIcon } from './SoftwareIcon'
-import { UNINSTALL_LABEL_KEY, type InstalledPackage } from './pkgmgrApi'
+import { UNINSTALL_LABEL_KEY, pkgmgrApi, type InstalledPackage } from './pkgmgrApi'
 import './InstalledPage.scss'
+
+const log = createLogger('SoftwareInstalled')
 
 type SortKey = 'name' | 'version' | 'publisher' | 'size' | 'installDate' | 'source' | 'uninstall'
 type SortDir = 'asc' | 'desc'
@@ -56,7 +59,9 @@ export const InstalledPage: React.FC<InstalledPageProps> = ({
   useEffect(() => {
     setSelected((prev) => {
       if (prev.size === 0) return prev
-      const eligible = new Set(packages.filter((pkg) => pkg.canUninstall).map((pkg) => pkg.id))
+      const eligible = new Set(
+        packages.filter((pkg) => pkg.canUninstall && !pkg.stale).map((pkg) => pkg.id)
+      )
       const next = new Set([...prev].filter((id) => eligible.has(id)))
       return next.size === prev.size ? prev : next
     })
@@ -99,7 +104,10 @@ export const InstalledPage: React.FC<InstalledPageProps> = ({
     })
   }, [packages, query, sortKey, sortDir])
 
-  const selectable = useMemo(() => filtered.filter((pkg) => pkg.canUninstall), [filtered])
+  const selectable = useMemo(
+    () => filtered.filter((pkg) => pkg.canUninstall && !pkg.stale),
+    [filtered]
+  )
   const allSelected = selectable.length > 0 && selectable.every((pkg) => selected.has(pkg.id))
   const someSelected = selectable.some((pkg) => selected.has(pkg.id))
 
@@ -141,6 +149,29 @@ export const InstalledPage: React.FC<InstalledPageProps> = ({
       return next
     })
   }
+
+  const cleanupStale = useCallback(
+    async (pkg: InstalledPackage) => {
+      const ok = await confirmDialog({
+        title: t('cleanup.title'),
+        message: t('cleanup.confirm', { name: pkg.name, id: pkg.id }),
+        type: 'warning',
+        confirmText: t('cleanup.confirmButton'),
+        confirmDanger: true,
+      })
+      if (!ok) return
+      try {
+        await pkgmgrApi.cleanupRegistry(pkg.id)
+        toastSuccess(t('cleanup.success', { name: pkg.name }))
+        onRefresh()
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        log.error('Failed to clean stale registry entry', err)
+        toastError(t('cleanup.failed', { error: message }))
+      }
+    },
+    [t, onRefresh]
+  )
 
   const selectedPackages = useMemo(
     () => packages.filter((pkg) => selected.has(pkg.id)),
@@ -263,7 +294,7 @@ export const InstalledPage: React.FC<InstalledPageProps> = ({
                       type="checkbox"
                       className="sw-check"
                       checked={selected.has(pkg.id)}
-                      disabled={!pkg.canUninstall || busy}
+                      disabled={!pkg.canUninstall || pkg.stale || busy}
                       aria-label={pkg.name}
                       onChange={() => toggleRow(pkg.id)}
                     />
@@ -276,6 +307,9 @@ export const InstalledPage: React.FC<InstalledPageProps> = ({
                           {pkg.name}
                         </span>
                         <span className="sw-name__meta">
+                          {pkg.stale && (
+                            <span className="sw-badge sw-badge--warn">{t('installed.stale')}</span>
+                          )}
                           {pkg.protected && (
                             <span className="sw-badge sw-badge--warn">{t('installed.protected')}</span>
                           )}
@@ -306,21 +340,33 @@ export const InstalledPage: React.FC<InstalledPageProps> = ({
                     </span>
                   </td>
                   <td className="sw-table__col--actions">
-                    <Button
-                      variant="ghost"
-                      size="small"
-                      disabled={!pkg.canUninstall || busy}
-                      title={
-                        pkg.canUninstall
-                          ? (pkg.uninstallPreview ?? undefined)
-                          : pkg.protected
-                            ? t('installed.protected')
-                            : t('installed.noUninstall')
-                      }
-                      onClick={() => onRequestUninstall([pkg])}
-                    >
-                      {t('uninstall.action')}
-                    </Button>
+                    {pkg.stale ? (
+                      <Button
+                        variant="ghost"
+                        size="small"
+                        disabled={busy}
+                        title={t('cleanup.actionHint')}
+                        onClick={() => void cleanupStale(pkg)}
+                      >
+                        {t('cleanup.action')}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="small"
+                        disabled={!pkg.canUninstall || busy}
+                        title={
+                          pkg.canUninstall
+                            ? (pkg.uninstallPreview ?? undefined)
+                            : pkg.protected
+                              ? t('installed.protected')
+                              : t('installed.noUninstall')
+                        }
+                        onClick={() => onRequestUninstall([pkg])}
+                      >
+                        {t('uninstall.action')}
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}

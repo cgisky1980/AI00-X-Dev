@@ -603,6 +603,7 @@ pub async fn run() {
             pkgmgr::pkgmgr_uninstall,
             pkgmgr::pkgmgr_operation_log,
             pkgmgr::pkgmgr_cancel_operation,
+            pkgmgr::pkgmgr_cleanup_registry,
             fluid_cursor::fluid_cursor_get_config,
             fluid_cursor::fluid_cursor_set_config,
             fluid_cursor::fluid_cursor_apply_preset,

@@ -40,6 +40,8 @@ pub struct InstalledPackage {
     pub can_uninstall: bool,
     /// 系统组件或 Ai00-X 自身：禁止卸载。
     pub protected: bool,
+    /// 注册表残留：卸载程序文件已不存在（可清理注册表项）。
+    pub stale: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -76,6 +78,12 @@ pub struct UninstallStartResponse {
 #[serde(rename_all = "camelCase")]
 pub struct CancelOperationRequest {
     pub op_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupRegistryRequest {
+    pub package_id: String,
 }
 
 /// 卸载操作事件（`pkgmgr://operation`）：`phase` 为 queued / running / succeeded /

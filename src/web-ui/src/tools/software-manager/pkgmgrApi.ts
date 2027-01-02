@@ -27,6 +27,8 @@ export interface InstalledPackage {
   uninstallPreview: string | null
   canUninstall: boolean
   protected: boolean
+  /** 注册表残留：卸载程序文件已不存在，可清理注册表项。 */
+  stale: boolean
 }
 
 export interface InstalledListResponse {
@@ -80,4 +82,6 @@ export const pkgmgrApi = {
   operationLog: () => invoke<OperationRecord[]>('pkgmgr_operation_log'),
   cancelOperation: (opId: string) =>
     invoke<void>('pkgmgr_cancel_operation', { request: { opId } }),
+  cleanupRegistry: (packageId: string) =>
+    invoke<void>('pkgmgr_cleanup_registry', { request: { packageId } }),
 }
