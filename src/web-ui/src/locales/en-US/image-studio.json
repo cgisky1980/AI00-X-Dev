@@ -23,7 +23,8 @@
     "favoriteAdd": "Favorite this folder",
     "favoriteRemove": "Remove from favorites",
     "info": "Info panel",
-    "shortcuts": "Shortcuts"
+    "shortcuts": "Shortcuts",
+    "systemAssoc": "System association"
   },
   "sidebar": {
     "library": "Library",
@@ -80,6 +81,18 @@
     "info": "Info panel",
     "fullscreen": "Fullscreen",
     "help": "Shortcuts panel"
+  },
+  "association": {
+    "title": "System association",
+    "unsupported": "System file association is currently supported on Windows only.",
+    "registered": "System association registered",
+    "unregistered": "System association not registered",
+    "desc": "Once registered, right-clicking an image in Explorer shows \"View with Ai00-X\", and Ai00-X appears in the \"Open with\" list for image files.",
+    "hint": "Windows does not allow apps to silently become the default: choose Ai00-X in \"Open with → Choose another app\", or set the image formats to Ai00-X in Windows \"Default apps\".",
+    "register": "Register",
+    "unregister": "Remove",
+    "openSettings": "Open Windows default apps",
+    "extensions": "Associated formats: {{list}}"
   },
   "library": {
     "searchPlaceholder": "Search library: filename or description (e.g. snowy sunset)…",

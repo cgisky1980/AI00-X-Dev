@@ -34,6 +34,7 @@ pub mod embedding;
 pub mod gguf_context;
 pub mod gguf_meta;
 pub mod headless_fetch;
+pub mod image_association;
 pub mod internal_api;
 pub mod island_cua;
 pub mod island_feed;
@@ -221,7 +222,12 @@ pub async fn run() {
     tauri::Builder::default()
         // 单实例守卫：必须第一个注册。二次启动时新进程立即退出，
         // 回调里聚焦已有主窗口（loader）。
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // 外部通过文件关联/「打开方式」拉起图片：转发到内置看图窗口。
+            if let Some(path) = image_association::parse_image_arg(&args) {
+                image_association::open_external_image(app, path);
+                return;
+            }
             if let Some(window) = app.get_webview_window("loader") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -449,6 +455,11 @@ pub async fn run() {
             // 系统托盘（P0-4.1）：状态灯/快捷开窗/显式退出
             if let Err(e) = tray::init_tray(app.handle()) {
                 log::warn!("tray init failed (continue without tray): {e}");
+            }
+
+            // 启动参数携带图片路径（文件关联 / 打开方式 / 命令行）：打开内置看图窗口。
+            if let Some(path) = image_association::parse_image_arg(std::env::args()) {
+                image_association::open_external_image(app.handle(), path);
             }
 
             log::info!("Ai00-X Desktop started successfully");
@@ -941,6 +952,11 @@ pub async fn run() {
             api::image_library_api::image_library_index_vectors,
             api::image_library_api::image_library_cancel_vectors,
             api::image_library_api::image_library_vector_status,
+            // Image Studio system association / external open
+            image_association::image_studio_association_status,
+            image_association::image_studio_register_association,
+            image_association::image_studio_unregister_association,
+            image_association::image_studio_open_default_apps_settings,
             // Archive API (zip/tar/tar.gz/gz)
             api::archive_api::archive_list,
             api::archive_api::archive_extract_start,

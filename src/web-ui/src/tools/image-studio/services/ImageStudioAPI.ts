@@ -1,6 +1,6 @@
 /** 内置看图系统（image-studio）Tauri 命令封装。 */
 import { invoke } from '@tauri-apps/api/core';
-import type { ImageFolderListing, ImageMetadata } from '../types';
+import type { AssociationStatus, ImageFolderListing, ImageMetadata } from '../types';
 
 export const ImageStudioAPI = {
   /** 默认相册：应用自有目录 `<data>/album`（不存在则创建）。 */
@@ -17,4 +17,11 @@ export const ImageStudioAPI = {
 
   /** 基础元数据 + 直方图。 */
   metadata: (path: string) => invoke<ImageMetadata>('image_studio_metadata', { path }),
+
+  /** 系统文件关联状态（Windows 注册表 HKCU）。 */
+  associationStatus: () => invoke<AssociationStatus>('image_studio_association_status'),
+  registerAssociation: () => invoke<AssociationStatus>('image_studio_register_association'),
+  unregisterAssociation: () => invoke<AssociationStatus>('image_studio_unregister_association'),
+  /** 打开 Windows「默认应用」设置页。 */
+  openDefaultAppsSettings: () => invoke<void>('image_studio_open_default_apps_settings'),
 };

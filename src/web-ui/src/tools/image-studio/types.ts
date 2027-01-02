@@ -140,6 +140,13 @@ export interface VectorProgress {
   error: string | null;
 }
 
+/** 系统文件关联状态（Windows）。 */
+export interface AssociationStatus {
+  supported: boolean;
+  registered: boolean;
+  extensions: string[];
+}
+
 export type SortKey = 'name' | 'modified' | 'size' | 'type';
 export type SortDir = 'asc' | 'desc';
 

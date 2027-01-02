@@ -22,6 +22,7 @@ import {
   Keyboard,
   LayoutGrid,
   Library,
+  Link2,
   Maximize,
   Maximize2,
   Minimize2,
@@ -38,6 +39,7 @@ import { createLogger } from '@/shared/utils/logger';
 import { IMAGE_STUDIO_OPEN_PATH } from '../services/openInStudio';
 import { useViewerStore } from '../store/viewerStore';
 import { formatBytes } from '../utils';
+import { AssociationModal } from './AssociationModal';
 import { Breadcrumb } from './Breadcrumb';
 import { CompareView } from './CompareView';
 import { FolderSidebar } from './FolderSidebar';
@@ -99,6 +101,7 @@ export const ImageStudioWindow: React.FC = () => {
 
   const [dragActive, setDragActive] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [assocOpen, setAssocOpen] = useState(false);
   const filmstripRef = useRef<HTMLDivElement | null>(null);
 
   const current = images[index] ?? null;
@@ -562,6 +565,14 @@ export const ImageStudioWindow: React.FC = () => {
           <IconButton
             variant="ghost"
             size="small"
+            tooltip={t('toolbar.systemAssoc')}
+            onClick={() => setAssocOpen(true)}
+          >
+            <Link2 size={16} />
+          </IconButton>
+          <IconButton
+            variant="ghost"
+            size="small"
             tooltip={fullscreen ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen')}
             onClick={() => void toggleFullscreen()}
           >
@@ -658,6 +669,8 @@ export const ImageStudioWindow: React.FC = () => {
           <span className="ai00-image-studio__status-meta">{t('album')}</span>
         )}
       </footer>
+
+      <AssociationModal isOpen={assocOpen} onClose={() => setAssocOpen(false)} />
 
       <Modal
         isOpen={shortcutsOpen}

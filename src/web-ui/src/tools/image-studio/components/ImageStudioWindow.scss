@@ -266,6 +266,59 @@
   background-color: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
 }
 
+.ai00-image-studio__assoc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-2);
+}
+
+.ai00-image-studio__assoc-status {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+
+  &.is-on {
+    color: var(--color-success);
+  }
+}
+
+.ai00-image-studio__assoc-desc {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.ai00-image-studio__assoc-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.ai00-image-studio__assoc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-gap-2);
+  margin-top: var(--size-gap-1);
+}
+
+.ai00-image-studio__assoc-exts {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.ai00-image-studio__assoc-error {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--font-size-xs);
+  word-break: break-word;
+}
+
 .ai00-image-studio__shortcuts {
   display: flex;
   flex-direction: column;

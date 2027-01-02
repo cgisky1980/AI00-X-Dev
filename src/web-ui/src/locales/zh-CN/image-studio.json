@@ -23,7 +23,8 @@
     "favoriteAdd": "收藏此文件夹",
     "favoriteRemove": "取消收藏",
     "info": "信息面板",
-    "shortcuts": "快捷键"
+    "shortcuts": "快捷键",
+    "systemAssoc": "系统关联"
   },
   "sidebar": {
     "library": "图库",
@@ -80,6 +81,18 @@
     "info": "信息面板",
     "fullscreen": "全屏",
     "help": "快捷键面板"
+  },
+  "association": {
+    "title": "系统关联",
+    "unsupported": "系统文件关联目前仅支持 Windows。",
+    "registered": "已注册系统关联",
+    "unregistered": "尚未注册系统关联",
+    "desc": "注册后，资源管理器右键图片会出现「用 Ai00-X 查看图片」，图片的「打开方式」列表里也会出现 Ai00-X。",
+    "hint": "Windows 不允许程序静默设为默认：请在「打开方式 → 选择其他应用」中选 Ai00-X，或到系统「默认应用」里把图片格式指定为 Ai00-X。",
+    "register": "注册关联",
+    "unregister": "移除关联",
+    "openSettings": "打开系统默认应用设置",
+    "extensions": "关联格式：{{list}}"
   },
   "library": {
     "searchPlaceholder": "搜索图库：文件名或描述（如 雪山日落）…",
