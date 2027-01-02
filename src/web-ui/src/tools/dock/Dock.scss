@@ -1,11 +1,17 @@
-// 水滴任务栏（Windows 专属 overlay 浮层）。
-// 三段水滴：启动和内部工具、窗口、通知区。状态按钮只占内容宽度。
+// 嵌入式任务栏：启动区与通知区向两侧贴边，窗口区和两翼共用底梁。
 // 颜色/间距/字号/层级全部走 design-system token；浮层允许 backdrop-blur（规范：仅浮层可玻璃）。
 
 .ai-dock {
   --dock-h: var(--size-gap-14);
   --dock-item-size: var(--size-gap-10);
   --dock-icon-size: var(--size-gap-7);
+  --dock-rail: var(--size-gap-2);
+  --dock-cut: var(--size-gap-3);
+  --dock-edge: color-mix(in oklab, var(--color-text-primary) 46%, var(--color-bg-overlay));
+  --dock-metal: linear-gradient(to bottom,
+    color-mix(in oklab, var(--color-text-primary) 18%, var(--color-bg-overlay)),
+    color-mix(in oklab, var(--color-text-primary) 7%, var(--color-bg-overlay)) 35%,
+    var(--color-bg-overlay) 88%, var(--color-bg-sunken));
 
   position: fixed;
   left: 50%;
@@ -13,10 +19,14 @@
   z-index: var(--z-chrome-overlay);
   display: flex;
   align-items: stretch;
-  justify-content: center;
-  gap: var(--size-gap-3);
-  width: calc(100vw - var(--size-gap-6));
+  justify-content: space-between;
+  gap: clamp(var(--size-gap-3), 4vw, var(--size-gap-14));
+  width: 100%;
+  box-sizing: content-box;
   height: var(--dock-h);
+  padding-bottom: var(--dock-rail);
+  background: linear-gradient(to bottom, var(--color-bg-sunken), var(--dock-edge) 23%,
+    var(--color-bg-overlay) 64%, var(--color-bg-sunken)) bottom / 100% var(--dock-rail) no-repeat;
   color: var(--color-text-primary);
   user-select: none;
   transition:
@@ -41,11 +51,11 @@
   }
 }
 
-// ---- 水滴本体（独立轮廓 + 上缘微光 + 软阴影；缝隙透出桌面） ----
+// 浮层与面板共享皮肤表面色。
 
 @mixin dock-surface {
   border: thin solid var(--border-subtle);
-  border-radius: var(--size-radius-2xl);
+  border-radius: var(--size-radius-base);
   background:
     linear-gradient(to bottom, color-mix(in oklab, var(--color-text-primary) 4%, transparent), transparent 60%),
     color-mix(in oklab, var(--color-bg-overlay) 95%, transparent);
@@ -55,6 +65,9 @@
 
 .ai-dock-drop {
   position: relative;
+  isolation: isolate;
+  --cut-left: var(--dock-cut);
+  --cut-right: var(--dock-cut);
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -62,10 +75,45 @@
   min-width: 0;
   height: 100%;
   padding: 0 var(--size-gap-3);
-  @include dock-surface;
   pointer-events: auto;
 
+  // 阴影只跟随背板轮廓，避免裁切时钟和工具浮层。
+  .ai-dock-shell {
+    position: absolute;
+    inset: 0;
+    z-index: calc(var(--z-base) - var(--z-decoration));
+    pointer-events: none;
+    filter: drop-shadow(0 calc(-1 * var(--size-gap-0-5)) var(--size-gap-2) var(--skin-shadow));
+    --foot-left: calc(var(--cut-left) / 3);
+    --foot-right: calc(var(--cut-right) / 3);
+
+    &::before, &::after {
+      content: '';
+      position: absolute;
+      inset: 0 calc(-1 * var(--foot-right)) 0 calc(-1 * var(--foot-left));
+      clip-path: polygon(0 100%, var(--foot-left) calc(100% - var(--foot-left)),
+        var(--foot-left) var(--cut-left), calc(var(--cut-left) + var(--foot-left)) 0,
+        calc(100% - var(--cut-right) - var(--foot-right)) 0,
+        calc(100% - var(--foot-right)) var(--cut-right),
+        calc(100% - var(--foot-right)) calc(100% - var(--foot-right)), 100% 100%);
+    }
+    &::before {
+      background: linear-gradient(to bottom, var(--dock-edge), var(--color-bg-sunken) 65%, var(--dock-edge));
+    }
+    &::after {
+      top: var(--size-gap-0-5);
+      left: calc(var(--cut-left) / -4);
+      right: calc(var(--cut-right) / -4);
+      background:
+        linear-gradient(110deg, transparent 15%, color-mix(in oklab, var(--color-text-primary) 5%, transparent) 42%, transparent 62%),
+        repeating-linear-gradient(to bottom, transparent 0 var(--style-stroke-width),
+          color-mix(in oklab, var(--color-text-primary) 3%, transparent) var(--style-stroke-width) var(--size-gap-0-5)),
+        var(--dock-metal);
+    }
+  }
+
   &--system {
+    --cut-left: 0%;
     flex: none;
     min-width: max-content;
   }
@@ -73,10 +121,6 @@
   &--apps {
     flex: 1 1 0;
     min-width: calc(var(--dock-item-size) + var(--size-gap-6));
-  }
-
-  &--apps:has(.ai-dock__empty) {
-    flex: 0 1 14rem;
   }
 
   .ai-dock__tools {
@@ -93,7 +137,7 @@
     }
 
     .tools-activity__btn {
-      border-radius: var(--size-radius-full);
+      border-radius: var(--size-radius-sm);
       color: var(--color-text-primary);
 
       &:hover, &:focus-visible {
@@ -104,6 +148,7 @@
   }
 
   &--status {
+    --cut-right: 0%;
     flex: 0 1 auto;
     gap: var(--size-gap-0-5);
     padding-right: var(--size-gap-2);
@@ -350,7 +395,7 @@
   height: calc(var(--size-gap-8) + var(--size-gap-1));
   padding: 0 var(--size-gap-3);
   border: none;
-  border-radius: var(--size-radius-full);
+  border-radius: var(--size-radius-sm);
   background: color-mix(in oklab, var(--color-text-primary) 8%, transparent);
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
@@ -488,9 +533,8 @@
   position: absolute;
   bottom: calc(-1 * var(--size-gap-1));
   left: 50%;
-  width: var(--size-gap-1);
-  height: var(--size-gap-1);
-  border-radius: var(--size-radius-full);
+  width: var(--size-gap-2);
+  height: var(--size-gap-0-5);
   background: var(--color-text-muted);
   transform: translateX(-50%);
   opacity: 0.7;
@@ -504,7 +548,7 @@
 
 .ai-dock__item--active .ai-dock__indicator {
   width: var(--size-gap-4);
-  height: 3px;
+  height: var(--size-gap-0-5);
   background: var(--color-accent-500);
   opacity: 1;
 }
@@ -1062,7 +1106,7 @@ body .ai-dock__menu {
 @media (max-width: 1180px) {
   .ai-dock {
     gap: var(--size-gap-2);
-    width: calc(100vw - var(--size-gap-4));
+    --dock-cut: var(--size-gap-2);
   }
 
   .ai-dock-drop {
@@ -1112,8 +1156,12 @@ body .ai-dock__menu {
 
   .ai-dock-drop--status {
     grid-column: 1 / -1;
-    justify-self: center;
+    justify-self: stretch;
+    justify-content: flex-end;
+    --cut-left: 0%;
   }
+  .ai-dock-drop--apps { --cut-right: 0%; }
+  .ai-dock { row-gap: 0; }
 }
 
 html[data-motion='reduced'] .ai-dock {

@@ -739,19 +739,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     (!autoHide || peek || hoveringDock || previewKey !== null || clockOpen || panel !== null)
 
   // Dock 距屏幕底边的距离：
-  // - 隐藏系统任务栏时直接贴底（仅留 --size-gap-3 间距）；
+  // - 隐藏系统任务栏时底梁直接贴底；
   // - 保留系统任务栏时按工作区底边避让。
   const dockBottom = useMemo(() => {
-    const gapRaw =
-      typeof document !== 'undefined'
-        ? getComputedStyle(document.documentElement).getPropertyValue('--size-gap-2')
-        : ''
-    const gapCss = Number.parseFloat(gapRaw) || 8
-    if (!monitor) return gapCss
-    if (enabled && hideTaskbar && taskbarActive) return gapCss
+    if (!monitor || (enabled && hideTaskbar && taskbarActive)) return 0
     const taskbarPhysical = Math.max(0, monitor.y + monitor.height - (monitor.workY + monitor.workHeight))
     const scale = monitor.scaleFactor || window.devicePixelRatio || 1
-    return Math.round(taskbarPhysical / scale) + gapCss
+    return Math.round(taskbarPhysical / scale)
   }, [monitor, enabled, hideTaskbar, taskbarActive])
 
   // 自动隐身时：贴底 / 悬停 Dock 才探出；离开后延迟收回
@@ -1106,6 +1100,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
         >
           {/* 1 开始 / 搜索 / Ai00-X 工具 / 任务视图 */}
           <div className={`ai-dock-drop ai-dock-drop--system${dropHit}`}>
+            <span className="ai-dock-shell" aria-hidden="true" />
             <Popover open={panelOpen} onOpenChange={open => { if (!open) changePanel(null) }}>
               <div className="ai-dock-launcher" ref={searchBox} data-panel={panel}>
                 <button type="button" className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始"
@@ -1254,6 +1249,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
 
           {/* 2 固定与运行窗口 */}
           <div className={`ai-dock-drop ai-dock-drop--apps${dropHit}`}>
+            <span className="ai-dock-shell" aria-hidden="true" />
             <div className="ai-dock__items" onScroll={() => setPreviewKey(null)}>
               {groups.map((group) => (
                 <ContextMenu
@@ -1324,6 +1320,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           {/* 3 托盘和系统状态共享表面，只有程序图标可横向滚动 */}
           <div className={`ai-dock-drop ai-dock-drop--status${overlap?.menu ? '' : dropHit}`}
             data-covered={overlap ? (overlap.menu ? 'menu' : 'hover') : undefined}>
+            <span className="ai-dock-shell" aria-hidden="true" />
             <TrayIcons key={String(nativeTray)} native={nativeTray} active={visible} />
             <button
               type="button"
