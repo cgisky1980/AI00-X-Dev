@@ -74,7 +74,8 @@
       "list": "列表",
       "icons": "图标",
       "large": "大图标",
-      "photos": "照片"
+      "photos": "照片",
+      "columns": "分栏"
     },
     "addToChat": "添加到对话",
     "sort": "排序",
@@ -379,6 +380,7 @@
     "renameTab": "重命名标签页",
     "addToChat": "添加到对话",
     "viewPhotos": "照片视图",
-    "searchRecursive": "递归搜索当前文件夹"
+    "searchRecursive": "递归搜索当前文件夹",
+    "viewColumns": "分栏视图"
   }
 }

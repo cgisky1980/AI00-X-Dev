@@ -32,7 +32,7 @@ export interface FbDrive {
 
 export type SortKey = 'name' | 'size' | 'modified' | 'type';
 export type SortOrder = 'asc' | 'desc';
-export type ViewMode = 'details' | 'list' | 'icons' | 'large' | 'photos';
+export type ViewMode = 'details' | 'list' | 'icons' | 'large' | 'photos' | 'columns';
 export type Side = 'left' | 'right';
 export type ColumnKey = 'name' | 'size' | 'modified' | 'type';
 export type ColumnWidths = Partial<Record<ColumnKey, number>>;

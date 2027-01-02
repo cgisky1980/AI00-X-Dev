@@ -10,6 +10,7 @@ import { useThumbnail } from '../useThumbnails';
 
 const ROW_HEIGHT = 30;
 const GROUP_HEADER_HEIGHT = 28;
+const LIST_COLUMN_WIDTH = 220;
 
 const GIT_LETTER: Record<GitFileState, string> = {
   modified: 'M',
@@ -236,6 +237,7 @@ export function FileView({
   const { t } = useI18n('files-window');
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [height, setHeight] = useState(0);
   const [resizing, setResizing] = useState<{ key: ColumnKey; width: number } | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(
@@ -244,6 +246,7 @@ export function FileView({
   const typeBufferRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
   const isGrid = view === 'icons' || view === 'large' || view === 'photos';
   const large = view === 'large' || view === 'photos';
+  const horizontalList = view === 'list';
 
   useEffect(() => {
     setCollapsedGroups(new Set());
@@ -311,9 +314,11 @@ export function FileView({
     const element = scrollRef.current;
     if (!element) return;
     setWidth(element.clientWidth);
+    setHeight(element.clientHeight);
     const observer = new ResizeObserver((records) => {
       for (const record of records) {
         setWidth(record.contentRect.width);
+        setHeight(record.contentRect.height);
       }
     });
     observer.observe(element);
@@ -321,7 +326,7 @@ export function FileView({
   }, []);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 0 });
+    scrollRef.current?.scrollTo({ top: 0, left: 0 });
   }, [path, view]);
 
   const tileWidth = isGrid
@@ -332,7 +337,7 @@ export function FileView({
   const rowCount = isGrid ? Math.ceil(entries.length / columns) : entries.length;
 
   const flatItems = useMemo<FlatItem[]>(() => {
-    if (isGrid || groupBy === 'none') {
+    if (isGrid || groupBy === 'none' || view !== 'details') {
       return entries.map((entry) => ({ kind: 'entry', key: entry.path, entry }));
     }
     const groups = new Map<string, { label: string; entries: FbEntry[] }>();
@@ -370,7 +375,10 @@ export function FileView({
       }
     }
     return items;
-  }, [collapsedGroups, entries, groupBy, isGrid, t]);
+  }, [collapsedGroups, entries, groupBy, isGrid, t, view]);
+
+  const rowsPerColumn = Math.max(1, Math.floor((height > 0 ? height - 4 : 400) / ROW_HEIGHT));
+  const listColumnCount = Math.max(1, Math.ceil(entries.length / rowsPerColumn));
 
   const flatIndexByPath = useMemo(() => {
     const map = new Map<string, number>();
@@ -390,10 +398,11 @@ export function FileView({
   );
 
   const virtualizer = useVirtualizer({
-    count: isGrid ? rowCount : flatItems.length,
+    count: horizontalList ? listColumnCount : isGrid ? rowCount : flatItems.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize,
-    overscan: isGrid ? 4 : 14,
+    estimateSize: horizontalList ? () => LIST_COLUMN_WIDTH : estimateSize,
+    horizontal: horizontalList,
+    overscan: isGrid ? 4 : horizontalList ? 2 : 14,
   });
 
   useEffect(() => {
@@ -423,10 +432,14 @@ export function FileView({
       if (index < 0 || index >= entries.length) return;
       const entry = entries[index];
       onCursorMove(entry, { shift, ctrl });
-      const rowIndex = isGrid ? Math.floor(index / columns) : flatIndexByPath.get(entry.path) ?? index;
+      const rowIndex = horizontalList
+        ? Math.floor(index / rowsPerColumn)
+        : isGrid
+          ? Math.floor(index / columns)
+          : flatIndexByPath.get(entry.path) ?? index;
       virtualizer.scrollToIndex(rowIndex, { align: 'auto' });
     },
-    [columns, entries, flatIndexByPath, isGrid, onCursorMove, virtualizer]
+    [columns, entries, flatIndexByPath, horizontalList, isGrid, onCursorMove, rowsPerColumn, virtualizer]
   );
 
   const handleKeyDown = useCallback(
@@ -454,31 +467,40 @@ export function FileView({
         return;
       }
       let next: number | null = null;
-      const pageSize = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 400) / (isGrid ? tileHeight : ROW_HEIGHT)));
+      const pageSize = Math.max(
+        1,
+        horizontalList
+          ? Math.floor((scrollRef.current?.clientWidth ?? 600) / LIST_COLUMN_WIDTH)
+          : Math.floor((scrollRef.current?.clientHeight ?? 400) / (isGrid ? tileHeight : ROW_HEIGHT))
+      );
       switch (event.key) {
         case 'ArrowDown':
-          next = isGrid ? current + columns : current + 1;
+          next = horizontalList ? current + 1 : isGrid ? current + columns : current + 1;
           break;
         case 'ArrowUp':
-          next = isGrid ? current - columns : current - 1;
+          next = horizontalList ? current - 1 : isGrid ? current - columns : current - 1;
           break;
         case 'ArrowRight':
-          if (isGrid) next = current + 1;
+          if (horizontalList) next = current + rowsPerColumn;
+          else if (isGrid) next = current + 1;
           break;
         case 'ArrowLeft':
-          if (isGrid) next = current - 1;
+          if (horizontalList) next = current - rowsPerColumn;
+          else if (isGrid) next = current - 1;
           break;
         case 'Home':
-          next = 0;
+          next = horizontalList ? current - (current % rowsPerColumn) : 0;
           break;
         case 'End':
-          next = entries.length - 1;
+          next = horizontalList
+            ? Math.min(entries.length - 1, current - (current % rowsPerColumn) + rowsPerColumn - 1)
+            : entries.length - 1;
           break;
         case 'PageDown':
-          next = current + pageSize * (isGrid ? columns : 1);
+          next = current + pageSize * (horizontalList ? rowsPerColumn : isGrid ? columns : 1);
           break;
         case 'PageUp':
-          next = current - pageSize * (isGrid ? columns : 1);
+          next = current - pageSize * (horizontalList ? rowsPerColumn : isGrid ? columns : 1);
           break;
         case 'Enter': {
           event.preventDefault();
@@ -495,7 +517,7 @@ export function FileView({
       const clamped = Math.min(Math.max(next, 0), entries.length - 1);
       moveCursor(clamped, shift, ctrl);
     },
-    [columns, cursorIndex, entries, isGrid, moveCursor, onOpen, tileHeight]
+    [columns, cursorIndex, entries, horizontalList, isGrid, moveCursor, onOpen, rowsPerColumn, tileHeight]
   );
 
   const handleScrollContextMenu = (event: React.MouseEvent) => {
@@ -737,6 +759,22 @@ export function FileView({
                       onDropOn={onDropOn}
                     />
                   ))}
+                </div>
+              );
+            })}
+          </div>
+        ) : horizontalList ? (
+          <div className="fb-hlist" style={{ width: virtualizer.getTotalSize(), height: '100%' }}>
+            {virtualizer.getVirtualItems().map((column) => {
+              const start = column.index * rowsPerColumn;
+              const colEntries = entries.slice(start, start + rowsPerColumn);
+              return (
+                <div
+                  key={column.key}
+                  className="fb-hlist__col"
+                  style={{ transform: `translateX(${column.start}px)`, width: column.size }}
+                >
+                  {colEntries.map((entry) => renderRow(entry))}
                 </div>
               );
             })}

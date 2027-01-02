@@ -53,6 +53,7 @@ import type {
 } from '../types';
 import { useDirectory } from '../useDirectory';
 import { ArchivePanel } from './ArchivePanel';
+import { ColumnsView } from './ColumnsView';
 import { FileView } from './FileView';
 import { HomePage } from './HomePage';
 import { PaneContextMenu } from './PaneContextMenu';
@@ -75,6 +76,7 @@ const VIEW_OPTIONS: { id: ViewMode; icon: typeof List; labelKey: string }[] = [
   { id: 'icons', icon: Grid3X3, labelKey: 'toolbar.views.icons' },
   { id: 'large', icon: LayoutGrid, labelKey: 'toolbar.views.large' },
   { id: 'photos', icon: ImageIcon, labelKey: 'toolbar.views.photos' },
+  { id: 'columns', icon: Columns2, labelKey: 'toolbar.views.columns' },
 ];
 
 const SORT_OPTIONS: { key: SortKey; labelKey: string }[] = [
@@ -1138,6 +1140,20 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
                 </div>
               ) : directory.loading && filteredEntries.length === 0 ? (
                 <div className="fb-pane__state">{t('empty.loading')}</div>
+              ) : view === 'columns' ? (
+                <ColumnsView
+                  path={path}
+                  entries={filteredEntries}
+                  selection={selection}
+                  cursorPath={cursorPath}
+                  showHidden={settings.showHidden}
+                  showExtensions={settings.showExtensions}
+                  onNavigate={(target) => useFilesWindowStore.getState().navigate(tab.id, target)}
+                  onSelect={handleSelect}
+                  onOpen={handleOpen}
+                  onContextMenu={handleContextMenu}
+                  onDropOn={handleDropOn}
+                />
               ) : filteredEntries.length === 0 ? (
                 <div className="fb-pane__state">
                   {view === 'photos' && directory.entries.length > 0

@@ -74,7 +74,8 @@
       "list": "List",
       "icons": "Icons",
       "large": "Large icons",
-      "photos": "Photos"
+      "photos": "Photos",
+      "columns": "Columns"
     },
     "addToChat": "Add to chat",
     "sort": "Sort",
@@ -379,6 +380,7 @@
     "renameTab": "Rename tab",
     "addToChat": "Add to chat",
     "viewPhotos": "Photos view",
-    "searchRecursive": "Search current folder recursively"
+    "searchRecursive": "Search current folder recursively",
+    "viewColumns": "Columns view"
   }
 }
