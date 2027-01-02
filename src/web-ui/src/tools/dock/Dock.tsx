@@ -21,6 +21,7 @@ import {
   Bell,
   Layers,
   Minus,
+  Package,
   Pin,
   PinOff,
   Search,
@@ -923,6 +924,11 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
       .catch(() => {})
   }, [refreshMonitor])
 
+  const openSoftware = () => {
+    changePanel(null)
+    void WindowAPI.open('software').catch(error => log.warn('open software manager failed', error))
+  }
+
   const handleOpenTaskManager = useCallback(() => {
     void dockApi
       .openTaskManager()
@@ -1015,6 +1021,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                   {appState === 'loading' ? '正在读取应用…' : appState === 'error' ? '应用列表读取失败，请重新打开' : !matches.length && '没有匹配的应用'}
                 </div>
                 <footer>
+                  <button onClick={openSoftware}>软件管理</button>
                   <button onClick={() => { changePanel(null); void WindowAPI.open('workbench').catch(error => log.debug('open workbench failed', error)) }}>工作台</button>
                   <button onClick={() => { changePanel(null); handleOpenControlCenter() }}>控制中心</button>
                   <button onClick={() => { changePanel(null); void dockApi.openStart().catch(error => log.debug('open start failed', error)) }}>Windows 开始</button>
@@ -1259,6 +1266,10 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="ai-dock__menu no-penetrate">
+        <ContextMenuItem onSelect={openSoftware}>
+          <Package aria-hidden="true" className="ai-dock__menu-icon" />
+          软件管理
+        </ContextMenuItem>
         <ContextMenuItem onSelect={handleOpenTaskManager}>
           <Activity aria-hidden="true" className="ai-dock__menu-icon" />
           {t('dock.taskManager', { defaultValue: 'Task Manager' })}

@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   MessageCircle,
   MonitorSmartphone,
+  Package,
 } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { WindowAPI } from '@/infrastructure/windows/WindowAPI'
@@ -35,6 +36,14 @@ export const ToolsActivity: React.FC<{ placement?: 'dock' | 'plugins' | 'island'
       label: '文件管理器',
       onClick: () => {
         WindowAPI.open('files').catch(error => console.error('打开文件管理器失败', error))
+      },
+    },
+    {
+      key: 'software',
+      icon: Package,
+      label: '软件管理',
+      onClick: () => {
+        WindowAPI.open('software').catch(error => console.error('打开软件管理失败', error))
       },
     },
     {
