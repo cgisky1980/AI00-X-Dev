@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { Boxes, History, Package, RefreshCw } from 'lucide-react'
 import { Button, Modal, toastError, toastSuccess, toastWarning } from '@/component-library'
@@ -40,6 +40,8 @@ const SoftwareWindowApp: React.FC = () => {
   const [uninstallMode, setUninstallMode] = useState<UninstallMode>('silent')
   const [activeOp, setActiveOp] = useState<{ opId: string; packageName: string } | null>(null)
   const [operationLog, setOperationLog] = useState<OperationRecord[]>([])
+  /** 已收到 finished 事件的 opId：避免「事件先于 invoke 返回到达」时又把进度条/忙碌态设回去。 */
+  const finishedOpsRef = useRef<Set<string>>(new Set())
 
   const load = useCallback(async (refresh: boolean) => {
     if (refresh) {
@@ -86,7 +88,9 @@ const SoftwareWindowApp: React.FC = () => {
       const payload = event.payload
       switch (payload.phase) {
         case 'running':
-          setActiveOp({ opId: payload.opId, packageName: payload.packageName })
+          if (!finishedOpsRef.current.has(payload.opId)) {
+            setActiveOp({ opId: payload.opId, packageName: payload.packageName })
+          }
           break
         case 'succeeded':
           toastSuccess(t('uninstall.succeeded', { name: payload.packageName }))
@@ -106,7 +110,8 @@ const SoftwareWindowApp: React.FC = () => {
           void refreshLog()
           break
         case 'finished':
-          setActiveOp(null)
+          finishedOpsRef.current.add(payload.opId)
+          setActiveOp((prev) => (prev && prev.opId === payload.opId ? null : prev))
           void load(true)
           void refreshLog()
           break
@@ -133,7 +138,10 @@ const SoftwareWindowApp: React.FC = () => {
         pending.map((pkg) => pkg.id),
         uninstallMode
       )
-      setActiveOp({ opId: response.opId, packageName: pending[0].name })
+      // 快速失败的操作可能在 invoke 返回前就已发出 finished 事件，此时不能再设忙碌态
+      if (!finishedOpsRef.current.has(response.opId)) {
+        setActiveOp((prev) => prev ?? { opId: response.opId, packageName: pending[0].name })
+      }
       toastSuccess(t('uninstall.started', { count: pending.length }))
       setPending([])
     } catch (err) {
@@ -149,8 +157,11 @@ const SoftwareWindowApp: React.FC = () => {
       await pkgmgrApi.cancelOperation(activeOp.opId)
     } catch (err) {
       log.warn('Cancel operation failed', err)
+      // 后端已无该进行中操作（多半是已结束但事件丢失）：兜底清除忙碌态，避免界面卡死
+      setActiveOp((prev) => (prev && prev.opId === activeOp.opId ? null : prev))
+      void refreshLog()
     }
-  }, [activeOp])
+  }, [activeOp, refreshLog])
 
   return (
     <div className="sw-app">

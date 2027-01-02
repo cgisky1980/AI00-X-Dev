@@ -292,11 +292,19 @@ pub(crate) async fn run(plan: PlannedCommand, cancel: &Arc<AtomicBool>) -> ExecO
     let child = match cmd.spawn() {
         Ok(child) => child,
         Err(error) => {
+            let message = if error.kind() == std::io::ErrorKind::NotFound {
+                format!(
+                    "找不到卸载程序（文件可能已被移除，注册表项可能已失效）：{}",
+                    plan.program
+                )
+            } else {
+                format!("启动卸载程序失败: {error}")
+            };
             return ExecOutcome::Failed {
                 exit_code: None,
-                error: format!("启动卸载程序失败: {error}"),
+                error: message,
                 command_preview: Some(preview),
-            }
+            };
         }
     };
     let wait_future = child.wait_with_output();
@@ -400,6 +408,13 @@ fn run_elevated(plan: &PlannedCommand, cancel: &AtomicBool) -> Result<ElevatedWa
         // HRESULT_FROM_WIN32(ERROR_CANCELLED)：用户取消了 UAC 弹窗。
         if error.code().0 as u32 == 0x8007_04C7 {
             return Err("已取消管理员授权（UAC）".to_string());
+        }
+        // HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)：卸载程序文件已不存在。
+        if error.code().0 as u32 == 0x8007_0002 {
+            return Err(format!(
+                "找不到卸载程序（文件可能已被移除，注册表项可能已失效）：{}",
+                plan.program
+            ));
         }
         return Err(format!("启动提权卸载失败: {error}"));
     }
