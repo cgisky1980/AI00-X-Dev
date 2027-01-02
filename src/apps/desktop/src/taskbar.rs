@@ -53,6 +53,16 @@ pub fn try_run_from_args() -> bool {
     }
     #[cfg(target_os = "windows")]
     imp::recover_from_state_file();
+    #[cfg(target_os = "windows")]
+    if std::env::var("AI00_X_STANDALONE_DESKTOP").as_deref() == Ok("1")
+        && unsafe { windows::Win32::UI::WindowsAndMessaging::GetShellWindow() }.is_invalid()
+    {
+        // 独立试用结束（包括主进程崩溃），让当前会话重新拥有 Windows 桌面。
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            let _ = std::process::Command::new(std::path::PathBuf::from(root).join("explorer.exe"))
+                .spawn();
+        }
+    }
     true
 }
 
@@ -581,12 +591,12 @@ mod imp {
         }
         // SAFETY: 仅读取/操作 Explorer 任务栏窗口状态与主屏工作区。
         let trays = unsafe { taskbar_windows() };
-        if trays.is_empty() {
+        if trays.is_empty() && std::env::var("AI00_X_NATIVE_TRAY").as_deref() != Ok("1") {
             return;
         }
         // 先保存原任务栏模式与主屏工作区（已有状态文件说明之前崩溃残留，优先保留）
         if read_saved_state().is_none() {
-            let mode = unsafe { get_state(trays[0]) };
+            let mode = trays.first().map_or(0, |tray| unsafe { get_state(*tray) });
             let work = unsafe { primary_monitor_rects().map(|(_, work)| work) };
             write_state_file(SavedTaskbarState { mode, work });
         }

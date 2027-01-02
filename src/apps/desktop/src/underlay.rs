@@ -30,16 +30,15 @@ use windows::Win32::UI::Input::{
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 #[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{
-    DrawMenuBar, EnumChildWindows, FindWindowExW, FindWindowW, GetAncestor, GetClassNameW, GetMenu,
-    GetMenuItemCount, GetSystemMetrics, GetWindowLongW, GetWindowRect, RemoveMenu,
-    SendMessageTimeoutW, SetParent, SetWindowLongW, SetWindowPos, SetWindowTextW, ShowWindow,
-    GA_PARENT, GWL_EXSTYLE, GWL_STYLE, MENU_ITEM_FLAGS, MF_BYPOSITION, MF_REMOVE,
-    SEND_MESSAGE_TIMEOUT_FLAGS, SHOW_WINDOW_CMD, SMTO_NORMAL, SM_CXVIRTUALSCREEN,
+    DrawMenuBar, EnumChildWindows, GetAncestor, GetClassNameW, GetMenu, GetMenuItemCount,
+    GetSystemMetrics, GetWindow, GetWindowLongW, GetWindowRect, RemoveMenu, SetWindowLongW,
+    SetWindowPos, SetWindowTextW, ShowWindow, GA_PARENT, GWL_EXSTYLE, GWL_STYLE, GW_HWNDPREV,
+    HWND_BOTTOM, MENU_ITEM_FLAGS, MF_BYPOSITION, MF_REMOVE, SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN,
     SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_ERASEBKGND, WM_INPUT, WM_NCCALCSIZE, WM_NCPAINT,
-    WS_BORDER, WS_CAPTION, WS_CHILD, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_EX_APPWINDOW,
-    WS_EX_CLIENTEDGE, WS_EX_COMPOSITED, WS_EX_DLGMODALFRAME, WS_EX_NOREDIRECTIONBITMAP,
-    WS_EX_STATICEDGE, WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_ERASEBKGND, WM_INPUT, WM_NCCALCSIZE,
+    WM_NCPAINT, WM_WINDOWPOSCHANGING, WS_BORDER, WS_CAPTION, WS_CHILD, WS_CLIPSIBLINGS,
+    WS_DLGFRAME, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE, WS_EX_COMPOSITED, WS_EX_DLGMODALFRAME,
+    WS_EX_STATICEDGE, WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
     WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
 };
 
@@ -140,6 +139,16 @@ unsafe extern "system" fn subclass_proc(
     dw_ref_data: usize,
 ) -> LRESULT {
     match msg {
+        WM_WINDOWPOSCHANGING
+            if lparam.0 != 0 && GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_CHILD.0 == 0 =>
+        {
+            // 激活不能将全屏背景抬到应用上面。允许维护逻辑指定桌面前一层。
+            let pos = &mut *(lparam.0 as *mut WINDOWPOS);
+            if pos.hwndInsertAfter.0.is_null() {
+                pos.flags |= SWP_NOZORDER;
+            }
+            DefSubclassProc(hwnd, msg, wparam, lparam)
+        }
         WM_NCCALCSIZE => LRESULT(0), // No client area frame
         WM_NCPAINT => LRESULT(0),    // No non-client painting
         WM_ERASEBKGND => LRESULT(1), // Skip background erase
@@ -248,7 +257,9 @@ unsafe fn enforce_borderless_style(hwnd: HWND) {
         | WS_MINIMIZEBOX.0 as i32
         | WS_DLGFRAME.0 as i32
         | WS_BORDER.0 as i32;
-    let required_styles = WS_CHILD.0 as i32 | WS_VISIBLE.0 as i32 | WS_CLIPSIBLINGS.0 as i32;
+    let child = style & WS_CHILD.0 as i32 != 0;
+    let kind = if child { WS_CHILD } else { WS_POPUP };
+    let required_styles = kind.0 as i32 | WS_VISIBLE.0 as i32 | WS_CLIPSIBLINGS.0 as i32;
     let new_style = (style & !bad_styles) | required_styles;
     let _ = SetWindowLongW(hwnd, GWL_STYLE, new_style);
 
@@ -313,7 +324,7 @@ unsafe fn virtual_screen_rect() -> (i32, i32, i32, i32) {
 }
 
 /// Slide the underlay window on-screen (show smart desktop).
-/// The window stays embedded in the desktop layer — we just move it into view.
+/// The window stays at desktop level — we just move it into view.
 #[cfg(target_os = "windows")]
 unsafe fn slide_onscreen(hwnd: HWND, _parent: HWND) {
     let (vx, vy, sw, sh) = virtual_screen_rect();
@@ -346,10 +357,11 @@ unsafe fn slide_onscreen(hwnd: HWND, _parent: HWND) {
     }
 
     let _ = ShowWindow(hwnd, SHOW_WINDOW_CMD(8));
+    lower_desktop(hwnd);
 }
 
 /// Slide the underlay window off-screen (hide smart desktop).
-/// The window stays embedded — we just move it out of the visible area.
+/// The window stays alive — we just move it out of the visible area.
 #[cfg(target_os = "windows")]
 unsafe fn slide_offscreen(hwnd: HWND, _parent: HWND) {
     let (_, _, sw, sh) = virtual_screen_rect();
@@ -779,160 +791,36 @@ unsafe fn find_webview_child(parent: HWND) -> Option<HWND> {
 }
 
 // ---------------------------------------------------------------------------
-// Desktop handles (Progman / WorkerW / SHELLDLL_DefView)
-// ---------------------------------------------------------------------------
-
+// 独立虚拟桌面窗口。Explorer 存在时贴着图标层上方，否则沉到最底。
 #[cfg(target_os = "windows")]
-unsafe fn desktop_handles() -> (HWND, HWND, HWND, bool) {
-    let progman = FindWindowW(w!("Progman"), None).unwrap_or(HWND(std::ptr::null_mut()));
-    let mut _res: usize = 0;
-    let _ = SendMessageTimeoutW(
-        progman,
-        0x052C,
-        WPARAM(0xD),
-        LPARAM(0x1),
-        SEND_MESSAGE_TIMEOUT_FLAGS(SMTO_NORMAL.0),
-        1000,
-        Some(&mut _res),
-    );
-    let ex = GetWindowLongW(progman, GWL_EXSTYLE);
-    let raised = (ex & WS_EX_NOREDIRECTIONBITMAP.0 as i32) != 0;
-
-    extern "system" fn enum_windows_callback(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
-        unsafe {
-            let result_ptr = lparam.0 as *mut (HWND, HWND);
-            if result_ptr.is_null() {
-                return windows::core::BOOL(1);
-            }
-
-            let defview = FindWindowExW(Some(hwnd), None, w!("SHELLDLL_DefView"), None)
-                .unwrap_or(HWND(std::ptr::null_mut()));
-
-            if !defview.0.is_null() {
-                let next_workerw = FindWindowExW(None, Some(hwnd), w!("WorkerW"), None)
-                    .unwrap_or(HWND(std::ptr::null_mut()));
-
-                (*result_ptr).0 = defview;
-                (*result_ptr).1 = next_workerw;
-            }
-
-            windows::core::BOOL(1)
+unsafe fn lower_desktop(hwnd: HWND) {
+    let desktop = crate::desktop::find_workerw_with_defview();
+    let after = if desktop.is_invalid() {
+        HWND_BOTTOM
+    } else {
+        let Ok(previous) = GetWindow(desktop, GW_HWNDPREV) else {
+            return;
+        };
+        if previous == hwnd {
+            return;
         }
-    }
-
-    let mut result = (HWND(std::ptr::null_mut()), HWND(std::ptr::null_mut()));
-    let _ = windows::Win32::UI::WindowsAndMessaging::EnumWindows(
-        Some(enum_windows_callback),
-        LPARAM(&mut result as *mut _ as isize),
+        previous
+    };
+    let _ = SetWindowPos(
+        hwnd,
+        Some(after),
+        0,
+        0,
+        0,
+        0,
+        SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
     );
-
-    let mut shell_def = result.0;
-    let mut workerw_wallpaper = result.1;
-
-    if raised {
-        workerw_wallpaper = FindWindowExW(Some(progman), None, w!("WorkerW"), None)
-            .unwrap_or(HWND(std::ptr::null_mut()));
-        if shell_def.0.is_null() {
-            shell_def = FindWindowExW(Some(progman), None, w!("SHELLDLL_DefView"), None)
-                .unwrap_or(HWND(std::ptr::null_mut()));
-        }
-    }
-
-    (progman, workerw_wallpaper, shell_def, raised)
 }
 
-/// Embed the underlay window into the desktop layer and position it on-screen.
-/// We embed into the WorkerW that contains SHELLDLL_DefView (same as the original approach),
-/// which allows the underlay to receive mouse and keyboard input.
 #[cfg(target_os = "windows")]
-unsafe fn embed_and_show(hwnd: HWND) {
-    let (progman, workerw_wallpaper, shell_def, _raised) = desktop_handles();
-
-    // Embed directly into SHELLDLL_DefView (the icon layer).
-    // This makes underlay a sibling of SysListView32. We position
-    // underlay ABOVE SysListView32 in Z-order so it covers the icons
-    // and receives mouse/keyboard input. SHELLDLL_DefView is in the
-    // input routing chain, so its children can receive input.
-    let parent = if !shell_def.0.is_null() {
-        shell_def
-    } else if !workerw_wallpaper.0.is_null() {
-        workerw_wallpaper
-    } else {
-        progman
-    };
-
-    if !parent.0.is_null() {
-        enforce_borderless_style(hwnd);
-        let _ = SetParent(hwnd, Some(parent));
-
-        // Position underlay ABOVE SysListView32 so it covers icons and receives input
-        // SetWindowPos(list, hwnd) puts list AFTER hwnd → list is below hwnd → hwnd is on top
-        if !shell_def.0.is_null() {
-            let list = FindWindowExW(Some(shell_def), None, w!("SysListView32"), None)
-                .unwrap_or(HWND(std::ptr::null_mut()));
-            if !list.0.is_null() {
-                let _ = SetWindowPos(
-                    list,
-                    Some(hwnd),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-            }
-        }
-
-        // Register raw mouse input so underlay receives WM_INPUT even when embedded
-        register_raw_mouse_input(hwnd);
-
-        // Slide on-screen
-        slide_onscreen(hwnd, parent);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ensure() — main entry point
-// ---------------------------------------------------------------------------
-
-#[cfg(target_os = "windows")]
-unsafe fn maintain_desktop_parent(uh: HWND) {
-    let (progman, ww_sel, shell_def, _raised) = desktop_handles();
-
-    // Embed into SHELLDLL_DefView (icon layer) first,
-    // fallback to WorkerW then Progman
-    let target_parent = if !shell_def.0.is_null() {
-        shell_def
-    } else if !ww_sel.0.is_null() {
-        ww_sel
-    } else {
-        progman
-    };
-
-    // Re-embed if parent changed
-    let current_parent = GetAncestor(uh, GA_PARENT);
-    if !target_parent.0.is_null() && current_parent != target_parent {
-        enforce_borderless_style(uh);
-        let _ = SetParent(uh, Some(target_parent));
-    }
-
-    // Keep underlay above SysListView32 in Z-order
-    // SetWindowPos(list, uh) puts list AFTER uh → list below uh
-    if !shell_def.0.is_null() {
-        let list = FindWindowExW(Some(shell_def), None, w!("SysListView32"), None)
-            .unwrap_or(HWND(std::ptr::null_mut()));
-        if !list.0.is_null() {
-            let _ = SetWindowPos(
-                list,
-                Some(uh),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
-        }
-    }
+unsafe fn show_desktop_layer(hwnd: HWND) {
+    register_raw_mouse_input(hwnd);
+    slide_onscreen(hwnd, HWND::default());
 }
 
 #[cfg(target_os = "windows")]
@@ -962,7 +850,7 @@ fn maintain_underlay(app: &tauri::AppHandle) {
             }
             let host_changed = unsafe {
                 let hwnd = HWND(handle.0);
-                maintain_desktop_parent(hwnd);
+                lower_desktop(hwnd);
                 let mut rect = RECT::default();
                 if GetWindowRect(hwnd, &mut rect).is_err() {
                     continue;
@@ -1025,11 +913,11 @@ pub fn ensure(app: &tauri::AppHandle) {
                         let hwnd = HWND(h.0);
                         let parent = GetAncestor(hwnd, GA_PARENT);
                         if !parent.0.is_null() {
-                            // Still embedded — just slide back on-screen
+                            // Still alive — just slide back on-screen
                             slide_onscreen(hwnd, parent);
                         } else {
-                            // Lost parent — re-embed
-                            embed_and_show(hwnd);
+                            // Reinitialize mouse input
+                            show_desktop_layer(hwnd);
                         }
                     }
                 }
@@ -1087,7 +975,7 @@ pub fn ensure(app: &tauri::AppHandle) {
                         {
                             if let Ok(h) = w.hwnd() {
                                 unsafe {
-                                    embed_and_show(HWND(h.0));
+                                    show_desktop_layer(HWND(h.0));
                                 }
                             }
                         }
@@ -1163,7 +1051,7 @@ pub fn ensure(app: &tauri::AppHandle) {
                                     if !parent.0.is_null() {
                                         slide_onscreen(hwnd, parent);
                                     } else {
-                                        embed_and_show(hwnd);
+                                        show_desktop_layer(hwnd);
                                     }
                                 }
                             }
@@ -1187,13 +1075,13 @@ pub fn ensure(app: &tauri::AppHandle) {
                     }
                 });
 
-                // Windows: embed into desktop layer
+                // Windows: lower desktop window
                 #[cfg(target_os = "windows")]
                 {
                     if let Ok(h) = u2.hwnd() {
                         unsafe {
                             let hwnd = HWND(h.0);
-                            embed_and_show(hwnd);
+                            show_desktop_layer(hwnd);
                         }
                     }
                 }
@@ -1274,8 +1162,8 @@ pub fn ensure(app: &tauri::AppHandle) {
                                     new_style &= !(WS_EX_APPWINDOW.0 as i32);
                                     let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, new_style);
 
-                                    // Embed into desktop layer and show
-                                    embed_and_show(hwnd);
+                                    // Place at desktop level and show
+                                    show_desktop_layer(hwnd);
 
                                     let _ = app2.emit("underlay-ready", ());
                                 }
