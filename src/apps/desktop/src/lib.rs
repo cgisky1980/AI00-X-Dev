@@ -51,6 +51,7 @@ pub mod mirror_hosts;
 pub mod model_checker;
 pub mod model_init;
 pub mod overlay;
+pub mod pkgmgr;
 pub mod resource_manager;
 pub mod resource_p2p;
 pub mod shutdown;
@@ -584,6 +585,11 @@ pub async fn run() {
             sysmon_probe::sysmon_services,
             sysmon_probe::sysmon_startup_items,
             sysmon_probe::sysmon_file_locks,
+            pkgmgr::pkgmgr_backends,
+            pkgmgr::pkgmgr_list_installed,
+            pkgmgr::pkgmgr_uninstall,
+            pkgmgr::pkgmgr_operation_log,
+            pkgmgr::pkgmgr_cancel_operation,
             fluid_cursor::fluid_cursor_get_config,
             fluid_cursor::fluid_cursor_set_config,
             fluid_cursor::fluid_cursor_apply_preset,

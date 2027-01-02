@@ -117,5 +117,22 @@
     "alwaysOnTop": false,
     "skipTaskbar": false,
     "injectTheme": true
+  },
+  {
+    "id": "software",
+    "label": "software",
+    "title": "软件管理",
+    "page": "software",
+    "width": 1140,
+    "height": 740,
+    "minWidth": 900,
+    "minHeight": 580,
+    "resizable": true,
+    "center": true,
+    "decorations": false,
+    "transparent": false,
+    "alwaysOnTop": false,
+    "skipTaskbar": false,
+    "injectTheme": true
   }
 ]

@@ -1,0 +1,89 @@
+{
+  "title": "Software Manager",
+  "nav": {
+    "installed": "Installed",
+    "operations": "Operations",
+    "backends": "Sources"
+  },
+  "installed": {
+    "heading": "Installed software",
+    "searchPlaceholder": "Search name, publisher, version…",
+    "refresh": "Refresh",
+    "refreshing": "Loading…",
+    "loading": "Reading installed software…",
+    "loadingHint": "The first winget scan takes a few seconds",
+    "empty": "No installed software found",
+    "emptyFiltered": "No matching software",
+    "count": "{{count}} packages",
+    "filteredCount": "{{count}} shown",
+    "clearFilter": "Clear filter",
+    "clearSelection": "Clear selection",
+    "selectAll": "Select all",
+    "column": {
+      "name": "Name",
+      "version": "Version",
+      "publisher": "Publisher",
+      "size": "Size",
+      "installDate": "Installed",
+      "source": "Source",
+      "uninstall": "Uninstall",
+      "actions": "Actions"
+    },
+    "source": {
+      "registry": "Registry",
+      "winget": "winget"
+    },
+    "uninstallKind": {
+      "winget": "winget",
+      "registryQuiet": "Quiet",
+      "registry": "System uninstaller",
+      "none": "No uninstaller"
+    },
+    "protected": "Protected",
+    "updateAvailable": "Update {{version}}",
+    "backendAvailable": "Available",
+    "backendMissing": "Not found",
+    "loadFailed": "Failed to read installed software: {{error}}",
+    "noUninstall": "No uninstaller found"
+  },
+  "uninstall": {
+    "action": "Uninstall",
+    "batchAction": "Uninstall selected ({{count}})",
+    "title": "Uninstall software",
+    "confirmHint": "The following {{count}} package(s) will be uninstalled. Reinstall to restore them:",
+    "modeLabel": "Uninstall mode",
+    "modeSilent": "Prefer silent",
+    "modeSilentHint": "Uses silent switches when available; otherwise the uninstaller window still appears",
+    "modeInteractive": "Interactive",
+    "modeInteractiveHint": "Shows the uninstaller UI so you can confirm step by step",
+    "uacHint": "Machine-wide packages may show a UAC elevation prompt",
+    "confirm": "Uninstall",
+    "cancel": "Cancel",
+    "running": "Uninstalling: {{name}}",
+    "cancelOperation": "Cancel operation",
+    "started": "Started uninstalling {{count}} package(s)",
+    "startFailed": "Failed to start uninstall: {{error}}",
+    "succeeded": "Uninstalled: {{name}}",
+    "failed": "Uninstall failed: {{name}} ({{error}})",
+    "cancelled": "Uninstall cancelled: {{name}}"
+  },
+  "operations": {
+    "heading": "Operations",
+    "empty": "No uninstall operations yet",
+    "column": {
+      "time": "Time",
+      "package": "Package",
+      "status": "Status",
+      "exitCode": "Exit code",
+      "command": "Command",
+      "error": "Error"
+    },
+    "phase": {
+      "queued": "Queued",
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "title": "软件管理",
+  "nav": {
+    "installed": "已安装",
+    "operations": "操作记录",
+    "backends": "数据源"
+  },
+  "installed": {
+    "heading": "已安装软件",
+    "searchPlaceholder": "搜索名称、发布者、版本…",
+    "refresh": "刷新",
+    "refreshing": "读取中…",
+    "loading": "正在读取已安装软件…",
+    "loadingHint": "首次读取 winget 需要几秒",
+    "empty": "没有找到已安装的软件",
+    "emptyFiltered": "没有匹配的软件",
+    "count": "共 {{count}} 个软件",
+    "filteredCount": "筛选出 {{count}} 个",
+    "clearFilter": "清除筛选",
+    "clearSelection": "取消选择",
+    "selectAll": "全选",
+    "column": {
+      "name": "名称",
+      "version": "版本",
+      "publisher": "发布者",
+      "size": "大小",
+      "installDate": "安装日期",
+      "source": "来源",
+      "uninstall": "卸载方式",
+      "actions": "操作"
+    },
+    "source": {
+      "registry": "注册表",
+      "winget": "winget"
+    },
+    "uninstallKind": {
+      "winget": "winget",
+      "registryQuiet": "静默卸载",
+      "registry": "系统卸载",
+      "none": "无卸载项"
+    },
+    "protected": "受保护",
+    "updateAvailable": "可更新 {{version}}",
+    "backendAvailable": "可用",
+    "backendMissing": "未检测到",
+    "loadFailed": "读取已安装软件失败：{{error}}",
+    "noUninstall": "未找到卸载程序"
+  },
+  "uninstall": {
+    "action": "卸载",
+    "batchAction": "卸载所选（{{count}}）",
+    "title": "卸载软件",
+    "confirmHint": "将卸载以下 {{count}} 个软件，卸载后需要重新安装才能恢复：",
+    "modeLabel": "卸载方式",
+    "modeSilent": "静默优先",
+    "modeSilentHint": "优先使用静默卸载；没有静默参数的软件仍会弹出卸载程序窗口",
+    "modeInteractive": "交互式",
+    "modeInteractiveHint": "显示卸载程序界面，由你逐步确认",
+    "uacHint": "系统级软件可能弹出 UAC 管理员授权窗口，请确认",
+    "confirm": "确认卸载",
+    "cancel": "取消",
+    "running": "正在卸载：{{name}}",
+    "cancelOperation": "取消操作",
+    "started": "已开始卸载 {{count}} 个软件",
+    "startFailed": "发起卸载失败：{{error}}",
+    "succeeded": "已卸载：{{name}}",
+    "failed": "卸载失败：{{name}}（{{error}}）",
+    "cancelled": "已取消卸载：{{name}}"
+  },
+  "operations": {
+    "heading": "操作记录",
+    "empty": "暂无卸载记录",
+    "column": {
+      "time": "时间",
+      "package": "软件",
+      "status": "状态",
+      "exitCode": "退出码",
+      "command": "命令",
+      "error": "错误"
+    },
+    "phase": {
+      "queued": "排队中",
+      "running": "进行中",
+      "succeeded": "成功",
+      "failed": "失败",
+      "cancelled": "已取消"
+    }
+  }
+}

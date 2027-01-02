@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { Code, Paintbrush, CheckSquare, Music, Image as ImageIcon } from 'lucide-react';
+import { Code, Paintbrush, CheckSquare, Music, Image as ImageIcon, Package } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
 import { useModeStore, type AppMode } from '../../stores/modeStore';
 import { useSceneStore } from '../../stores/sceneStore';
@@ -28,8 +28,9 @@ const MODES: { id: AppMode; Icon: typeof Code; iconSize: number }[] = [
 ];
 
 /** 独立窗口快捷入口（不切换主窗口模式，只开窗）。 */
-const WINDOW_SHORTCUTS: { id: 'image'; Icon: typeof Code; iconSize: number; labelKey: string }[] = [
+const WINDOW_SHORTCUTS: { id: 'image' | 'software'; Icon: typeof Code; iconSize: number; labelKey: string }[] = [
   { id: 'image', Icon: ImageIcon, iconSize: 14, labelKey: 'nav.modes.image' },
+  { id: 'software', Icon: Package, iconSize: 14, labelKey: 'nav.modes.software' },
 ];
 
 const ModeTabs: React.FC = () => {

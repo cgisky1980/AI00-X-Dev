@@ -554,7 +554,8 @@
       "task": "TASK",
       "music": "MUSIC",
       "wallpaper": "WALL",
-      "image": "IMAGE"
+      "image": "IMAGE",
+      "software": "SOFTWARE"
     },
     "wallpaper": {
       "newDesign": "New Design",
@@ -713,7 +714,8 @@
       "music": "Music",
       "image": "Image",
       "settings": "Settings",
-      "system-manager": "System Manager"
+      "system-manager": "System Manager",
+      "software": "Software Manager"
     }
   },
   "newProject": {

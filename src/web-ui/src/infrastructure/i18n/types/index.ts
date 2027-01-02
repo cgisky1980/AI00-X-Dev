@@ -50,7 +50,8 @@ export type I18nNamespace =
   | 'scenes/credits'
   | 'community'
   | 'translate'
-  | 'image-studio';
+  | 'image-studio'
+  | 'software';
 
  
 export interface I18nConfig {
