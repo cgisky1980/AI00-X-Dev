@@ -43,6 +43,16 @@
 
 // ---- 水滴本体（独立轮廓 + 上缘微光 + 软阴影；缝隙透出桌面） ----
 
+@mixin dock-surface {
+  border: thin solid var(--border-subtle);
+  border-radius: var(--size-radius-2xl);
+  background:
+    linear-gradient(to bottom, color-mix(in oklab, var(--color-text-primary) 4%, transparent), transparent 60%),
+    color-mix(in oklab, var(--color-bg-overlay) 95%, transparent);
+  box-shadow: var(--shadow-xl);
+  backdrop-filter: blur(var(--size-gap-6)) saturate(1.2);
+}
+
 .ai-dock-drop {
   position: relative;
   box-sizing: border-box;
@@ -52,16 +62,7 @@
   min-width: 0;
   height: 100%;
   padding: 0 var(--size-gap-3);
-  border: 1px solid color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-  border-radius: calc(var(--dock-h) / 2);
-  background:
-    linear-gradient(to bottom, color-mix(in oklab, var(--color-text-primary) 5%, transparent), transparent 64%),
-    color-mix(in oklab, var(--color-bg-overlay) 92%, transparent);
-  box-shadow:
-    0 10px 28px color-mix(in oklab, var(--color-bg-base) 62%, transparent),
-    inset 0 1px 0 color-mix(in oklab, var(--color-text-primary) 16%, transparent);
-  backdrop-filter: blur(24px) saturate(1.35);
-  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  @include dock-surface;
   pointer-events: auto;
 
   &--system {
@@ -113,78 +114,160 @@
   }
 }
 
-.ai-dock-panel.ds-popover {
+.ai-dock-launcher {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: var(--size-gap-2);
+  position: relative;
+
+  &[data-panel='start'] .ai-dock__start,
+  &[data-panel='search'] .ai-dock-field {
+    background: var(--color-bg-sunken);
+    outline: thin solid var(--color-accent-500);
+  }
+}
+
+.ai-dock-drop--system:has(.ai-dock-field) {
+  z-index: var(--z-chrome-overlay);
+}
+
+.ai-dock-anchor {
+  position: relative;
+}
+
+.ai-dock-field {
+  position: absolute;
+  box-sizing: border-box;
+  inset: 0 auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  padding-inline: var(--size-gap-3);
+  border-radius: var(--size-radius-lg);
+  background: var(--color-bg-overlay);
+  color: var(--color-accent-500);
+  outline: thin solid var(--color-accent-500);
+  opacity: 0;
+  pointer-events: none;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    outline: none;
+    border: none;
+    background: transparent;
+    color: var(--color-text-primary);
+    padding: 0;
+    font: inherit;
+  }
+}
+
+.ai-dock-launcher[data-panel='search'] ~ *,
+[data-panel='search'] .ai-dock__search {
+  visibility: hidden;
+}
+
+[data-panel='search'] .ai-dock-field {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ai-dock-panel.ds-popover {
+  @include dock-surface;
+  display: flex;
   gap: var(--size-gap-3);
   box-sizing: border-box;
-  width: min(26rem, calc(100vw - var(--size-gap-6)));
-  max-height: min(36rem, var(--radix-popover-content-available-height));
-  padding: var(--size-gap-4);
-  border: thin solid var(--border-subtle);
-  border-radius: var(--size-radius-xl);
-  background: var(--color-bg-overlay);
+  width: min(38rem, calc(100vw - var(--size-gap-6)));
+  max-height: min(32rem, var(--radix-popover-content-available-height));
+  padding: var(--size-gap-3);
   color: var(--color-text-primary);
-  box-shadow: var(--shadow-2xl);
   font-size: var(--font-size-base);
   pointer-events: auto;
+  overflow: hidden;
 
-  header, footer, .ai-dock-panel__row, button {
+  header, button {
     display: flex;
     align-items: center;
     gap: var(--size-gap-2);
+    min-height: var(--size-gap-10);
+    padding-inline: var(--size-gap-2);
   }
 
-  header strong, .ai-dock-panel__row > button:first-child, button span:not(.ai-dock__letter) {
-    flex: 1;
-    min-width: 0;
+  header { justify-content: space-between; }
+  nav header { justify-content: flex-start; margin-bottom: var(--size-gap-2); }
+  nav, section, [role='listbox'] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  nav {
+    flex: none;
+    padding-right: var(--size-gap-3);
+    border-right: thin solid var(--border-subtle);
+    button { width: 100%; }
+    button:nth-of-type(5) {
+      margin-top: var(--size-gap-3);
+      border-top: thin solid var(--border-subtle);
+    }
+  }
+  section { flex: 1; min-width: 0; }
+  button {
+    border: none;
+    border-radius: var(--size-radius-lg);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
     text-align: left;
+  }
+  small, header button { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+  button:hover, button:focus-visible, button[aria-pressed='true'], button[aria-selected='true'] {
+    background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+    color: var(--color-accent-500);
+  }
+  button span:not(.ai-dock__letter), small {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+    max-width: 100%;
   }
+  .ai-dock-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.5rem), 1fr));
+    gap: var(--size-gap-1);
+    margin-top: var(--size-gap-3);
 
-  footer {
-    button { padding-inline: var(--size-gap-1); }
-    justify-content: space-between;
-    border-top: thin solid var(--border-subtle);
-    padding-top: var(--size-gap-2);
-    flex-wrap: wrap;
-  }
-
-  button, input {
-    min-height: var(--size-gap-10);
-    padding: 0 var(--size-gap-2);
-    border: none;
-    border-radius: var(--size-radius-base);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-  }
-
-  input { background: var(--color-bg-sunken); }
-  button { cursor: pointer; }
-  button:hover, button:focus-visible {
-    background: color-mix(in oklab, var(--color-accent-500) 12%, transparent);
-    color: var(--color-accent-500);
-  }
-
-  .ai-dock__icon {
-    width: var(--size-gap-6);
-    height: var(--size-gap-6);
-    flex: none;
-  }
-
-  .ai-dock-panel__list {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-
-    > strong {
-      display: block;
-      padding: var(--size-gap-2);
-      color: var(--color-text-secondary);
-      font-size: var(--font-size-xs);
+    > div { position: relative; min-width: 0; }
+    button:first-child {
+      width: 100%;
+      flex-direction: column;
+      padding-block: var(--size-gap-4);
+      font-size: var(--font-size-sm);
     }
+    button:last-child {
+      position: absolute;
+      right: 0;
+      top: 0;
+      min-height: var(--size-gap-6);
+      padding-inline: var(--size-gap-1);
+      opacity: 0;
+    }
+    > div:hover button:last-child, > div:focus-within button:last-child { opacity: 1; }
+    .ai-dock__icon { width: var(--size-gap-8); height: var(--size-gap-8); }
+  }
+
+  &[data-panel='search'] {
+    flex-direction: column;
+    max-height: min(28rem, var(--radix-popover-content-available-height));
+    gap: var(--size-gap-1);
+  }
+  [role='listbox'] {
+    display: flex;
+    flex-direction: column-reverse;
+    button { flex: none; min-height: var(--size-gap-12); }
+    img, svg { flex: none; width: var(--size-gap-6); height: var(--size-gap-6); }
+    span { flex: 1; }
+    small { max-width: 40%; }
   }
 }
 

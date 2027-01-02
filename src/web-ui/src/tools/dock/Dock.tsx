@@ -11,7 +11,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { emit, listen } from '@tauri-apps/api/event'
+import { listen } from '@tauri-apps/api/event'
+import { executeSpotlight, ItemIcon, type SpotlightItem } from '../spotlight/Spotlight'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   Activity,
@@ -42,7 +43,7 @@ import {
   ContextMenuTrigger,
   Popover,
   PopoverContent,
-  PopoverTrigger,
+  PopoverAnchor,
 } from '@ai00-x/design-system/react'
 import { ToolsActivity } from '../island/components/activities/ToolsActivity'
 import { useI18n } from '@/infrastructure/i18n'
@@ -431,7 +432,38 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const [previewAnchor, setPreviewAnchor] = useState<number | null>(null)
   const dockRef = useRef<HTMLDivElement | null>(null)
   const [clockOpen, setClockOpen] = useState(false)
-  const [panel, setPanel] = useState<'start' | null>(null)
+  const [panel, setPanel] = useState<'start' | 'search' | null>(null)
+  const [section, setSection] = useState('首页')
+  const [results, setResults] = useState<SpotlightItem[]>([])
+  const [active, setActive] = useState(0)
+  const [message, setMessage] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+  const searchBox = useRef<HTMLDivElement>(null)
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const [fieldWidth, setFieldWidth] = useState<number>()
+  const fromStart = useRef(false)
+  const [recent, setRecent] = useState<SpotlightItem[]>([])
+  const panelOpen = panel !== null
+  React.useLayoutEffect(() => {
+    if (!panelOpen) return
+    const anchor = anchorRef.current
+    const system = anchor?.closest('.ai-dock-drop--system')
+    if (!anchor || !system) return
+    const measure = () => {
+      const style = getComputedStyle(system)
+      const right = system.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
+      setFieldWidth(Math.max(0, Math.floor(right - anchor.getBoundingClientRect().left)))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(system)
+    observer.observe(anchor)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [panelOpen])
   const [apps, setApps] = useState<DockAppTarget[]>([])
   const [query, setQuery] = useState('')
   const [appState, setAppState] = useState<'loading' | 'error' | 'ready'>('loading')
@@ -439,7 +471,10 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     onEnabledChange?.(supported && enabled)
   }, [supported, enabled, onEnabledChange])
   useEffect(() => {
-    if (panel !== 'start') return
+    if (!panelOpen) return
+    // Click-through desktop clicks bypass the popover's document pointer events.
+    const dismiss = () => setPanel(null)
+    window.addEventListener('blur', dismiss)
     void getCurrentWindow().setFocus().catch(() => {})
     let current = true
     setAppState('loading')
@@ -450,14 +485,51 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     }).catch(() => {
       if (current) setAppState('error')
     })
-    return () => { current = false }
-  }, [panel])
-  const matches = useMemo(() => {
-    const key = query.trim().toLowerCase()
+    return () => {
+      current = false
+      window.removeEventListener('blur', dismiss)
+    }
+  }, [panelOpen])
+
+  const catalog = useMemo(() => {
     const pinned = new Set(pinnedApps.map(app => app.id))
     return [...pinnedApps, ...apps.filter(app => !pinned.has(app.id))]
-      .filter(app => app.label.toLowerCase().includes(key))
-  }, [apps, pinnedApps, query])
+  }, [apps, pinnedApps])
+  const matches = useMemo(() => {
+    if (section === '已固定') return pinnedApps
+    if (section === '所有应用') return apps.length ? apps : catalog
+    if (section === '常用') return catalog.filter(app => app.usageSecs)
+      .sort((a, b) => (b.usageSecs ?? 0) - (a.usageSecs ?? 0))
+    return catalog.slice(0, 12)
+  }, [section, catalog, pinnedApps, apps])
+
+  const suggestions = useMemo(() => {
+    const seen = new Set(recent.map(item => item.title))
+    return [...recent, ...catalog.filter(app => !seen.has(app.label)).slice(0, 6).map(app => ({
+      id: app.id, title: app.label, subtitle: '应用', group: 'app', score: 0,
+      iconPath: app.path, action: 'launch', payload: JSON.stringify(app),
+    }))].slice(0, 8)
+  }, [catalog, recent])
+  const hits = query.trim() ? results : suggestions
+  useEffect(() => {
+    if (panel !== 'search' || !query.trim()) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void invoke<SpotlightItem[]>('spotlight_query', { query: query.trim() }).then(items => {
+        if (cancelled) return
+        setResults(items)
+        setMessage(items.length ? '' : '没有匹配的结果')
+      }).catch(() => {
+        if (!cancelled) setMessage('搜索失败，请重试')
+      })
+    }, 120)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [panel, query])
+  useEffect(() => {
+    if (panel !== 'search') return
+    document.getElementById('dock-hit-' + active)?.scrollIntoView({ block: 'nearest' })
+    refreshRegions()
+  }, [panel, active, hits, message])
   const [status, setStatus] = useState<DockStatusSnapshot | null>(null)
   const [monitor, setMonitor] = useState<DockOverlayMonitor | null>(null)
   const monitorBottomRef = useRef(0)
@@ -912,21 +984,28 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   )
 
   // ---- 水滴任务栏系统入口 ----
-  const changePanel = (next: 'start' | null) => {
+  const changePanel = (next: typeof panel) => {
     clearCloseTimer()
     setPreviewKey(null)
     setClockOpen(false)
     setQuery('')
+    setResults([])
+    setMessage('')
+    setActive(0)
+    fromStart.current = next === 'start'
+    if (next === 'start') setSection('首页')
     setPanel(next)
+    if (next) requestAnimationFrame(() => searchRef.current?.focus())
   }
 
-  const handleSearch = useCallback(() => {
-    clearCloseTimer()
-    setPreviewKey(null)
-    void emit('desktop://spotlight-toggle').catch((error) =>
-      log.debug('open spotlight failed', { error: String(error) })
-    )
-  }, [clearCloseTimer])
+  const runHit = async (item: SpotlightItem) => {
+    if (!await executeSpotlight(item)) {
+      setMessage('无法打开该结果')
+      return
+    }
+    setRecent(previous => [item, ...previous.filter(hit => hit.id !== item.id)].slice(0, 5))
+    changePanel(null)
+  }
 
   const handleTaskView = useCallback(() => {
     clearCloseTimer()
@@ -1031,71 +1110,109 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
         >
           {/* 1 开始 / 搜索 / Ai00-X 工具 / 任务视图 */}
           <div className={`ai-dock-drop ai-dock-drop--system${dropHit}`}>
-            <Popover open={panel === 'start'} onOpenChange={open => changePanel(open ? 'start' : null)}>
-              <PopoverTrigger asChild>
-                <button type="button" className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始">
+            <Popover open={panelOpen} onOpenChange={open => { if (!open) changePanel(null) }}>
+              <div className="ai-dock-launcher" ref={searchBox} data-panel={panel}>
+                <button type="button" className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始"
+                  aria-expanded={panel === 'start'} onClick={() => changePanel(panel === 'start' ? null : 'start')}>
                   <DockAvatar />
                 </button>
-              </PopoverTrigger>
-              <PopoverContent side="top" align="start" sideOffset={24} collisionPadding={12}
+                <PopoverAnchor asChild>
+                  <div className="ai-dock-anchor" ref={anchorRef}>
+                    <button type="button" className="ai-dock__search" aria-expanded={panel === 'search'}
+                      aria-label={t('dock.search')} onClick={() => changePanel('search')}>
+                      <Search aria-hidden="true" />
+                      <span className="ai-dock__search-label">{t('dock.search')}</span>
+                    </button>
+                    <div className="ai-dock-field" style={{ width: fieldWidth }} inert={!panelOpen}>
+                      <Search size={18} />
+                      <input ref={searchRef} value={query} aria-label="搜索应用、文件和设置"
+                        placeholder="搜索应用、文件和设置" autoComplete="off"
+                        role="combobox" aria-expanded={panel === 'search'} aria-controls="dock-hits"
+                        aria-activedescendant={panel === 'search' && hits[active] ? 'dock-hit-' + active : undefined}
+                        onChange={event => {
+                          const value = event.target.value
+                          setQuery(value)
+                          setResults([])
+                          setMessage(value.trim() ? '正在搜索…' : '')
+                          setActive(0)
+                          setPanel(!value && fromStart.current ? 'start' : 'search')
+                        }}
+                        onKeyDown={event => {
+                          if (event.nativeEvent.isComposing || panel !== 'search') return
+                          if (event.key === 'Enter' && hits[active]) {
+                            event.preventDefault()
+                            void runHit(hits[active])
+                          } else if (hits.length && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+                            event.preventDefault()
+                            setActive(index => (index + (event.key === 'ArrowUp' ? 1 : -1) + hits.length) % hits.length)
+                          }
+                        }} />
+                    </div>
+                  </div>
+                </PopoverAnchor>
+              </div>
+              <PopoverContent side="top" align="start" sideOffset={18} collisionPadding={12}
+                alignOffset={panel === 'start' ? -(anchorRef.current?.offsetLeft ?? 0) : 0}
+                style={{ width: panel === 'search' ? fieldWidth : undefined }}
+                onOpenAutoFocus={event => { event.preventDefault(); searchRef.current?.focus() }}
                 onCloseAutoFocus={event => event.preventDefault()}
-                className="ai-dock-panel no-penetrate" aria-label="Ai00-X 开始">
-                <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong>
-                  <button onClick={() => { changePanel(null); handleSearch() }}>全局搜索</button>
-                </header>
-                <input type="search" autoFocus placeholder="搜索应用" aria-label="搜索应用" value={query}
-                  onChange={e => setQuery(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && matches[0]) {
-                      handleLaunch(matches[0])
-                      changePanel(null)
-                    }
-                  }} />
-                <div className="ai-dock-panel__list" key={query}>
-                  {matches.map((app, index) => {
-                    const pinned = pinnedApps.some(item => item.id === app.id)
-                    return (
-                      <React.Fragment key={app.id}>
-                        {(index === 0 || (!query && index === pinnedApps.length)) && (
-                          <strong>{query ? '搜索结果' : pinned ? '已固定' : '所有应用'}</strong>
-                        )}
-                        <div className="ai-dock-panel__row">
+                onInteractOutside={event => {
+                  if (searchBox.current?.contains(event.target as Node)) event.preventDefault()
+                }}
+                className="ai-dock-panel no-penetrate" data-panel={panel} aria-label="Ai00-X 启动器">
+                {panel === 'start' ? <>
+                  <nav>
+                    <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong></header>
+                    {['首页', '已固定', '所有应用', '常用'].map((name, index) => {
+                      const Icon = [AppWindow, Pin, Layers, Activity][index]
+                      return <button key={name} aria-pressed={section === name} onClick={() => {
+                        setSection(name)
+                        searchRef.current?.focus()
+                      }}><Icon size={16} />{name}</button>
+                    })}
+                    <button onClick={() => { changePanel(null); void WindowAPI.open('files').catch(error => log.warn('open files failed', error)) }}>文件</button>
+                    <button onClick={openSystemManager}>任务管理器</button>
+                    <button onClick={openSoftware}>软件管理</button>
+                    <button onClick={() => { changePanel(null); void WindowAPI.open('workbench').catch(error => log.debug('open workbench failed', error)) }}>工作台</button>
+                    <button onClick={() => { changePanel(null); handleOpenControlCenter() }}>控制中心</button>
+                    <button onClick={() => { changePanel(null); void dockApi.openStart().catch(error => log.debug('open start failed', error)) }}>Windows 开始</button>
+                  </nav>
+                  <section>
+                    <header><strong>{section === '首页' ? '快捷启动' : section}</strong>
+                      <button onClick={() => changePanel('search')}><Search size={16} />直接输入搜索</button>
+                    </header>
+                    <div className="ai-dock-grid" key={section}>
+                      {matches.map(app => {
+                        const pinned = pinnedApps.some(item => item.id === app.id)
+                        return <div key={app.id}>
                           <button title={app.label} onClick={() => { handleLaunch(app); changePanel(null) }}>
                             <AppIconView name={app.label} path={app.path} className="ai-dock__icon" />
                             <span>{app.label}</span>
                           </button>
-                          <button title={pinned ? '取消固定' : '固定到任务栏'} aria-label={pinned ? '取消固定' : '固定到任务栏'}
+                          <button aria-label={(pinned ? '取消固定 ' : '固定到任务栏 ') + app.label}
                             onClick={() => persistPinned(pinned ? pinnedApps.filter(item => item.id !== app.id) : [...pinnedApps, app])}>
-                            {pinned ? <PinOff size={16} /> : <Pin size={16} />}
+                            {pinned ? <PinOff size={14} /> : <Pin size={14} />}
                           </button>
                         </div>
-                      </React.Fragment>
-                    )
-                  })}
-                  {appState === 'loading' ? '正在读取应用…' : appState === 'error' ? '应用列表读取失败，请重新打开' : !matches.length && '没有匹配的应用'}
-                </div>
-                <footer>
-                  <button onClick={() => { changePanel(null); void WindowAPI.open('files').catch(error => log.warn('open files failed', error)) }}>文件</button>
-                  <button onClick={openSystemManager}>任务管理器</button>
-                  <button onClick={openSoftware}>软件管理</button>
-                  <button onClick={() => { changePanel(null); void WindowAPI.open('workbench').catch(error => log.debug('open workbench failed', error)) }}>工作台</button>
-                  <button onClick={() => { changePanel(null); handleOpenControlCenter() }}>控制中心</button>
-                  <button onClick={() => { changePanel(null); void dockApi.openStart().catch(error => log.debug('open start failed', error)) }}>Windows 开始</button>
-                </footer>
+                      })}
+                    </div>
+                    {!matches.length && (appState === 'loading' ? '正在读取应用…' : appState === 'error' ? '应用列表读取失败，请重新打开' : '暂无应用')}
+                  </section>
+                </> : <>
+                  <header>{query.trim() ? '搜索结果' : '最近与快捷启动'}<small>↑ ↓ 选择　↵ 打开</small></header>
+                  {message && <span role="status">{message}</span>}
+                  <div role="listbox" id="dock-hits">
+                    {hits.map((item, index) => (
+                      <button key={item.id} id={'dock-hit-' + index} role="option" aria-selected={active === index}
+                        title={item.subtitle} onMouseDown={event => event.preventDefault()} onClick={() => void runHit(item)}>
+                        <ItemIcon item={item} /><span>{item.title}</span>
+                        <small>{index === 0 && query.trim() ? '最佳匹配' : item.subtitle}</small>
+                      </button>
+                    ))}
+                  </div>
+                </>}
               </PopoverContent>
             </Popover>
-            <button
-              type="button"
-              className="ai-dock__search"
-              title={t('dock.search', { defaultValue: 'Search' })}
-              aria-label={t('dock.search', { defaultValue: 'Search' })}
-              onClick={handleSearch}
-            >
-              <Search aria-hidden="true" />
-              <span className="ai-dock__search-label">
-                {t('dock.search', { defaultValue: 'Search' })}
-              </span>
-            </button>
             <button
               type="button"
               className="ai-dock__btn"

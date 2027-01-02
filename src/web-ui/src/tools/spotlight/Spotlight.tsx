@@ -51,7 +51,7 @@ function loadIcon(path: string): Promise<string | null> {
   return task
 }
 
-const ItemIcon: React.FC<{ item: SpotlightItem }> = ({ item }) => {
+export const ItemIcon: React.FC<{ item: SpotlightItem }> = ({ item }) => {
   const [icon, setIcon] = useState<string | null>(() =>
     item.iconPath ? iconCache.get(item.iconPath) ?? null : null
   )
@@ -81,6 +81,29 @@ const ItemIcon: React.FC<{ item: SpotlightItem }> = ({ item }) => {
     default:
       return <AppWindow aria-hidden="true" />
   }
+}
+
+export async function executeSpotlight(item: SpotlightItem) {
+  void invoke('spotlight_record_usage', { id: item.id }).catch(() => {})
+  try {
+    if (item.action === 'launch') {
+      const target = JSON.parse(item.payload) as unknown
+      await invoke('island_launch_target', {
+        request: { requestId: `spotlight-${Date.now()}`, target },
+      })
+    } else if (item.action === 'activate_window') {
+      await invoke('dock_activate_window', { hwnd: item.payload, toggle: false })
+    } else if (item.action === 'open_url') {
+      await openUrl(item.payload)
+    } else if (item.action === 'open_path') {
+      await invoke('quicklook_open_path', { path: item.payload })
+    } else if (item.action === 'copy') {
+      await navigator.clipboard.writeText(item.payload).catch(() => {})
+    }
+  } catch {
+    return false
+  }
+  return true
 }
 
 export const Spotlight: React.FC = () => {
@@ -155,26 +178,7 @@ export const Spotlight: React.FC = () => {
   const close = useCallback(() => setOpen(false), [])
 
   const execute = useCallback(async (item: SpotlightItem) => {
-    void invoke('spotlight_record_usage', { id: item.id }).catch(() => {})
-    try {
-      if (item.action === 'launch') {
-        const target = JSON.parse(item.payload) as unknown
-        await invoke('island_launch_target', {
-          request: { requestId: `spotlight-${Date.now()}`, target },
-        })
-      } else if (item.action === 'activate_window') {
-        await invoke('dock_activate_window', { hwnd: item.payload, toggle: false })
-      } else if (item.action === 'open_url') {
-        await openUrl(item.payload)
-      } else if (item.action === 'open_path') {
-        await invoke('quicklook_open_path', { path: item.payload })
-      } else if (item.action === 'copy') {
-        await navigator.clipboard.writeText(item.payload).catch(() => {})
-      }
-    } catch {
-      return
-    }
-    close()
+    if (await executeSpotlight(item)) close()
   }, [close])
 
   const groupLabel = useCallback(
