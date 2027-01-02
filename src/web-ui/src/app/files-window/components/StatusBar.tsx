@@ -7,9 +7,10 @@ interface StatusBarProps {
   total: number;
   entries: FbEntry[];
   selectedEntries: FbEntry[];
+  gitBranch?: string;
 }
 
-export function StatusBar({ total, entries, selectedEntries }: StatusBarProps) {
+export function StatusBar({ total, entries, selectedEntries, gitBranch }: StatusBarProps) {
   const { t } = useI18n('files-window');
   const [sizeState, setSizeState] = useState<{ path: string; loading: boolean; text?: string } | null>(null);
 
@@ -42,6 +43,14 @@ export function StatusBar({ total, entries, selectedEntries }: StatusBarProps) {
   return (
     <footer className="fb-statusbar">
       <span className="fb-statusbar__item">{t('status.items', { count: total || entries.length })}</span>
+      {gitBranch && (
+        <>
+          <span className="fb-statusbar__sep" />
+          <span className="fb-statusbar__item fb-statusbar__git fb-data" title={t('git.branch')}>
+            ⎇ {gitBranch}
+          </span>
+        </>
+      )}
       {selectedEntries.length > 0 && (
         <>
           <span className="fb-statusbar__sep" />

@@ -1944,6 +1944,67 @@
   margin-right: var(--size-gap-2);
 }
 
+.fb-row__twisty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-gap-4);
+  height: var(--size-gap-4);
+  padding: 0;
+  border: 0;
+  border-radius: var(--size-radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  flex: none;
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+    color: var(--color-accent-500);
+  }
+}
+
+.fb-git {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: var(--size-gap-4);
+  height: var(--size-gap-4);
+  padding: 0 var(--size-gap-1);
+  border-radius: var(--size-radius-sm);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.fb-git--modified,
+.fb-git--renamed {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.fb-git--added,
+.fb-git--untracked {
+  color: var(--color-success);
+  background: color-mix(in oklab, var(--color-success) 16%, transparent);
+}
+
+.fb-git--deleted,
+.fb-git--conflict {
+  color: var(--color-error);
+  background: var(--color-error-bg);
+}
+
+.fb-tile__git {
+  position: absolute;
+  top: var(--size-gap-1);
+  left: var(--size-gap-1);
+}
+
+.fb-statusbar__git {
+  color: var(--color-accent-500);
+}
+
 @media (max-width: 760px) {
   .fb-pane:not(.is-active) {
     display: none;

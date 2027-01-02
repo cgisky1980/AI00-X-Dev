@@ -167,6 +167,15 @@
     "archiveHint": "按空格打开快速查看以浏览压缩包内容",
     "loading": "正在生成预览…"
   },
+  "git": {
+    "modified": "已修改",
+    "added": "新增",
+    "deleted": "已删除",
+    "renamed": "重命名",
+    "untracked": "未跟踪",
+    "conflict": "冲突",
+    "branch": "当前分支"
+  },
   "search": {
     "placeholder": "在当前文件夹中递归搜索（名称与内容）",
     "content": "搜索内容",
@@ -263,6 +272,7 @@
       "showExtensions": "显示文件扩展名",
       "showThumbnails": "显示缩略图",
       "showTree": "侧栏显示文件夹树",
+      "showGitStatus": "显示 Git 状态标记",
       "confirmPermanentDelete": "永久删除前确认",
       "confirmDelete": "删除到回收站前确认",
       "defaultView": "默认视图",

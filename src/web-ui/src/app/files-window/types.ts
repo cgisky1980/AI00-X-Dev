@@ -62,8 +62,11 @@ export interface Settings {
   showTree: boolean;
   syncPanes: boolean;
   comparePanes: boolean;
+  showGitStatus: boolean;
   shortcuts: Record<string, string[]>;
 }
+
+export type GitFileState = 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked' | 'conflict';
 
 export interface TabState {
   id: string;

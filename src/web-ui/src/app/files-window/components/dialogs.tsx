@@ -493,6 +493,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <label className="fb-check">
           <input
             type="checkbox"
+            checked={settings.showGitStatus}
+            onChange={(event) => update({ showGitStatus: event.target.checked })}
+          />
+          <span>{t('dialog.settings.showGitStatus')}</span>
+        </label>
+        <label className="fb-check">
+          <input
+            type="checkbox"
             checked={settings.syncPanes}
             onChange={(event) => update({ syncPanes: event.target.checked })}
           />

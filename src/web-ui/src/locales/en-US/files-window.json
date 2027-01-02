@@ -167,6 +167,15 @@
     "archiveHint": "Press Space to browse this archive in Quick Look",
     "loading": "Preparing preview…"
   },
+  "git": {
+    "modified": "Modified",
+    "added": "Added",
+    "deleted": "Deleted",
+    "renamed": "Renamed",
+    "untracked": "Untracked",
+    "conflict": "Conflict",
+    "branch": "Current branch"
+  },
   "search": {
     "placeholder": "Search this folder recursively (names and content)",
     "content": "Search contents",
@@ -263,6 +272,7 @@
       "showExtensions": "Show file extensions",
       "showThumbnails": "Show thumbnails",
       "showTree": "Show folder tree in sidebar",
+      "showGitStatus": "Show Git status markers",
       "confirmPermanentDelete": "Confirm before permanent delete",
       "confirmDelete": "Confirm before moving to Recycle Bin",
       "defaultView": "Default view",

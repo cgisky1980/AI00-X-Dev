@@ -93,6 +93,19 @@ export const fbApi = {
     includeDirectories?: boolean;
   }) => invoke<FbSearchResult[]>('search_files', { request }),
   cancelSearch: (searchId: string) => invoke<void>('cancel_search', { request: { searchId } }),
+  gitRepository: (repositoryPath: string) =>
+    invoke<{ path: string; name: string; current_branch: string }>('git_get_repository', {
+      request: { repositoryPath },
+    }),
+  gitStatus: (repositoryPath: string) =>
+    invoke<{
+      staged: { path: string; status: string }[];
+      unstaged: { path: string; status: string }[];
+      untracked: string[];
+      current_branch: string;
+      ahead: number;
+      behind: number;
+    }>('git_get_status', { request: { repositoryPath } }),
   prefGet: (key: string) => invoke<string | null>('pref_get', { key }),
   prefSet: (key: string, value: string) => invoke<void>('pref_set', { key, value }),
   prefRemove: (key: string) => invoke<void>('pref_remove', { key }),

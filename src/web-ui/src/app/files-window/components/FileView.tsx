@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { File as FileIcon, FileArchive, Folder, Image as ImageIcon } from 'lucide-react';
+import { ChevronDown, ChevronRight, File as FileIcon, FileArchive, Folder, Image as ImageIcon } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import { formatBytes, formatDate, isArchiveName, isImageName } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { ALL_COLUMNS, COLUMN_META, DEFAULT_COLUMN_WIDTHS } from '../columns';
-import type { ColumnKey, ColumnWidths, FbEntry, GroupBy, SortKey, SortOrder, ViewMode } from '../types';
+import type { ColumnKey, ColumnWidths, FbEntry, GitFileState, GroupBy, SortKey, SortOrder, ViewMode } from '../types';
 import { useThumbnail } from '../useThumbnails';
 
 const ROW_HEIGHT = 30;
 const GROUP_HEADER_HEIGHT = 28;
+
+const GIT_LETTER: Record<GitFileState, string> = {
+  modified: 'M',
+  added: 'A',
+  deleted: 'D',
+  renamed: 'R',
+  untracked: '?',
+  conflict: '!',
+};
 
 interface FlatItem {
   kind: 'header' | 'entry';
@@ -37,6 +46,10 @@ interface FileViewProps {
   groupBy: GroupBy;
   iconSize?: number;
   onIconZoom?: (delta: number) => void;
+  depthMap?: Map<string, number>;
+  inlineExpanded?: Set<string>;
+  onToggleInline?: (entry: FbEntry) => void;
+  gitOf?: (entry: FbEntry) => GitFileState | undefined;
   onSelect: (entry: FbEntry, modifiers: { ctrl: boolean; shift: boolean }) => void;
   onClearSelection: () => void;
   onOpen: (entry: FbEntry) => void;
@@ -76,6 +89,8 @@ interface TileProps {
   title: string;
   compare?: 'same' | 'different' | 'only';
   compareLabel?: string;
+  git?: GitFileState;
+  gitLabel?: string;
   selected: boolean;
   cursor: boolean;
   artHeight: number;
@@ -94,6 +109,8 @@ function Tile({
   title,
   compare,
   compareLabel,
+  git,
+  gitLabel,
   selected,
   cursor,
   artHeight,
@@ -160,6 +177,11 @@ function Tile({
           {compare === 'same' ? '=' : compare === 'different' ? '≠' : '±'}
         </span>
       )}
+      {git && (
+        <span className={`fb-git fb-git--${git} fb-tile__git`} title={gitLabel} aria-label={gitLabel}>
+          {GIT_LETTER[git]}
+        </span>
+      )}
     </div>
   );
 }
@@ -196,6 +218,10 @@ export function FileView({
   groupBy,
   iconSize,
   onIconZoom,
+  depthMap,
+  inlineExpanded,
+  onToggleInline,
+  gitOf,
   onSelect,
   onClearSelection,
   onOpen,
@@ -484,6 +510,8 @@ export function FileView({
     const selected = selection.has(entry.path);
     const cursor = cursorPath === entry.path;
     const cmp = compareOf?.(entry);
+    const depth = depthMap?.get(entry.path) ?? 0;
+    const git = gitOf?.(entry);
     return (
       <div
         key={entry.path}
@@ -494,7 +522,16 @@ export function FileView({
         draggable
         data-fb-path={entry.path}
         data-fb-drop-target={entry.isDirectory ? entry.path : undefined}
-        style={view === 'details' ? { gridTemplateColumns: gridTemplate } : undefined}
+        style={
+          view === 'details'
+            ? {
+                gridTemplateColumns: gridTemplate,
+                paddingLeft: depth
+                  ? `calc(var(--size-gap-2) + ${depth} * var(--size-gap-4))`
+                  : undefined,
+              }
+            : undefined
+        }
         onClick={(event) => {
           event.stopPropagation();
           onSelect(entry, { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey });
@@ -523,8 +560,26 @@ export function FileView({
         }}
       >
         <span className="fb-row__name">
+          {view === 'details' && onToggleInline && entry.isDirectory && (
+            <button
+              type="button"
+              className="fb-row__twisty"
+              aria-label="toggle"
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleInline(entry);
+              }}
+            >
+              {inlineExpanded?.has(entry.path) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </button>
+          )}
           <EntryIcon entry={entry} />
           <span className="fb-row__label">{displayName(entry, showExtensions)}</span>
+          {git && (
+            <span className={`fb-git fb-git--${git}`} title={t(`git.${git}`)} aria-label={t(`git.${git}`)}>
+              {GIT_LETTER[git]}
+            </span>
+          )}
           {cmp && compareLabels && (
             <span
               className={`fb-cmp fb-cmp--${cmp}`}
@@ -666,6 +721,11 @@ export function FileView({
                       })()}
                       selected={selection.has(entry.path)}
                       cursor={cursorPath === entry.path}
+                      git={gitOf?.(entry)}
+                      gitLabel={(() => {
+                        const state = gitOf?.(entry);
+                        return state ? t(`git.${state}`) : undefined;
+                      })()}
                       artHeight={Math.max(48, tileWidth - (large ? 8 : 12))}
                       thumbSize={Math.max(64, Math.min(512, tileWidth))}
                       showExtensions={showExtensions}

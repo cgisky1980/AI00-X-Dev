@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showTree: true,
   syncPanes: false,
   comparePanes: false,
+  showGitStatus: true,
   shortcuts: {},
 };
 

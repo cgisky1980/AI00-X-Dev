@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
-import { dirname, fbApi, isImageName, pathKey } from '../api';
+import { dirname, fbApi, isImageName, joinPath, pathKey } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { registerPaneApi } from '../paneRegistry';
 import { useFilesWindowStore } from '../store';
@@ -44,6 +44,7 @@ import type {
   FbEntry,
   FbSearchResult,
   FbSearchState,
+  GitFileState,
   Side,
   SortKey,
   SortOrder,
@@ -111,6 +112,10 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const [contextTarget, setContextTarget] = useState<FbEntry | null>(null);
   const [otherEntries, setOtherEntries] = useState<FbEntry[]>([]);
   const [search, setSearch] = useState<FbSearchState | null>(null);
+  const [inlineExpanded, setInlineExpanded] = useState<Set<string>>(new Set());
+  const [inlineChildren, setInlineChildren] = useState<Record<string, FbEntry[]>>({});
+  const [gitMap, setGitMap] = useState<Record<string, GitFileState>>({});
+  const [gitBranch, setGitBranch] = useState('');
 
   const filterInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -164,7 +169,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     [compareEnabled, otherByName]
   );
 
-  const filteredEntries = useMemo(() => {
+  const baseEntries = useMemo(() => {
     const term = filter.trim().toLowerCase();
     let result =
       view === 'photos'
@@ -179,9 +184,134 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     return result;
   }, [compareEnabled, compareOf, diffOnly, directory.entries, filter, view]);
 
+  const inlineActive = view === 'details' && groupBy === 'none' && inlineExpanded.size > 0;
+  const { filteredEntries, depthMap } = useMemo(() => {
+    if (!inlineActive) {
+      return { filteredEntries: baseEntries, depthMap: new Map<string, number>() };
+    }
+    const list: FbEntry[] = [];
+    const depths = new Map<string, number>();
+    const walk = (source: FbEntry[], depth: number) => {
+      for (const entry of source) {
+        list.push(entry);
+        depths.set(entry.path, depth);
+        if (entry.isDirectory && inlineExpanded.has(entry.path)) {
+          const children = inlineChildren[entry.path];
+          if (children) walk(children, depth + 1);
+        }
+      }
+    };
+    walk(baseEntries, 0);
+    return { filteredEntries: list, depthMap: depths };
+  }, [baseEntries, inlineActive, inlineChildren, inlineExpanded]);
+
+  const toggleInline = useCallback((entry: FbEntry) => {
+    if (!entry.isDirectory) return;
+    setInlineExpanded((previous) => {
+      const next = new Set(previous);
+      const key = entry.path;
+      if (next.has(key)) {
+        next.delete(key);
+        const prefix = `${key.toLowerCase()}\\`;
+        for (const item of Array.from(next)) {
+          if (item.toLowerCase().startsWith(prefix)) next.delete(item);
+        }
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (inlineExpanded.size === 0) return;
+    let live = true;
+    const dirs = Array.from(inlineExpanded);
+    void (async () => {
+      for (const dir of dirs) {
+        try {
+          const response = await fbApi.listDir({
+            path: dir,
+            includeHidden: settings.showHidden,
+            sortBy,
+            sortOrder,
+            limit: 1000,
+          });
+          if (!live) return;
+          setInlineChildren((previous) => ({ ...previous, [dir]: response.entries }));
+        } catch {
+          if (live) setInlineChildren((previous) => ({ ...previous, [dir]: [] }));
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [inlineExpanded, refreshTick, settings.showHidden, sortBy, sortOrder]);
+
+  useEffect(() => {
+    if (!settings.showGitStatus || !path) {
+      setGitMap({});
+      setGitBranch('');
+      return;
+    }
+    let live = true;
+    void (async () => {
+      try {
+        const repo = await fbApi.gitRepository(path);
+        if (!live || !repo?.path) return;
+        const status = await fbApi.gitStatus(repo.path);
+        if (!live) return;
+        const repoRoot = repo.path.replace(/[\\/]+$/, '');
+        const map: Record<string, GitFileState> = {};
+        const classify = (raw: string): GitFileState => {
+          if (raw.includes('?')) return 'untracked';
+          if (raw.includes('D')) return 'deleted';
+          if (raw.includes('A')) return 'added';
+          if (raw.includes('R')) return 'renamed';
+          return 'modified';
+        };
+        const put = (relativePath: string, rawStatus: string) => {
+          const absolute = joinPath(repoRoot, relativePath.replace(/\//g, '\\'));
+          map[pathKey(absolute)] = classify(rawStatus);
+        };
+        for (const item of [...status.staged, ...status.unstaged]) put(item.path, item.status ?? 'M');
+        for (const item of status.untracked) put(item, '?');
+        setGitMap(map);
+        setGitBranch(status.current_branch ?? '');
+      } catch {
+        if (live) {
+          setGitMap({});
+          setGitBranch('');
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [path, refreshTick, settings.showGitStatus]);
+
+  const gitOf = useCallback(
+    (entry: FbEntry): GitFileState | undefined => {
+      if (!settings.showGitStatus) return undefined;
+      const key = pathKey(entry.path);
+      if (gitMap[key]) return gitMap[key];
+      if (entry.isDirectory) {
+        const prefix = `${key}\\`;
+        for (const [itemKey, state] of Object.entries(gitMap)) {
+          if (itemKey.startsWith(prefix)) return state === 'untracked' ? 'untracked' : 'modified';
+        }
+      }
+      return undefined;
+    },
+    [gitMap, settings.showGitStatus]
+  );
+
   useEffect(() => {
     setFilter('');
     setDiffOnly(false);
+    setInlineExpanded(new Set());
+    setInlineChildren({});
     setSelection(new Set());
     setCursorPath(null);
     setAnchorPath(null);
@@ -318,6 +448,9 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
 
   useEffect(() => {
     const available = new Set(directory.entries.map((entry) => entry.path));
+    Object.values(inlineChildren).forEach((children) => {
+      children.forEach((entry) => available.add(entry.path));
+    });
     setSelection((previous) => {
       let changed = false;
       const next = new Set<string>();
@@ -329,7 +462,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     });
     setCursorPath((previous) => (previous && available.has(previous) ? previous : null));
     setAnchorPath((previous) => (previous && available.has(previous) ? previous : null));
-  }, [directory.entries]);
+  }, [directory.entries, inlineChildren]);
 
   const selectedEntries = useMemo(
     () => filteredEntries.filter((entry) => selection.has(entry.path)),
@@ -978,6 +1111,10 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
                   groupBy={groupBy}
                   iconSize={iconSize}
                   onIconZoom={handleIconZoom}
+                  depthMap={depthMap}
+                  inlineExpanded={inlineExpanded}
+                  onToggleInline={groupBy === 'none' ? toggleInline : undefined}
+                  gitOf={gitOf}
                   onSelect={handleSelect}
                   onClearSelection={handleClearSelection}
                   onOpen={handleOpen}
@@ -1024,7 +1161,12 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
         </ContextMenuTrigger>
         <PaneContextMenu target={contextTarget} selection={selectedEntries} panePath={path} />
 
-        <StatusBar total={directory.total} entries={directory.entries} selectedEntries={selectedEntries} />
+        <StatusBar
+          total={directory.total}
+          entries={directory.entries}
+          selectedEntries={selectedEntries}
+          gitBranch={gitBranch}
+        />
           </>
         )}
       </section>
