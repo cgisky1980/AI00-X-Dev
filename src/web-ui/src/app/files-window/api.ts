@@ -87,8 +87,13 @@ export const fbApi = {
     invoke<FbRecycleOutcome>('fb_recycle_delete', { request: { ids } }),
   recycleEmpty: () => invoke<FbRecycleOutcome>('fb_recycle_empty'),
   indexStatus: () => invoke<FbIndexStatus>('fb_index_status'),
-  indexStart: (roots?: string[]) =>
-    invoke<void>('fb_index_start', { request: roots && roots.length > 0 ? { roots } : {} }),
+  indexStart: (roots?: string[], exclude?: string[]) =>
+    invoke<void>('fb_index_start', {
+      request: {
+        ...(roots && roots.length > 0 ? { roots } : {}),
+        ...(exclude && exclude.length > 0 ? { exclude } : {}),
+      },
+    }),
   indexStop: () => invoke<boolean>('fb_index_stop'),
   indexClear: () => invoke<void>('fb_index_clear'),
   indexSearch: (request: {

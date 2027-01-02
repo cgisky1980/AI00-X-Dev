@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   comparePanes: false,
   showGitStatus: true,
   newTabOpensHome: false,
+  indexExclude: [],
   shortcuts: {},
 };
 

@@ -423,6 +423,15 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const settings = useFilesWindowStore((state) => state.settings);
   const update = useFilesWindowStore((state) => state.updateSettings);
   const [recording, setRecording] = useState<string | null>(null);
+  const [excludeText, setExcludeText] = useState(() => settings.indexExclude.join(', '));
+
+  const commitExclude = (value: string) => {
+    const list = value
+      .split(/[,，\n]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    update({ indexExclude: Array.from(new Set(list)) });
+  };
 
   useEffect(() => {
     if (!recording) return;
@@ -554,6 +563,26 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </div>
+
+        <h4>{t('dialog.settings.index')}</h4>
+        <label className="fb-settings__field">
+          <span>{t('dialog.settings.indexExclude')}</span>
+          <input
+            className="fb-input"
+            value={excludeText}
+            placeholder={t('dialog.settings.indexExcludePlaceholder')}
+            aria-label={t('dialog.settings.indexExclude')}
+            onChange={(event) => setExcludeText(event.target.value)}
+            onBlur={() => commitExclude(excludeText)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitExclude(excludeText);
+              }
+            }}
+          />
+        </label>
+        <p className="fb-dialog__hint">{t('dialog.settings.indexExcludeHint')}</p>
 
         <h4>{t('dialog.settings.shortcuts')}</h4>
         <p className="fb-dialog__hint">{t('dialog.settings.shortcutsHint')}</p>

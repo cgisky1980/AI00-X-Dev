@@ -9,6 +9,7 @@ use ai00_x_core::infrastructure::PathManager;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -64,6 +65,16 @@ pub struct FbIndexSearchResponse {
 pub struct FbIndexStartRequest {
     #[serde(default)]
     pub roots: Option<Vec<String>>,
+    /// 额外排除的目录名（不区分大小写，仅匹配目录名）。
+    #[serde(default)]
+    pub exclude: Option<Vec<String>>,
+}
+
+fn normalize_excludes(list: &[String]) -> HashSet<String> {
+    list.iter()
+        .map(|name| name.trim().to_lowercase())
+        .filter(|name| !name.is_empty())
+        .collect()
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -312,6 +323,7 @@ fn run_index_worker(
     app: &AppHandle,
     path_manager: &PathManager,
     roots: &[String],
+    extra_exclude: &HashSet<String>,
 ) -> Result<u64, String> {
     let rt = runtime();
     let mut conn = open_db(path_manager)?;
@@ -351,7 +363,9 @@ fn run_index_worker(
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
             let is_dir = file_type.is_dir();
-            if is_dir && is_excluded_dir(&name) {
+            if is_dir
+                && (is_excluded_dir(&name) || extra_exclude.contains(&name.to_ascii_lowercase()))
+            {
                 continue;
             }
             let Ok(meta) = entry.metadata() else {
@@ -481,10 +495,11 @@ pub async fn fb_index_start(
     if let Ok(mut stored) = rt.roots.lock() {
         *stored = roots.clone();
     }
+    let extra_exclude = normalize_excludes(request.exclude.as_deref().unwrap_or(&[]));
     let pm = path_manager.inner().clone();
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let result = run_index_worker(&app_handle, &pm, &roots);
+        let result = run_index_worker(&app_handle, &pm, &roots, &extra_exclude);
         rt.scanning.store(false, Ordering::SeqCst);
         match result {
             Ok(indexed) => {
@@ -607,6 +622,14 @@ mod tests {
         assert!(is_excluded_dir("$RECYCLE.BIN"));
         assert!(is_excluded_dir("Program Files (x86)"));
         assert!(!is_excluded_dir("Projects"));
+    }
+
+    #[test]
+    fn normalize_excludes_trims_and_lowercases() {
+        let set = normalize_excludes(&[" Node_Modules ".into(), "".into(), "Dist".into()]);
+        assert!(set.contains("node_modules"));
+        assert!(set.contains("dist"));
+        assert_eq!(set.len(), 2);
     }
 
     #[test]

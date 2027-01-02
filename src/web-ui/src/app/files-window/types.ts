@@ -64,6 +64,7 @@ export interface Settings {
   comparePanes: boolean;
   showGitStatus: boolean;
   newTabOpensHome: boolean;
+  indexExclude: string[];
   shortcuts: Record<string, string[]>;
 }
 

@@ -13,6 +13,7 @@ import {
   isImageName,
   onIndexProgress,
 } from '../api';
+import { useFilesWindowStore } from '../store';
 import type { FbIndexEntry, FbIndexStatus } from '../types';
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -191,6 +192,7 @@ function EntryIcon({ entry }: { entry: FbIndexEntry }) {
 
 export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n('files-window');
+  const indexExclude = useFilesWindowStore((state) => state.settings.indexExclude);
   const [status, setStatus] = useState<FbIndexStatus | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<FbIndexEntry[]>([]);
@@ -330,7 +332,7 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
       lastBuiltMs: 0,
     }));
     try {
-      await fbApi.indexStart();
+      await fbApi.indexStart(undefined, indexExclude);
     } catch (err) {
       toastError(tr('globalSearch.failed', { message: String(err) }));
       fbApi
@@ -338,7 +340,7 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
         .then(setStatus)
         .catch(() => {});
     }
-  }, []);
+  }, [indexExclude]);
 
   const stopIndex = useCallback(async () => {
     try {
