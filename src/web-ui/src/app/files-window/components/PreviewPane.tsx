@@ -5,11 +5,9 @@ import hljs from 'highlight.js/lib/common';
 import { readFile } from '@tauri-apps/plugin-fs';
 import {
   ExternalLink,
-  File as FileIcon,
   FileArchive,
   FileText,
   Folder,
-  Image as ImageIcon,
   Maximize2,
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
@@ -27,6 +25,7 @@ import {
   isVideoName,
 } from '../api';
 import type { FbEntry, QuickLookProbe } from '../types';
+import { EntryIcon } from './FileView';
 
 interface PreviewPaneProps {
   entry: FbEntry | null;
@@ -367,7 +366,9 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
           </div>
         ) : (
           <div className="fb-preview__fallback">
-            {isImage ? <ImageIcon size={40} className="fb-preview__icon" /> : <FileIcon size={40} className="fb-preview__icon" />}
+            <span className="fb-preview__icon">
+              <EntryIcon entry={entry} size={40} />
+            </span>
             <p>{isArchive ? t('preview.archiveHint') : t('preview.unsupported')}</p>
           </div>
         )}

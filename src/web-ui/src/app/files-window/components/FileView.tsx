@@ -1,7 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, ChevronRight, File as FileIcon, FileArchive, Folder, Image as ImageIcon } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Database,
+  File as FileIcon,
+  FileArchive,
+  FileCode,
+  FileCog,
+  FileSpreadsheet,
+  FileText,
+  FileType,
+  Folder,
+  Image as ImageIcon,
+  Music,
+  Presentation,
+  Video,
+} from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import { formatBytes, formatDate, isArchiveName, isImageName } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
@@ -79,11 +96,93 @@ function typeLabel(entry: FbEntry, folderLabel: string, fileLabel: string): stri
   return fileLabel;
 }
 
-function EntryIcon({ entry, size = 16 }: { entry: FbEntry; size?: number }) {
+const ICON_BY_EXT: Record<string, typeof FileIcon> = {
+  txt: FileText,
+  md: FileText,
+  markdown: FileText,
+  log: FileText,
+  doc: FileText,
+  docx: FileText,
+  odt: FileText,
+  rtf: FileText,
+  pdf: FileType,
+  ts: FileCode,
+  tsx: FileCode,
+  js: FileCode,
+  jsx: FileCode,
+  mjs: FileCode,
+  cjs: FileCode,
+  json: FileCode,
+  jsonc: FileCode,
+  rs: FileCode,
+  py: FileCode,
+  go: FileCode,
+  java: FileCode,
+  c: FileCode,
+  h: FileCode,
+  cc: FileCode,
+  cpp: FileCode,
+  hpp: FileCode,
+  cs: FileCode,
+  rb: FileCode,
+  php: FileCode,
+  html: FileCode,
+  htm: FileCode,
+  xml: FileCode,
+  css: FileCode,
+  scss: FileCode,
+  less: FileCode,
+  vue: FileCode,
+  svelte: FileCode,
+  yaml: FileCode,
+  yml: FileCode,
+  toml: FileCode,
+  sh: FileCode,
+  bash: FileCode,
+  ps1: FileCode,
+  sql: FileCode,
+  xls: FileSpreadsheet,
+  xlsx: FileSpreadsheet,
+  xlsm: FileSpreadsheet,
+  ods: FileSpreadsheet,
+  csv: FileSpreadsheet,
+  ppt: Presentation,
+  pptx: Presentation,
+  odp: Presentation,
+  mp3: Music,
+  wav: Music,
+  flac: Music,
+  ogg: Music,
+  m4a: Music,
+  aac: Music,
+  mp4: Video,
+  mkv: Video,
+  avi: Video,
+  mov: Video,
+  webm: Video,
+  m4v: Video,
+  wmv: Video,
+  epub: BookOpen,
+  mobi: BookOpen,
+  db: Database,
+  sqlite: Database,
+  sqlite3: Database,
+  exe: FileCog,
+  msi: FileCog,
+  bat: FileCog,
+  cmd: FileCog,
+  dll: FileCog,
+  ini: FileCog,
+  cfg: FileCog,
+  conf: FileCog,
+};
+
+export function EntryIcon({ entry, size = 16 }: { entry: FbEntry; size?: number }) {
   if (entry.isDirectory) return <Folder size={size} className="fb-entry-icon fb-entry-icon--folder" />;
   if (isArchiveName(entry.name)) return <FileArchive size={size} className="fb-entry-icon" />;
   if (isImageName(entry.name)) return <ImageIcon size={size} className="fb-entry-icon" />;
-  return <FileIcon size={size} className="fb-entry-icon" />;
+  const Icon = (entry.extension && ICON_BY_EXT[entry.extension.toLowerCase()]) || FileIcon;
+  return <Icon size={size} className="fb-entry-icon" />;
 }
 
 interface TileProps {
