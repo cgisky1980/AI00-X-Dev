@@ -1,9 +1,11 @@
+import { invoke } from '@tauri-apps/api/core';
+import { writeFile } from '@tauri-apps/plugin-fs';
 import { confirmDialog, toast, toastError, toastSuccess, toastWarning } from '@/component-library';
 import { i18nService } from '@/infrastructure/i18n';
 import { workspaceAPI } from '@/infrastructure/api';
 import { publishWindowMessage, queueWindowIntent } from '@/infrastructure/windows/windowBus';
 import { openDesktopFile } from '@ai00-x/shared';
-import { basename, dirname, fbApi, isArchiveName, joinPath, RECYCLE_PATH } from './api';
+import { basename, dirname, fbApi, isArchiveName, isSpecialPath, joinPath, RECYCLE_PATH } from './api';
 import { getActivePaneApi, getActiveSide, getPaneApi } from './paneRegistry';
 import { getFolderPrefs, useFilesWindowStore } from './store';
 import type { ConflictAction, FbEntry, InputMode, SortKey, UndoEntry, ViewMode } from './types';
@@ -514,6 +516,67 @@ export function quickLookSelection(): void {
   const file = targets.find((entry) => !entry.isDirectory);
   if (!file) return;
   void fbApi.emitQuickLook(file.path).catch(() => {});
+}
+
+function clipboardStamp(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+
+/** 把剪贴板文本粘贴为当前文件夹下的新文本文件。 */
+export async function pasteClipboardAsText(): Promise<void> {
+  const targetDir = getActivePaneApi()?.getPath() ?? '';
+  if (!targetDir || isSpecialPath(targetDir)) return;
+  try {
+    let text = '';
+    try {
+      // 优先走 Tauri 剪贴板插件（不依赖页面焦点）
+      text = await invoke<string>('plugin:clipboard-manager|read_text');
+    } catch {
+      text = await navigator.clipboard.readText();
+    }
+    if (!text) {
+      toast(tr('toast.clipboardEmpty'));
+      return;
+    }
+    const name = tr('clipboard.textFileName', { stamp: clipboardStamp() });
+    const created = await fbApi.createFile(targetDir, name, text);
+    toastSuccess(tr('toast.pastedFile', { name: basename(created) }));
+    useFilesWindowStore.getState().bumpRefresh();
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+/** 把剪贴板图片粘贴为当前文件夹下的新图片文件。 */
+export async function pasteClipboardAsImage(): Promise<void> {
+  const targetDir = getActivePaneApi()?.getPath() ?? '';
+  if (!targetDir || isSpecialPath(targetDir)) return;
+  try {
+    const items = await navigator.clipboard.read();
+    let blob: Blob | null = null;
+    for (const item of items) {
+      const imageType = item.types.find((type) => type.startsWith('image/'));
+      if (imageType) {
+        blob = await item.getType(imageType);
+        break;
+      }
+    }
+    if (!blob) {
+      toast(tr('toast.clipboardNoImage'));
+      return;
+    }
+    const extension =
+      blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/gif' ? 'gif' : blob.type === 'image/webp' ? 'webp' : 'png';
+    const name = tr('clipboard.imageFileName', { stamp: clipboardStamp(), ext: extension });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    await writeFile(joinPath(targetDir, name), bytes);
+    toastSuccess(tr('toast.pastedFile', { name }));
+    useFilesWindowStore.getState().bumpRefresh();
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
 }
 
 export function openDefaultSelection(): void {

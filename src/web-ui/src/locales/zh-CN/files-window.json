@@ -71,6 +71,8 @@
     "cut": "剪切",
     "copy": "复制",
     "paste": "粘贴",
+    "pasteTextFile": "粘贴为文本文件",
+    "pasteImageFile": "粘贴为图片文件",
     "copyPath": "复制路径",
     "copyPathQuoted": "复制路径（带引号）",
     "copyPathSlash": "复制路径（正斜杠）",
@@ -327,6 +329,9 @@
     "existsSuggestion": "目标已存在同名项目，是否改名为「{{name}}」？",
     "addedToChat": "已添加到对话上下文（{{count}} 项）",
     "askedAi": "已在工作台对话预填提问",
+    "pastedFile": "已粘贴为 {{name}}",
+    "clipboardEmpty": "剪贴板中没有文本",
+    "clipboardNoImage": "剪贴板中没有图片",
     "created": "已创建",
     "renamed": "已重命名",
     "deleted": "已删除",
@@ -346,6 +351,8 @@
     "copy": "复制",
     "cut": "剪切",
     "paste": "粘贴",
+    "pasteTextFile": "粘贴剪贴板文本为文件",
+    "pasteImageFile": "粘贴剪贴板图片为文件",
     "delete": "删除到回收站",
     "deletePermanent": "永久删除",
     "rename": "重命名",
@@ -465,5 +472,9 @@
   "ai": {
     "askPromptSingle": "请分析文件「{{name}}」：",
     "askPromptMulti": "请分析以下 {{count}} 个项目："
+  },
+  "clipboard": {
+    "textFileName": "粘贴文本-{{stamp}}.txt",
+    "imageFileName": "粘贴图片-{{stamp}}.{{ext}}"
   }
 }

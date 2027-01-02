@@ -71,6 +71,8 @@
     "cut": "Cut",
     "copy": "Copy",
     "paste": "Paste",
+    "pasteTextFile": "Paste as text file",
+    "pasteImageFile": "Paste as image file",
     "copyPath": "Copy path",
     "copyPathQuoted": "Copy path (quoted)",
     "copyPathSlash": "Copy path (forward slashes)",
@@ -327,6 +329,9 @@
     "existsSuggestion": "An item with that name exists. Rename to “{{name}}”?",
     "addedToChat": "Added to chat context ({{count}} items)",
     "askedAi": "Prompt prefilled in the workbench chat",
+    "pastedFile": "Pasted as {{name}}",
+    "clipboardEmpty": "Clipboard has no text",
+    "clipboardNoImage": "Clipboard has no image",
     "created": "Created",
     "renamed": "Renamed",
     "deleted": "Deleted",
@@ -346,6 +351,8 @@
     "copy": "Copy",
     "cut": "Cut",
     "paste": "Paste",
+    "pasteTextFile": "Paste clipboard text as file",
+    "pasteImageFile": "Paste clipboard image as file",
     "delete": "Delete to Recycle Bin",
     "deletePermanent": "Delete permanently",
     "rename": "Rename",
@@ -465,5 +472,9 @@
   "ai": {
     "askPromptSingle": "Please analyze the file \"{{name}}\":",
     "askPromptMulti": "Please analyze these {{count}} items:"
+  },
+  "clipboard": {
+    "textFileName": "pasted-text-{{stamp}}.txt",
+    "imageFileName": "pasted-image-{{stamp}}.{{ext}}"
   }
 }

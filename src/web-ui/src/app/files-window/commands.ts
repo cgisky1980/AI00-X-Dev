@@ -13,6 +13,8 @@ export const COMMANDS: CommandDef[] = [
   { id: 'copy', titleKey: 'commands.copy', defaultKeys: ['Ctrl+C'], run: () => actions.copySelection(false) },
   { id: 'cut', titleKey: 'commands.cut', defaultKeys: ['Ctrl+X'], run: () => actions.copySelection(true) },
   { id: 'paste', titleKey: 'commands.paste', defaultKeys: ['Ctrl+V'], run: () => actions.paste() },
+  { id: 'pasteTextFile', titleKey: 'commands.pasteTextFile', defaultKeys: [], run: () => actions.pasteClipboardAsText() },
+  { id: 'pasteImageFile', titleKey: 'commands.pasteImageFile', defaultKeys: [], run: () => actions.pasteClipboardAsImage() },
   { id: 'delete', titleKey: 'commands.delete', defaultKeys: ['Delete'], run: () => actions.deleteSelection(false) },
   {
     id: 'deletePermanent',

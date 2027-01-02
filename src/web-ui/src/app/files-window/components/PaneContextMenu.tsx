@@ -34,6 +34,12 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
         <ContextMenuItem onSelect={() => void actions.paste(panePath)}>
           {t('toolbar.paste')}
         </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void actions.pasteClipboardAsText()}>
+          {t('toolbar.pasteTextFile')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void actions.pasteClipboardAsImage()}>
+          {t('toolbar.pasteImageFile')}
+        </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => actions.refreshActive()}>{t('commands.refresh')}</ContextMenuItem>
         <ContextMenuItem onSelect={() => void actions.copyPaths('plain')}>
