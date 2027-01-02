@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { openDesktopFile } from "@ai00-x/shared"
 import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 
@@ -595,12 +596,7 @@ export function UnderlayDesktopProvider({ children }: { children: React.ReactNod
   const openPath = useCallback(async (path: string) => {
     try {
       const item = allItems.find(entry => entry.path === path)
-      if (item && (item.is_dir || ('isDir' in item && item.isDir))) {
-        await invoke("pref_set", { key: "files.openFolder", value: path })
-        await invoke("open_app_window", { id: "files" })
-      } else {
-        await invoke("quicklook_open_path", { path })
-      }
+      await openDesktopFile(path, Boolean(item && (item.is_dir || ('isDir' in item && item.isDir))))
     } catch (error) { console.error("打开桌面项目失败", error) }
   }, [allItems])
 

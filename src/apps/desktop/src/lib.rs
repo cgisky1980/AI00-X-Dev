@@ -561,6 +561,7 @@ pub async fn run() {
             island_feed::island_feed_push,
             quicklook::quicklook_probe,
             quicklook::quicklook_thumbnail,
+            quicklook::file_context_menu,
             quicklook::quicklook_open_path,
             quicklook::desktop_file_rename,
             quicklook::desktop_save_clipboard_image,

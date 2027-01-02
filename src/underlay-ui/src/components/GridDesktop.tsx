@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { invoke } from "@tauri-apps/api/core"
+import { desktopDir, join } from "@tauri-apps/api/path"
+import { openDesktopFile } from "@ai00-x/shared"
 import { IconTooltip } from "@underlay/components/IconTooltip"
 import { GridStack } from "gridstack"
 import { useUnderlayDesktop } from "@underlay/desktop/UnderlayDesktopContext"
@@ -110,7 +112,7 @@ export function GridDesktop() {
       } else if (event.key === "F2") {
         event.preventDefault()
         const item = allItems.find((entry) => entry.path === selected)
-        if (item && !item.is_dir) {
+        if (item) {
           setRenameError("")
           setRenameTarget({ path: item.path, name: item.name })
           setRenameDraft(item.name)
@@ -165,14 +167,31 @@ export function GridDesktop() {
   // 缓存上一次写入的列数（storage.get 是异步的，这里用 ref 保持同步读取）
   const prevColsRef = useRef<number>(0)
 
+  // Empty wallpaper and shelf cards are siblings of the pointer-transparent grid.
+  useEffect(() => {
+    const route = (event: MouseEvent) => {
+      const el = event.target
+      const wrapper = wrapperRef.current
+      if (event.defaultPrevented || !wrapper || !(el instanceof Element) || wrapper.contains(el)) return
+      if (el.closest('input,textarea,[contenteditable=true]')) return
+      event.preventDefault()
+      if (el.closest('[role=menu],[role=dialog]')) return
+      const path = el.closest<HTMLElement>('[data-shelf-path]')?.dataset.shelfPath || ""
+      setContextMenu({ path, locked: false, kind: path ? "shortcut" : "empty" })
+      wrapper.dispatchEvent(new MouseEvent("contextmenu", {
+        bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, button: 2,
+      }))
+    }
+    document.addEventListener("contextmenu", route)
+    return () => document.removeEventListener("contextmenu", route)
+  }, [])
+
   const onContextMenu = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement
     const itemEl = target.closest('.grid-stack-item') as HTMLElement | null
     if (!itemEl || itemEl.dataset.reserved === "true") {
       // 桌面空白：弹出「添加小组件」组件画廊
       setContextMenu({ path: "", locked: false, kind: "empty" })
-      e.preventDefault()
-      e.stopPropagation()
       return
     }
     const path = itemEl.dataset.path || ""
@@ -848,12 +867,17 @@ export function GridDesktop() {
   const submitRename = async () => {
     if (!renameTarget) return
     const next = renameDraft.trim()
-    if (!next || next === renameTarget.name) {
+    if (!next || /[\\/:*?"<>|]/.test(next) || next.endsWith(".")) {
+      setRenameError(zh ? "请输入有效名称" : "Invalid name")
+      return
+    }
+    if (next === renameTarget.name) {
       setRenameTarget(null)
       return
     }
     try {
-      await invoke<string>("desktop_file_rename", { path: renameTarget.path, newName: next })
+      if (renameTarget.path) await invoke<string>("desktop_file_rename", { path: renameTarget.path, newName: next })
+      else await invoke("create_directory", { request: { path: await join(await desktopDir(), next) } })
       desktopSelection.path = null
       setRenameTarget(null)
       await refresh(true)
@@ -904,9 +928,19 @@ export function GridDesktop() {
           />
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-[160px]">
+      <ContextMenuContent className="min-w-[160px] pointer-events-auto">
         {contextMenu?.kind === "empty" && (
           <>
+            <ContextMenuItem onSelect={() => void desktopDir().then(p => openDesktopFile(p, true)).catch(e => window.alert(String(e)))}>
+              {zh ? "打开桌面文件夹" : "Open desktop folder"}
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => {
+              setRenameTarget({ path: "", name: "" })
+              setRenameDraft(zh ? "新建文件夹" : "New folder")
+              setRenameError("")
+            }}>{zh ? "新建文件夹" : "New folder"}</ContextMenuItem>
+            <ContextMenuItem onSelect={() => void refresh(true)}>{zh ? "刷新" : "Refresh"}</ContextMenuItem>
+            <ContextMenuSeparator />
             <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
               {zh ? "添加小组件" : "Add widget"}
             </div>
@@ -926,9 +960,25 @@ export function GridDesktop() {
           </>
         )}
         {contextMenu?.kind === "shortcut" && (
+          <>
           <ContextMenuItem disabled={!contextMenu} onClick={() => contextMenu && openPath(contextMenu.path)}>
             <FolderOpen className="w-4 h-4 mr-2" /> {zh ? "打开" : "Open"}
           </ContextMenuItem>
+          <ContextMenuItem onSelect={() => {
+            const name = contextMenu.path.split(/[\\/]/).pop() || ""
+            setRenameTarget({ path: contextMenu.path, name })
+            setRenameDraft(name)
+            setRenameError("")
+          }}>{zh ? "重命名" : "Rename"}</ContextMenuItem>
+          <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(contextMenu.path).catch(e => window.alert(String(e)))}>
+            {zh ? "复制路径" : "Copy path"}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void invoke("file_context_menu", { path: contextMenu.path })
+            .then(() => refresh(true)).catch(e => window.alert(String(e)))}>
+            {zh ? "更多系统选项…" : "More system options…"}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          </>
         )}
 
         {contextMenu && contextMenu.kind !== "empty" && (
@@ -979,16 +1029,17 @@ export function GridDesktop() {
     <WidgetGallery />
     {renameTarget && (
       <div
-        className="desktop-rename no-drag"
+        className="desktop-rename no-drag pointer-events-auto"
         role="dialog"
         aria-modal="true"
         aria-label={zh ? "重命名" : "Rename"}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="desktop-rename__card">
-          <label htmlFor="desktop-rename-input">{zh ? "重命名" : "Rename"}</label>
+          <label htmlFor="desktop-rename-input">{renameTarget.path ? (zh ? "重命名" : "Rename") : (zh ? "新建文件夹" : "New folder")}</label>
           <input
             id="desktop-rename-input"
+            onFocus={event => event.target.select()}
             autoFocus
             value={renameDraft}
             onChange={(event) => {

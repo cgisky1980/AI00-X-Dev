@@ -95,6 +95,7 @@ function ShelfCard({
       role="button"
       tabIndex={0}
       title={displayName(item)}
+      data-shelf-path={item.path}
       draggable
       onClick={(event) => {
         event.stopPropagation();

@@ -108,6 +108,34 @@ pub fn quicklook_probe(path: String) -> Result<QuickLookProbe, String> {
     })
 }
 
+#[tauri::command]
+pub async fn file_context_menu(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    if !cfg!(windows)
+        || !matches!(window.label(), "files" | "underlays")
+        || !std::path::Path::new(&path).is_absolute()
+        || path.contains('\0')
+    {
+        return Err("当前窗口或路径不支持系统菜单".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let status = std::env::current_exe()
+            .and_then(|exe| {
+                std::process::Command::new(exe)
+                    .arg("--file-menu")
+                    .arg(path)
+                    .status()
+            })
+            .map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("无法显示系统菜单或执行操作".to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 图片缩略图（png / jpeg；其他格式返回 None，由前端直接用原图 / 图标兜底）。
 #[tauri::command]
 pub fn quicklook_thumbnail(path: String, max_size: u32) -> Result<Option<String>, String> {

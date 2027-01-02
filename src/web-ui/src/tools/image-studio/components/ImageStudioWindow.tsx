@@ -6,7 +6,8 @@
  * 快捷键面板 + 胶片带 + 全屏 + 拖放打开。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { convertFileSrc } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   ChevronLeft,
@@ -115,20 +116,38 @@ export const ImageStudioWindow: React.FC = () => {
     const pending = takePendingIntents<string>(IMAGE_STUDIO_OPEN_PATH).find(
       (item): item is string => typeof item === 'string' && item.length > 0
     );
-    if (pending) {
-      void openPath(pending);
-    } else {
-      void openAlbum();
-    }
+    let live = true;
+    let received = false;
+    const key = 'image.openFile';
+    const receive = (path: string) => {
+      if (!live) return;
+      received = true;
+      void invoke('pref_remove', { key }).catch(console.error);
+      void openPath(path);
+    };
+    const ready = listen<{ key: string; value?: string }>('kv_changed', ({ payload }) => {
+      if (payload.key === key && payload.value) receive(payload.value);
+    });
+    void ready.then(() => invoke<string | null>('pref_get', { key })).catch(() => null).then(path => {
+      if (!live || received) return;
+      if (path) receive(path);
+      else if (pending) void openPath(pending);
+      else void openAlbum();
+    });
     const off = subscribeWindowMessage((message) => {
       if (message.type !== IMAGE_STUDIO_OPEN_PATH) return;
       takePendingIntents<string>(IMAGE_STUDIO_OPEN_PATH);
       const payload = message.payload;
       if (typeof payload === 'string' && payload) {
+        received = true;
         void openPath(payload);
       }
     });
-    return off;
+    return () => {
+      live = false;
+      off();
+      void ready.then(unlisten => unlisten()).catch(console.error);
+    };
   }, [openAlbum, openPath]);
 
   const handleOpenFolder = useCallback(async () => {
