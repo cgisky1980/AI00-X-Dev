@@ -113,7 +113,7 @@ fn open_path(
 }
 
 #[cfg(windows)]
-fn shell_open(path: &str) -> Result<(), String> {
+pub(crate) fn shell_open(path: &str) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
 
     use windows::core::PCWSTR;

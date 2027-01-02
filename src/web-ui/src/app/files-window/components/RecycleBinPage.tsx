@@ -261,15 +261,6 @@ export function RecycleBinPage() {
         </div>
       )}
 
-      <div className="fb-recycle__foot">
-        <button
-          type="button"
-          className="fb-linkbtn"
-          onClick={() => void fbApi.openRecycleBin().catch(() => {})}
-        >
-          {t('recycle.openSystem')}
-        </button>
-      </div>
     </div>
   );
 }

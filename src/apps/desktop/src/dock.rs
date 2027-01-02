@@ -1080,6 +1080,31 @@ mod imp {
     }
 
     pub(super) fn show_desktop() -> Result<(), String> {
+        if crate::taskbar::standalone() {
+            // 只恢复本次显示桌面时最小化的窗口，跳过关闭或已被复用的句柄。
+            static PREVIOUS: std::sync::Mutex<Vec<(String, u32)>> =
+                std::sync::Mutex::new(Vec::new());
+            let mut previous = PREVIOUS.lock().map_err(|e| e.to_string())?;
+            let windows = list_windows();
+            if previous.is_empty() {
+                for item in windows.iter().filter(|item| !item.is_minimized) {
+                    let hwnd = parse_hwnd(&item.hwnd)?;
+                    if unsafe { ShowWindowAsync(hwnd, SW_MINIMIZE) }.as_bool() {
+                        previous.push((item.hwnd.clone(), item.pid));
+                    }
+                }
+            } else {
+                for (id, pid) in previous.drain(..).rev() {
+                    if windows
+                        .iter()
+                        .any(|w| w.hwnd == id && w.pid == pid && w.is_minimized)
+                    {
+                        let _ = unsafe { ShowWindowAsync(parse_hwnd(&id)?, SW_RESTORE) };
+                    }
+                }
+            }
+            return Ok(());
+        }
         send_win_combo(windows::Win32::UI::Input::KeyboardAndMouse::VK_D);
         Ok(())
     }

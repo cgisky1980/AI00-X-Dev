@@ -23,6 +23,33 @@
 /// 守护进程命令行参数。
 const GUARDIAN_ARG: &str = "--taskbar-guardian";
 
+#[tauri::command]
+pub fn desktop_shell_mode() -> bool {
+    #[cfg(windows)]
+    return standalone();
+    #[cfg(not(windows))]
+    false
+}
+
+#[cfg(windows)]
+pub fn standalone() -> bool {
+    std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--desktop-shell"))
+        || std::env::var("AI00_X_STANDALONE_DESKTOP").as_deref() == Ok("1")
+}
+
+#[cfg(windows)]
+pub fn prepare_shell() -> Result<(), String> {
+    if !standalone() {
+        return Ok(());
+    }
+    if !unsafe { windows::Win32::UI::WindowsAndMessaging::GetShellWindow() }.is_invalid()
+        || crate::dock_tray_host::explorer().is_some()
+    {
+        return Err("已有桌面外壳，取消独立启动".into());
+    }
+    imp::ensure_guardian()
+}
+
 /// 托盘桥接临时显示任务栏期间置位：重隐守护与 WinEvent 回调在此期间暂停。
 static BRIDGE_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -54,12 +81,14 @@ pub fn try_run_from_args() -> bool {
     #[cfg(target_os = "windows")]
     imp::recover_from_state_file();
     #[cfg(target_os = "windows")]
-    if std::env::var("AI00_X_STANDALONE_DESKTOP").as_deref() == Ok("1")
+    if standalone()
         && unsafe { windows::Win32::UI::WindowsAndMessaging::GetShellWindow() }.is_invalid()
     {
         // 独立试用结束（包括主进程崩溃），让当前会话重新拥有 Windows 桌面。
         if let Some(root) = std::env::var_os("SystemRoot") {
             let _ = std::process::Command::new(std::path::PathBuf::from(root).join("explorer.exe"))
+                .env_remove("AI00_X_STANDALONE_DESKTOP")
+                .env_remove("AI00_X_NATIVE_TRAY")
                 .spawn();
         }
     }
@@ -544,20 +573,22 @@ mod imp {
 
     // ---- 守护进程（防止崩溃/强杀后桌面无任务栏） ----
 
-    fn ensure_guardian() {
+    pub(super) fn ensure_guardian() -> Result<(), String> {
         let Ok(mut guard) = guardian_cell().lock() else {
-            return;
+            return Err("无法锁定桌面守护进程".into());
         };
         let alive = guard
             .as_mut()
             .is_some_and(|g| matches!(g.child.try_wait(), Ok(None)));
         if alive {
-            return;
+            return Ok(());
         }
-        let Ok(exe) = std::env::current_exe() else {
-            return;
-        };
-        match Command::new(exe)
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let mut command = Command::new(exe);
+        if super::standalone() {
+            command.env("AI00_X_STANDALONE_DESKTOP", "1");
+        }
+        match command
             .arg(super::GUARDIAN_ARG)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -567,8 +598,9 @@ mod imp {
             Ok(child) => {
                 *guard = Some(GuardianChild { child });
                 log::info!("[taskbar] guardian started");
+                Ok(())
             }
-            Err(error) => log::warn!("[taskbar] failed to spawn guardian: {error}"),
+            Err(error) => Err(format!("failed to spawn guardian: {error}")),
         }
     }
 
@@ -591,7 +623,10 @@ mod imp {
         }
         // SAFETY: 仅读取/操作 Explorer 任务栏窗口状态与主屏工作区。
         let trays = unsafe { taskbar_windows() };
-        if trays.is_empty() && std::env::var("AI00_X_NATIVE_TRAY").as_deref() != Ok("1") {
+        if trays.is_empty()
+            && !super::standalone()
+            && std::env::var("AI00_X_NATIVE_TRAY").as_deref() != Ok("1")
+        {
             return;
         }
         // 先保存原任务栏模式与主屏工作区（已有状态文件说明之前崩溃残留，优先保留）
@@ -620,7 +655,9 @@ mod imp {
             }
         }
         ensure_engine_started();
-        ensure_guardian();
+        if let Err(error) = ensure_guardian() {
+            log::warn!("[taskbar] {error}");
+        }
         log::info!("[taskbar] takeover active (trays={})", trays.len());
     }
 
@@ -661,7 +698,8 @@ mod imp {
     }
 
     pub(super) fn set_hidden(hidden: bool) -> Result<bool, String> {
-        if hidden {
+        // Dock 首帧、重载和卸载都会请求还原，独立外壳的生命周期由主进程管理。
+        if hidden || super::standalone() {
             hide_impl();
             Ok(DESIRED_HIDDEN.load(Ordering::SeqCst))
         } else {

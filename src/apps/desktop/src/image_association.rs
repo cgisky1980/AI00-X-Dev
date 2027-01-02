@@ -120,11 +120,8 @@ pub fn image_studio_unregister_association() -> Result<AssociationStatus, String
 pub fn image_studio_open_default_apps_settings() -> Result<(), String> {
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer.exe")
-            .arg("ms-settings:defaultapps")
-            .spawn()
-            .map_err(|e| format!("无法打开系统默认应用设置：{e}"))?;
-        Ok(())
+        crate::island_launch::launch::shell_open("ms-settings:defaultapps")
+            .map_err(|e| format!("无法打开系统默认应用设置：{e}"))
     }
     #[cfg(not(windows))]
     {

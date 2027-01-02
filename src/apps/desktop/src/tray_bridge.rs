@@ -47,14 +47,10 @@ pub async fn tray_native_mode(
     }
     #[cfg(windows)]
     return tokio::task::spawn_blocking(move || {
-        let enabled =
-            enabled.unwrap_or_else(|| std::env::var("AI00_X_NATIVE_TRAY").as_deref() == Ok("1"));
+        let enabled = crate::taskbar::standalone()
+            || enabled.unwrap_or_else(|| std::env::var("AI00_X_NATIVE_TRAY").as_deref() == Ok("1"));
         if enabled {
             crate::dock_tray_host::start()?;
-            if std::env::var("AI00_X_STANDALONE_DESKTOP").as_deref() == Ok("1") {
-                use tauri::Manager;
-                crate::underlay::ensure(window.app_handle());
-            }
         } else {
             if unsafe { windows::Win32::UI::WindowsAndMessaging::GetShellWindow() }.is_invalid() {
                 return Err("请先恢复 Windows 任务栏，再切换兼容托盘".into());

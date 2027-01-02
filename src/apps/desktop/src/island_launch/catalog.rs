@@ -527,6 +527,7 @@ fn builtin(
 
     // Ai00-X 内置窗口。
     let app_window = match query {
+        "资源管理器" | "文件管理器" | "explorer" => Some(("文件管理器", "files")),
         "工作台" | "工作区" | "工作台窗口" => Some(("工作台", "workbench")),
         "设置" | "偏好设置" => Some(("设置", "settings")),
         "音乐" | "音乐窗口" => Some(("音乐", "music")),
@@ -547,7 +548,6 @@ fn builtin(
     let system = match query {
         "记事本" | "notepad" => Some(("记事本", "notepad.exe")),
         "计算器" | "calculator" | "calc" => Some(("计算器", "calc.exe")),
-        "资源管理器" | "文件管理器" | "explorer" => Some(("资源管理器", "explorer.exe")),
         "终端" | "命令提示符" | "cmd" | "terminal" => Some(("终端", "cmd.exe")),
         "powershell" => Some(("PowerShell", "powershell.exe")),
         "任务管理器" | "task manager" | "taskmgr" => Some(("任务管理器", "taskmgr.exe")),
@@ -1147,6 +1147,16 @@ pub fn usage_candidates(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_manager_uses_internal_window() {
+        for query in ["资源管理器", "文件管理器", "explorer"] {
+            let Some(Resolution::One(target)) = builtin(query, None) else {
+                panic!("missing file manager for {query}");
+            };
+            assert_eq!(target.window_id.as_deref(), Some("files"));
+        }
+    }
 
     #[test]
     fn parses_quoted_command_path() {

@@ -569,7 +569,7 @@ pub fn spawn_hotkey_thread(app: AppHandle) {
     use std::time::Duration;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_NOREPEAT,
+        RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_NOREPEAT, MOD_WIN, VK_D, VK_E,
     };
     use windows::Win32::UI::WindowsAndMessaging::{PeekMessageW, MSG, PM_REMOVE, WM_HOTKEY};
 
@@ -583,6 +583,17 @@ pub fn spawn_hotkey_thread(app: AppHandle) {
         }
         let thread_id = unsafe { GetCurrentThreadId() };
         HOTKEY_THREAD_ID.store(thread_id, Ordering::SeqCst);
+        const FILES: i32 = HOTKEY_ID + 1;
+        const DESKTOP: i32 = HOTKEY_ID + 2;
+        if crate::taskbar::standalone() {
+            for (id, key) in [(FILES, VK_E), (DESKTOP, VK_D)] {
+                if let Err(error) = unsafe {
+                    RegisterHotKey(None, id, MOD_WIN | MOD_NOREPEAT, u32::from(key.0))
+                } {
+                    log::warn!("[shell] hotkey {id} unavailable: {error}");
+                }
+            }
+        }
 
         let mut current = String::new();
         loop {
@@ -606,8 +617,14 @@ pub fn spawn_hotkey_thread(app: AppHandle) {
             }
             let mut msg = MSG::default();
             while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
-                if msg.message == WM_HOTKEY && msg.wParam.0 == HOTKEY_ID as usize {
-                    let _ = app.emit("desktop://spotlight-toggle", ());
+                if msg.message == WM_HOTKEY {
+                    let event = match msg.wParam.0 as i32 {
+                        HOTKEY_ID => "desktop://spotlight-toggle",
+                        FILES => "desktop://open-files",
+                        DESKTOP => "desktop://show-desktop",
+                        _ => continue,
+                    };
+                    let _ = app.emit(event, ());
                 }
             }
             std::thread::sleep(Duration::from_millis(40));

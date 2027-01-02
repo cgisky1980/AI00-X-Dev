@@ -17,6 +17,11 @@ fn main() {
     if ai00_x_desktop_lib::taskbar::try_run_from_args() {
         return;
     }
+    #[cfg(windows)]
+    if let Err(error) = ai00_x_desktop_lib::taskbar::prepare_shell() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
     // 流体光标守护进程模式：由覆盖层会话拉起，等待父进程退出后恢复系统原生光标
     if ai00_x_desktop_lib::fluid_cursor::try_run_guardian() {
         return;

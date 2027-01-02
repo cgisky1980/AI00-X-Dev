@@ -1979,22 +1979,6 @@ pub async fn fb_open_with(request: FbPathRequest) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-pub async fn fb_open_recycle_bin() -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        std::process::Command::new("explorer.exe")
-            .arg("shell:RecycleBinFolder")
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("无法打开回收站：{e}"))
-    }
-    #[cfg(not(windows))]
-    {
-        Err("仅 Windows 支持回收站".into())
-    }
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FbRunCommandRequest {

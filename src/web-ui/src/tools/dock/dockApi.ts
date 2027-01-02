@@ -93,6 +93,7 @@ export const dockApi = {
   windowThumbnail: (hwnd: string, maxWidth = 320, maxHeight = 180) =>
     invoke<string | null>('dock_window_thumbnail', { hwnd, maxWidth, maxHeight }),
   overlayMonitor: () => invoke<DockOverlayMonitor | null>('dock_overlay_monitor'),
+  shellMode: () => invoke<boolean>('desktop_shell_mode'),
   resolveShortcut: (path: string) => invoke<string | null>('dock_resolve_shortcut', { path }),
   /** 接管/还原系统任务栏；返回操作后是否处于本进程接管（任务栏已隐藏）状态。 */
   setTaskbarHidden: (hidden: boolean) => invoke<boolean>('dock_set_taskbar_hidden', { hidden }),

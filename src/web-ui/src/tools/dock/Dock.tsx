@@ -390,10 +390,13 @@ const IME_LABELS: Record<string, string> = {
 export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = ({ onEnabledChange }) => {
   const { t } = useI18n('tools')
   const [supported, setSupported] = useState(false)
-  const [enabled, setEnabled] = useState(false)
+  const [shellMode, setShellMode] = useState(false)
+  const [dockEnabled, setEnabled] = useState(false)
+  const enabled = shellMode || dockEnabled
   const [pinnedApps, setPinnedApps] = useState<DockAppTarget[]>([])
   const [appearance, setAppearance] = useState<DockAppearance>(DOCK_DEFAULT_APPEARANCE)
-  const [hideTaskbar, setHideTaskbar] = useState(true)
+  const [hidePreference, setHideTaskbar] = useState(true)
+  const hideTaskbar = shellMode || hidePreference
   const [taskbarActive, setTaskbarActive] = useState(false)
   const [nativeTray, setNativeTray] = useState(false)
   const [trayError, setTrayError] = useState('')
@@ -533,7 +536,23 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
 
   useEffect(() => {
     setSupported(isDockSupportedEnv())
+    if (isDockSupportedEnv()) void dockApi.shellMode().then(setShellMode).catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (!shellMode) return
+    const events = [
+      listen('desktop://open-files', () => {
+        void WindowAPI.open('files').catch(error => log.warn('open files failed', error))
+      }),
+      listen('desktop://show-desktop', () => {
+        void dockApi.showDesktop().catch(error => log.warn('show desktop failed', error))
+      }),
+    ]
+    return () => {
+      for (const event of events) void event.then(stop => stop()).catch(() => {})
+    }
+  }, [shellMode])
 
   // --- 配置开关 / 固定应用 / 外观偏好（默认 Windows 开启），监听设置页改动即时生效 ---
   useEffect(() => {
@@ -1495,7 +1514,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           {t('dock.taskbarSettings', { defaultValue: 'Taskbar settings' })}
         </ContextMenuItem>
         <ContextMenuSeparator />
-        {taskbarActive && (
+        {taskbarActive && !shellMode && (
           <ContextMenuItem onSelect={() => {
             setTrayError('')
             void trayApi.setNative(!nativeTray).then(() => setNativeTray(!nativeTray))
@@ -1505,10 +1524,10 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           </ContextMenuItem>
         )}
         {trayError && <ContextMenuItem disabled>{trayError}</ContextMenuItem>}
-        <ContextMenuItem onSelect={handleRestoreTaskbar}>
+        {!shellMode && <ContextMenuItem onSelect={handleRestoreTaskbar}>
           <PinOff aria-hidden="true" className="ai-dock__menu-icon" />
           {t('dock.restoreTaskbar', { defaultValue: 'Restore Windows taskbar' })}
-        </ContextMenuItem>
+        </ContextMenuItem>}
       </ContextMenuContent>
     </ContextMenu>
   )

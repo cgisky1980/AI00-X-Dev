@@ -275,6 +275,26 @@ pub async fn run() {
             logging::register_runtime_log_state(startup_log_level, session_log_dir.clone());
 
             let app_handle = app.handle().clone();
+            #[cfg(windows)]
+            if taskbar::standalone() {
+                let handle = app_handle.clone();
+                std::thread::spawn(move || {
+                    // 登录或资源加载卡住时不能让用户停留在空桌面。
+                    for _ in 0..90 {
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                        if handle.get_webview_window("underlays").is_some()
+                            && handle.get_webview_window("overlay").is_some()
+                            && handle.state::<overlay::OverlayState>().last_heartbeat_ms
+                                .load(std::sync::atomic::Ordering::SeqCst) != 0
+                            && dock_tray_host::list().is_some()
+                        {
+                            return;
+                        }
+                    }
+                    log::error!("[shell] desktop startup timed out, restoring Windows");
+                    handle.exit(1);
+                });
+            }
             // Recover avatar staging/activation before the local renderer seam or
             // frontend commands can observe the store. Corrupt state is never
             // reset automatically; the error remains visible to the adapter.
@@ -555,6 +575,7 @@ pub async fn run() {
             dock::dock_toggle_ime,
             dock::dock_open_task_manager,
             taskbar::dock_set_taskbar_hidden,
+            taskbar::desktop_shell_mode,
             tray_bridge::tray_list_icons,
             tray_bridge::tray_native_mode,
             tray_bridge::tray_trigger_icon,
@@ -977,7 +998,6 @@ pub async fn run() {
             api::file_browser_api::fb_properties,
             api::file_browser_api::fb_folder_size,
             api::file_browser_api::fb_thumbnail,
-            api::file_browser_api::fb_open_recycle_bin,
             api::file_browser_api::fb_run_command,
             // System file index API (global search)
             api::file_index_api::fb_index_status,

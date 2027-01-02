@@ -929,12 +929,6 @@ export function openArchiveAsFolder(archivePath: string): void {
   window.dispatchEvent(new CustomEvent('fb-open-archive', { detail: { path: archivePath } }));
 }
 
-export function openRecycleBin(): void {
-  void fbApi.openRecycleBin().catch((error: unknown) => {
-    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
-  });
-}
-
 /** 在文件窗口内打开回收站页面（浏览/还原/永久删除/清空）。 */
 export function openRecycleBinPage(): void {
   navigateActive(RECYCLE_PATH);

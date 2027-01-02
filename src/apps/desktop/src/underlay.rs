@@ -1209,6 +1209,10 @@ pub async fn open_underlay_force(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn close_underlay(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(windows)]
+    if crate::taskbar::standalone() {
+        return Err("独立外壳运行时需要保留桌面窗口".into());
+    }
     cleanup(&app);
     if let Some(win) = app.get_webview_window("underlays") {
         let _ = win.close();

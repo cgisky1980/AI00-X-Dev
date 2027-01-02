@@ -343,7 +343,8 @@ pub fn start() -> Result<(), String> {
     if HOST.load(Ordering::Acquire) != 0 {
         return Ok(());
     }
-    if !crate::taskbar::active() || explorer().is_none() {
+    let standalone = crate::taskbar::standalone();
+    if !crate::taskbar::active() || (!standalone && explorer().is_none()) {
         return Err("请先启用任务栏接管".into());
     }
     let (tx, rx) = std::sync::mpsc::channel();
@@ -353,6 +354,10 @@ pub fn start() -> Result<(), String> {
     rx.recv_timeout(std::time::Duration::from_secs(2))
         .map_err(|_| "原生托盘未就绪，继续使用兼容模式".to_string())?;
     drop(worker);
+    // 登录初期可能还没有任何应用注册图标。宿主窗口就绪即可接收后续注册。
+    if standalone {
+        return Ok(());
+    }
     for _ in 0..30 {
         std::thread::sleep(std::time::Duration::from_millis(100));
         if let Some(icons) = list() {
