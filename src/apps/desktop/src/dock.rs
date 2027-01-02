@@ -58,7 +58,7 @@ pub struct DockOverlayMonitor {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DockStatusSnapshot {
-    /// 当前输入语言："zh" | "ja" | "ko" | "en"。
+    /// 当前输入法名称，无法读取文本服务时回退到语言代码。
     pub ime: String,
     /// 系统音量 0..=100；不可用时为 None。
     pub volume: Option<f32>,
@@ -196,7 +196,9 @@ pub async fn dock_show_desktop() -> Result<(), String> {
 /// 切换输入法（Win+Space）。
 #[tauri::command]
 pub async fn dock_toggle_ime() -> Result<(), String> {
-    toggle_ime()
+    tokio::task::spawn_blocking(toggle_ime)
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 /// 打开任务管理器。
@@ -1082,7 +1084,85 @@ mod imp {
         Ok(())
     }
 
+    // 同一 HKL 可以对应多个中文输入法，必须按 TSF 配置标识区分。
+    fn input_profile(advance: bool) -> windows::core::Result<Option<String>> {
+        use windows::core::Interface;
+        use windows::Win32::System::Com::*;
+        use windows::Win32::UI::TextServices::*;
+
+        struct Apartment(bool);
+        impl Drop for Apartment {
+            fn drop(&mut self) {
+                if self.0 {
+                    unsafe { CoUninitialize() };
+                }
+            }
+        }
+        // COM 对象和初始化计数均限于当前工作线程。
+        unsafe {
+            let _apartment = Apartment(CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok());
+            let manager: ITfInputProcessorProfileMgr =
+                CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?;
+            let mut active = TF_INPUTPROCESSORPROFILE::default();
+            manager.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut active)?;
+            if advance {
+                let list = manager.EnumProfiles(0)?;
+                let mut row = [TF_INPUTPROCESSORPROFILE::default()];
+                let mut count = 0;
+                let mut choices = Vec::new();
+                while list.Next(&mut row, &mut count).is_ok() && count == 1 {
+                    let profile = row[0];
+                    if profile.dwFlags & TF_IPP_FLAG_ENABLED != 0
+                        && (profile.dwProfileType == TF_PROFILETYPE_KEYBOARDLAYOUT
+                            || profile.catid == GUID_TFCAT_TIP_KEYBOARD)
+                    {
+                        choices.push(profile);
+                    }
+                }
+                if let Some(index) = choices
+                    .iter()
+                    .position(|p| {
+                        p.langid == active.langid
+                            && p.clsid == active.clsid
+                            && p.guidProfile == active.guidProfile
+                            && (p.dwProfileType != TF_PROFILETYPE_KEYBOARDLAYOUT
+                                || p.hkl == active.hkl)
+                    })
+                    .filter(|_| choices.len() > 1)
+                {
+                    let next = choices[(index + 1) % choices.len()];
+                    manager.ActivateProfile(
+                        next.dwProfileType,
+                        next.langid,
+                        &next.clsid,
+                        &next.guidProfile,
+                        next.hkl,
+                        TF_IPPMF_FORSESSION | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE,
+                    )?;
+                    return Ok(Some(String::new()));
+                }
+                return Ok(None);
+            }
+            if active.dwProfileType != TF_PROFILETYPE_INPUTPROCESSOR {
+                return Ok(None);
+            }
+            let profiles = manager.cast::<ITfInputProcessorProfiles>()?;
+            Ok(Some(
+                profiles
+                    .GetLanguageProfileDescription(
+                        &active.clsid,
+                        active.langid,
+                        &active.guidProfile,
+                    )?
+                    .to_string(),
+            ))
+        }
+    }
+
     pub(super) fn toggle_ime() -> Result<(), String> {
+        if matches!(input_profile(true), Ok(Some(_))) {
+            return Ok(());
+        }
         send_win_combo(windows::Win32::UI::Input::KeyboardAndMouse::VK_SPACE);
         Ok(())
     }
@@ -1095,9 +1175,14 @@ mod imp {
     }
 
     fn ime_language() -> String {
+        if let Ok(Some(name)) = input_profile(false) {
+            if !name.is_empty() {
+                return name;
+            }
+        }
         // SAFETY: 只读前台窗口线程的键盘布局。
         unsafe {
-            let fg = GetForegroundWindow();
+            let fg = effective_foreground();
             let tid = if fg.is_invalid() {
                 0
             } else {

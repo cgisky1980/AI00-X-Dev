@@ -78,6 +78,163 @@ pub fn control_center_set_mute(muted: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn control_center_mixer(
+    window: tauri::WebviewWindow,
+    output: Option<String>,
+    change: Option<(u32, f32)>,
+) -> Result<serde_json::Value, String> {
+    if window.label() != "overlay" {
+        return Err("仅限控制中心".into());
+    }
+    #[cfg(windows)]
+    return tokio::task::spawn_blocking(move || mixer::run(output, change))
+        .await
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    Err(format!("当前平台不支持混音器 {output:?} {change:?}"))
+}
+
+#[cfg(windows)]
+mod mixer {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    use windows::core::{Interface, GUID, HRESULT, PCWSTR};
+    use windows::Win32::Media::Audio::*;
+    use windows::Win32::System::Com::*;
+
+    // Windows PolicyConfig ABI。只调用默认端点方法，不修改通信设备和驱动设置。
+    #[repr(C)]
+    struct PolicyVtable {
+        unknown: windows::core::IUnknown_Vtbl,
+        format_period_and_properties: [usize; 10],
+        set_default: unsafe extern "system" fn(*mut std::ffi::c_void, PCWSTR, i32) -> HRESULT,
+    }
+
+    fn select_output(id: &str) -> windows::core::Result<()> {
+        use windows::core::IUnknown;
+        let class = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+        let iid = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
+        let wide = windows::core::HSTRING::from(id);
+        // QueryInterface 返回持有引用的 PolicyConfig，由 IUnknown 析构释放。
+        unsafe {
+            let factory: IUnknown = CoCreateInstance(&class, None, CLSCTX_ALL)?;
+            let mut raw = std::ptr::null_mut();
+            factory.query(&iid, &mut raw).ok()?;
+            let policy = IUnknown::from_raw(raw);
+            let table = &**(policy.as_raw() as *const *const PolicyVtable);
+            for role in [eConsole, eMultimedia] {
+                (table.set_default)(policy.as_raw(), PCWSTR(wide.as_ptr()), role.0).ok()?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn run(
+        output: Option<String>,
+        change: Option<(u32, f32)>,
+    ) -> Result<serde_json::Value, String> {
+        let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
+        let result = snapshot(output, change);
+        if initialized {
+            unsafe { CoUninitialize() };
+        }
+        result
+    }
+
+    fn snapshot(
+        output: Option<String>,
+        change: Option<(u32, f32)>,
+    ) -> Result<serde_json::Value, String> {
+        let host = cpal::default_host();
+        let outputs: Vec<_> = host
+            .output_devices()
+            .map_err(|e| e.to_string())?
+            .filter_map(|d| Some((d.id().ok()?.1, d.description().ok()?.name().to_owned())))
+            .collect();
+        if let Some(id) = output {
+            if !outputs.iter().any(|(key, _)| *key == id) {
+                return Err("播放设备已断开".into());
+            }
+            select_output(&id).map_err(|e| format!("切换输出失败：{e}"))?;
+        }
+        let active = host
+            .default_output_device()
+            .and_then(|d| d.id().ok())
+            .map(|id| id.1);
+        let apps = match sessions(change) {
+            Ok(apps) => apps,
+            Err(_) if change.is_none() => Default::default(),
+            Err(e) => return Err(e.to_string()),
+        };
+        Ok(serde_json::json!({ "outputs": outputs, "active": active, "apps": apps }))
+    }
+
+    fn sessions(
+        change: Option<(u32, f32)>,
+    ) -> windows::core::Result<std::collections::BTreeMap<u32, (String, f32)>> {
+        let mut apps = std::collections::BTreeMap::new();
+        // 每次重取当前设备的会话，不跨线程持有 COM 指针。
+        unsafe {
+            let devices: IMMDeviceEnumerator =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let device = devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+            let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
+            let list = manager.GetSessionEnumerator()?;
+            for i in 0..list.GetCount()? {
+                let Ok(session) = list.GetSession(i) else {
+                    continue;
+                };
+                if session.GetState().ok() == Some(AudioSessionStateExpired) {
+                    continue;
+                }
+                let Ok(control) = session.cast::<IAudioSessionControl2>() else {
+                    continue;
+                };
+                let Ok(pid) = control.GetProcessId() else {
+                    continue;
+                };
+                let Ok(volume) = session.cast::<ISimpleAudioVolume>() else {
+                    continue;
+                };
+                if let Some((_, level)) = change.filter(|(target, _)| *target == pid) {
+                    volume.SetMasterVolume(level.clamp(0.0, 1.0), std::ptr::null())?;
+                    if level > 0.0 {
+                        volume.SetMute(false, std::ptr::null())?;
+                    }
+                }
+                let Ok(level) = volume.GetMasterVolume() else {
+                    continue;
+                };
+                let name = crate::dock::process_path(pid)
+                    .and_then(|p| {
+                        std::path::Path::new(&p)
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                    })
+                    .unwrap_or_else(|| {
+                        if pid == 0 {
+                            "系统声音".into()
+                        } else {
+                            format!("应用 {pid}")
+                        }
+                    });
+                apps.insert(
+                    pid,
+                    (
+                        name,
+                        if volume.GetMute()?.as_bool() {
+                            0.0
+                        } else {
+                            level
+                        },
+                    ),
+                );
+            }
+        }
+        Ok(apps)
+    }
+}
+
+#[tauri::command]
 pub fn control_center_set_brightness(level: u32) -> Result<(), String> {
     set_monitor_brightness(level.clamp(0, 100))
 }
@@ -283,6 +440,9 @@ fn set_audio_volume(level: f32, muted: Option<bool>) -> Result<(), String> {
             volume.SetMute(muted, std::ptr::null())?;
         } else {
             volume.SetMasterVolumeLevelScalar(level, std::ptr::null())?;
+            if level > 0.0 && volume.GetMute()?.as_bool() {
+                volume.SetMute(false, std::ptr::null())?;
+            }
         }
         Ok(())
     })

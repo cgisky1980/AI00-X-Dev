@@ -12,6 +12,9 @@ import { listen } from '@tauri-apps/api/event'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import {
   Eye,
+  Headphones,
+  SlidersHorizontal,
+  Sun,
   Lock,
   Music2,
   Pause,
@@ -53,6 +56,12 @@ const EVENT_TOGGLE = 'desktop://control-center-toggle'
 const EVENT_MEDIA_STATE = 'desktop://media-state'
 const POLL_MS = 5000
 
+type Mixer = {
+  outputs: [string, string][]
+  active: string | null
+  apps: Record<string, [string, number]>
+}
+
 export interface SystemMediaState {
   available: boolean
   sourceApp?: string | null
@@ -74,6 +83,18 @@ export const ControlCenter: React.FC = () => {
   const [error, setError] = useState('')
   const [media, setMedia] = useState<SystemMediaState | null>(null)
   const draggingRef = useRef(false)
+  const [section, setSection] = useState<'audio' | 'wifi' | 'apps'>('audio')
+  const [mixer, setMixer] = useState<Mixer | null>(null)
+  const revision = useRef(0)
+  const updateMixer = useCallback(async (args: { output?: string; change?: [number, number] } = {}) => {
+    const id = ++revision.current
+    try {
+      const result = await invoke<Mixer>('control_center_mixer', args)
+      if (revision.current === id && !draggingRef.current) setMixer(result)
+    } catch (reason) {
+      if (revision.current === id) setError(String(reason))
+    }
+  }, [])
 
   const refresh = useCallback(async () => {
     try {
@@ -83,7 +104,6 @@ export const ControlCenter: React.FC = () => {
         if (next.volume !== null) setVolumeDraft(Math.round(next.volume * 100))
         if (next.brightness !== null) setBrightnessDraft(Math.round(next.brightness))
       }
-      setError('')
     } catch (reason) {
       setError(String(reason))
     }
@@ -105,9 +125,28 @@ export const ControlCenter: React.FC = () => {
   }, [])
 
   useEffect(() => {
+    const toggle = (event: Event) => {
+      const next = (event as CustomEvent<'audio' | 'wifi'>).detail
+      setOpen(!open || section !== next)
+      setSection(next)
+      setError('')
+    }
+    window.addEventListener('ai00-control-center', toggle)
+    return () => window.removeEventListener('ai00-control-center', toggle)
+  }, [open, section])
+
+  useEffect(() => {
     if (!open) return
-    void refresh()
-    const timer = window.setInterval(() => void refresh(), POLL_MS)
+    const sync = () => {
+      if (draggingRef.current) return
+      void refresh()
+      void updateMixer()
+    }
+    sync()
+    const timer = window.setInterval(sync, POLL_MS)
+    const release = () => { draggingRef.current = false }
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
@@ -130,10 +169,13 @@ export const ControlCenter: React.FC = () => {
     return () => {
       disposed = true
       window.clearInterval(timer)
+      release()
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
       window.removeEventListener('keydown', onKey)
       unlistenMedia?.()
     }
-  }, [open, refresh])
+  }, [open, refresh, updateMixer])
 
   const controlMedia = useCallback((action: 'play' | 'pause' | 'toggle' | 'next' | 'prev') => {
     void invoke('media_bridge_control', { action }).catch((reason) => setError(String(reason)))
@@ -143,19 +185,26 @@ export const ControlCenter: React.FC = () => {
     refreshRegions()
     const timer = window.setTimeout(refreshRegions, 200)
     return () => window.clearTimeout(timer)
-  }, [open, snapshot?.wifiNetworks.length])
+  }, [open, snapshot?.wifiNetworks.length, section, mixer])
 
   const setVolume = useCallback((value: number) => {
     const clamped = Math.max(0, Math.min(100, value))
     setVolumeDraft(clamped)
-    void invoke('control_center_set_volume', { level: clamped / 100 }).catch(() => {})
-  }, [])
+    if (clamped > 0) setSnapshot(prev => prev && { ...prev, muted: false })
+    void invoke('control_center_set_volume', { level: clamped / 100 }).catch(reason => {
+      setError(String(reason))
+      void refresh()
+    })
+  }, [refresh])
 
   const toggleMute = useCallback(() => {
     const next = !(snapshot?.muted ?? false)
     setSnapshot((prev) => (prev ? { ...prev, muted: next } : prev))
-    void invoke('control_center_set_mute', { muted: next }).catch(() => {})
-  }, [snapshot?.muted])
+    void invoke('control_center_set_mute', { muted: next }).catch(reason => {
+      setError(String(reason))
+      void refresh()
+    })
+  }, [snapshot?.muted, refresh])
 
   const setBrightness = useCallback((value: number) => {
     const clamped = Math.max(0, Math.min(100, value))
@@ -176,7 +225,7 @@ export const ControlCenter: React.FC = () => {
   }, [snapshot?.nightLight])
 
   const openWifiSettings = useCallback(() => {
-    void openUrl('ms-settings:network-wifi').catch(() => {})
+    void openUrl('ms-settings:network-wifi').then(() => setOpen(false)).catch(reason => setError(String(reason)))
   }, [])
 
   if (!open) return null
@@ -189,11 +238,12 @@ export const ControlCenter: React.FC = () => {
   return createPortal(
     <div className="control-center no-penetrate" role="dialog" aria-modal="false" aria-label={t('desktopControlCenter.title')}>
       <div className="control-center__backdrop" onClick={() => setOpen(false)} />
-      <section className="control-center__panel" onClick={(event) => event.stopPropagation()}>
+      <section className="control-center__panel" onClick={(event) => event.stopPropagation()}
+        onPointerDown={event => { draggingRef.current = (event.target as HTMLElement).matches('input[type=range]') }}>
         <header className="control-center__head">
           <strong>{t('desktopControlCenter.title')}</strong>
           <div className="control-center__head-actions">
-            <button type="button" title={t('desktopControlCenter.refresh')} aria-label={t('desktopControlCenter.refresh')} onClick={() => void refresh()}>
+            <button type="button" title={t('desktopControlCenter.refresh')} aria-label={t('desktopControlCenter.refresh')} onClick={() => { setError(''); void refresh(); void updateMixer() }}>
               <RefreshCw aria-hidden="true" />
             </button>
             <button type="button" title={t('desktopControlCenter.close')} aria-label={t('desktopControlCenter.close')} onClick={() => setOpen(false)}>
@@ -208,7 +258,7 @@ export const ControlCenter: React.FC = () => {
           <button
             type="button"
             className={`control-center__toggle${wifi?.wifiConnected ? ' is-active' : ''}`}
-            onClick={openWifiSettings}
+            onClick={() => setSection(section === 'wifi' ? 'audio' : 'wifi')}
             title={t('desktopControlCenter.wifi')}
           >
             {wifi?.wifiConnected ? <Wifi aria-hidden="true" /> : <WifiOff aria-hidden="true" />}
@@ -266,7 +316,7 @@ export const ControlCenter: React.FC = () => {
           </div>
           <div className="control-center__slider-row">
             <span className="control-center__icon-btn" aria-hidden="true">
-              <Eye aria-hidden="true" />
+              <Sun aria-hidden="true" />
             </span>
             <label className="control-center__slider">
               <span>{t('desktopControlCenter.brightness')}</span>
@@ -284,6 +334,34 @@ export const ControlCenter: React.FC = () => {
             </label>
           </div>
         </div>
+
+        <div className="control-center__tabs">
+          <button aria-pressed={section === 'audio'} onClick={() => setSection('audio')}><Headphones />播放设备</button>
+          <button aria-pressed={section === 'apps'} onClick={() => setSection('apps')}><SlidersHorizontal />应用音量</button>
+          <button aria-pressed={section === 'wifi'} onClick={() => setSection('wifi')}><Wifi />网络</button>
+        </div>
+        {section === 'audio' && <div className="control-center__outputs">
+          {mixer?.outputs.map(([id, name]) => <button key={id} aria-pressed={id === mixer.active}
+            onClick={() => { setError(''); void updateMixer({ output: id }).then(refresh) }}>
+            <Headphones /><span>{name}</span>{id === mixer.active && <small>当前</small>}
+          </button>)}
+          {mixer && !mixer.outputs.length && <small>没有可用的播放设备</small>}
+        </div>}
+        {section === 'apps' && <div className="control-center__apps">
+          {Object.entries(mixer?.apps ?? {}).map(([pid, [name, level]]) => (
+            <label key={pid} className="control-center__slider">
+              <span title={name}>{name}</span>
+              <input type="range" aria-label={name} min={0} max={100} value={Math.round(level * 100)}
+                onChange={event => {
+                  const value = event.currentTarget.valueAsNumber / 100
+                  setMixer(old => old && { ...old, apps: { ...old.apps, [pid]: [name, value] } })
+                  void updateMixer({ change: [Number(pid), value] })
+                }} />
+              <small>{Math.round(level * 100)}%</small>
+            </label>
+          ))}
+          {mixer && !Object.keys(mixer.apps).length && <small>当前没有音频会话</small>}
+        </div>}
 
         {media?.available && (media.title || media.artist) ? (
           <section className="control-center__media" aria-label={t('desktopControlCenter.media')}>
@@ -327,7 +405,7 @@ export const ControlCenter: React.FC = () => {
           </section>
         ) : null}
 
-        <section className="control-center__wifi" aria-label={t('desktopControlCenter.wifiNetworks')}>
+        {section === 'wifi' && <section className="control-center__wifi" aria-label={t('desktopControlCenter.wifiNetworks')}>
           <div className="control-center__wifi-head">
             <span>{t('desktopControlCenter.wifiNetworks')}</span>
             <button type="button" onClick={openWifiSettings}>{t('desktopControlCenter.openWifiSettings')}</button>
@@ -350,7 +428,7 @@ export const ControlCenter: React.FC = () => {
               {wifi?.wifiSupported ? t('desktopControlCenter.noNetworks') : t('desktopControlCenter.wifiUnsupported')}
             </div>
           )}
-        </section>
+        </section>}
       </section>
     </div>,
     document.body

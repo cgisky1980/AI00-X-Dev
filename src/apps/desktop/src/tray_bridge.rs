@@ -16,6 +16,7 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub struct TrayIconInfo {
     pub native_id: Option<String>,
+    pub custom_popup: bool,
     /// UIA 暴露的托盘图标名称（通常是应用名/提示文本）。
     pub name: String,
     /// 是否位于「显示隐藏的图标」溢出区。
@@ -50,7 +51,14 @@ pub async fn tray_native_mode(
             enabled.unwrap_or_else(|| std::env::var("AI00_X_NATIVE_TRAY").as_deref() == Ok("1"));
         if enabled {
             crate::dock_tray_host::start()?;
+            if std::env::var("AI00_X_STANDALONE_DESKTOP").as_deref() == Ok("1") {
+                use tauri::Manager;
+                crate::underlay::ensure(window.app_handle());
+            }
         } else {
+            if unsafe { windows::Win32::UI::WindowsAndMessaging::GetShellWindow() }.is_invalid() {
+                return Err("请先恢复 Windows 任务栏，再切换兼容托盘".into());
+            }
             crate::dock_tray_host::stop();
         }
         Ok(enabled)
@@ -63,6 +71,7 @@ pub async fn tray_native_mode(
 
 /// 触发托盘图标点击（左键=调用默认动作；右键=弹出原生上下文菜单）。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn tray_trigger_icon(
     window: tauri::WebviewWindow,
     name: String,
@@ -71,6 +80,7 @@ pub async fn tray_trigger_icon(
     anchor: Option<[i32; 2]>,
     native_id: Option<String>,
     action: Option<String>,
+    icon_rect: Option<[i32; 4]>,
 ) -> Result<(), String> {
     let right_click = right_click.unwrap_or(false);
     let anchor = anchor.and_then(|[x, y]| {
@@ -86,12 +96,35 @@ pub async fn tray_trigger_icon(
         if window.label() != "overlay" {
             return Err("仅限任务栏".into());
         }
-        return crate::dock_tray_host::activate(
-            &id,
-            right_click,
-            anchor.ok_or("无效的托盘位置")?,
-            action.as_deref(),
-        );
+        let rect = icon_rect.and_then(|[x, y, w, h]| {
+            let origin = window.inner_position().ok()?;
+            let size = window.inner_size().ok()?;
+            if !(1..=512).contains(&w)
+                || !(1..=512).contains(&h)
+                || x < 0
+                || y < 0
+                || x.saturating_add(w) as u32 > size.width
+                || y.saturating_add(h) as u32 > size.height
+            {
+                return None;
+            }
+            Some([origin.x + x, origin.y + y, w, h])
+        });
+        let point = anchor.ok_or("无效的托盘位置")?;
+        let before = (right_click || action.as_deref() == Some("enter")).then(win::popup_windows);
+        let pid = if right_click {
+            tokio::task::spawn_blocking(move || {
+                crate::dock_tray_host::activate(&id, true, point, None, rect)
+            })
+            .await
+            .map_err(|e| e.to_string())??
+        } else {
+            crate::dock_tray_host::activate(&id, false, point, action.as_deref(), rect)?
+        };
+        if let Some(before) = before {
+            win::watch_popup(before, pid, point, window, right_click);
+        }
+        return Ok(());
     }
     tokio::task::spawn_blocking(move || trigger_icon_impl(&name, is_overflow, right_click, anchor))
         .await
@@ -128,8 +161,8 @@ mod win {
         ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowRect, GetWindowThreadProcessId, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE,
-        SWP_NOZORDER,
+        GetWindowRect, GetWindowThreadProcessId, SetWindowPos, HWND_TOP, SWP_ASYNCWINDOWPOS,
+        SWP_NOACTIVATE, SWP_NOSIZE,
     };
 
     use super::TrayIconInfo;
@@ -386,6 +419,7 @@ mod win {
             }
             items.push(TrayIconInfo {
                 native_id: None,
+                custom_popup: false,
                 name,
                 is_overflow,
                 icon: None,
@@ -645,10 +679,10 @@ mod win {
         });
     }
 
-    fn popup_windows() -> Vec<HWND> {
+    pub(super) fn popup_windows() -> Vec<isize> {
         unsafe extern "system" fn collect(hwnd: HWND, param: LPARAM) -> windows::core::BOOL {
             if unsafe { IsWindowVisible(hwnd).as_bool() } {
-                unsafe { &mut *(param.0 as *mut Vec<HWND>) }.push(hwnd);
+                unsafe { &mut *(param.0 as *mut Vec<isize>) }.push(hwnd.0 as isize);
             }
             true.into()
         }
@@ -657,14 +691,76 @@ mod win {
         let _ = unsafe {
             EnumWindows(
                 Some(collect),
-                LPARAM((&mut windows as *mut Vec<HWND>) as isize),
+                LPARAM((&mut windows as *mut Vec<isize>) as isize),
             )
         };
         windows
     }
 
+    pub(super) fn watch_popup(
+        before: Vec<isize>,
+        pid: u32,
+        point: [i32; 2],
+        window: tauri::WebviewWindow,
+        right: bool,
+    ) {
+        use tauri::Emitter;
+        static GENERATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let token = GENERATION.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        tokio::task::spawn_blocking(move || {
+            for delay in [16, 32, 48, 80, 120, 160, 200, 240] {
+                std::thread::sleep(Duration::from_millis(delay));
+                if GENERATION.load(Ordering::Relaxed) != token {
+                    break;
+                }
+                if let Some(raw) = anchor_popup(&before, Some(pid), "", point) {
+                    // 部分程序拒绝跨进程移动或会在动画后自行复位。让出被该菜单覆盖的区域。
+                    std::thread::sleep(Duration::from_millis(80));
+                    let hwnd = HWND(raw as _);
+                    let mut yielded = false;
+                    let started = Instant::now();
+                    while GENERATION.load(Ordering::Relaxed) == token
+                        && started.elapsed() < Duration::from_secs(30)
+                    {
+                        let mut rect = RECT::default();
+                        let mut owner = 0;
+                        unsafe {
+                            GetWindowThreadProcessId(hwnd, Some(&mut owner));
+                            if owner != pid
+                                || !IsWindowVisible(hwnd).as_bool()
+                                || GetWindowRect(hwnd, &mut rect).is_err()
+                            {
+                                break;
+                            }
+                        }
+                        if !yielded {
+                            if rect.bottom <= point[1] {
+                                break;
+                            }
+                            let _ = window.emit("dock-tray-overlap", (token, true, right));
+                            yielded = true;
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                    if yielded {
+                        let _ = window.emit("dock-tray-overlap", (token, false, right));
+                    }
+                    break;
+                }
+            }
+        });
+    }
+
     // 只处理刚出现且属于目标程序的菜单，绝不挪动应用主窗口或鼠标。
-    fn anchor_popup(before: &[HWND], owner: &str, [x, y]: [i32; 2]) -> bool {
+    fn anchor_popup(
+        before: &[isize],
+        target: Option<u32>,
+        owner: &str,
+        [x, y]: [i32; 2],
+    ) -> Option<isize> {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongW, GWL_STYLE, WS_CAPTION, WS_POPUP, WS_THICKFRAME,
+        };
         let mut info = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
@@ -673,30 +769,44 @@ mod win {
         unsafe {
             let monitor = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
             if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-                return false;
+                return None;
             }
-            for hwnd in popup_windows() {
-                if before.contains(&hwnd) {
+            for raw in popup_windows() {
+                if before.contains(&raw) {
+                    continue;
+                }
+                let hwnd = HWND(raw as _);
+                let mut pid = 0;
+                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                if target.is_some_and(|id| id != pid) {
                     continue;
                 }
                 let class = window_class(hwnd);
-                if class != POPUP_MENU_CLASS && !class.contains("Popup") && !class.contains("QMenu")
+                let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+                let custom = class != POPUP_MENU_CLASS
+                    && target.is_some()
+                    && style & WS_POPUP.0 != 0
+                    && style & (WS_CAPTION.0 | WS_THICKFRAME.0) == 0;
+                if !custom
+                    && class != POPUP_MENU_CLASS
+                    && !class.contains("Popup")
+                    && !class.contains("QMenu")
                 {
                     continue;
                 }
-                let mut pid = 0;
-                GetWindowThreadProcessId(hwnd, Some(&mut pid));
-                let Some(path) = crate::dock::process_path(pid) else {
-                    continue;
-                };
-                let Some(file) = std::path::Path::new(owner).file_name() else {
-                    continue;
-                };
-                if !std::path::Path::new(&path)
-                    .file_name()
-                    .is_some_and(|actual| actual.eq_ignore_ascii_case(file))
-                {
-                    continue;
+                if target.is_none() {
+                    let Some(path) = crate::dock::process_path(pid) else {
+                        continue;
+                    };
+                    let Some(file) = std::path::Path::new(owner).file_name() else {
+                        continue;
+                    };
+                    if !std::path::Path::new(&path)
+                        .file_name()
+                        .is_some_and(|actual| actual.eq_ignore_ascii_case(file))
+                    {
+                        continue;
+                    }
                 }
                 let mut rect = RECT::default();
                 if GetWindowRect(hwnd, &mut rect).is_err() {
@@ -705,6 +815,17 @@ mod win {
                 let area = info.rcWork;
                 let width = rect.right - rect.left;
                 let height = rect.bottom - rect.top;
+                if custom
+                    && (rect.left > x + 160
+                        || rect.right < x - 160
+                        || rect.bottom < y - 160
+                        || rect.top > y + 240
+                        || width < 12
+                        || height < 12
+                        || width > (area.right - area.left) / 2)
+                {
+                    continue;
+                }
                 if width <= 0
                     || height <= 0
                     || width > area.right - area.left
@@ -714,19 +835,24 @@ mod win {
                 }
                 let left = (x - width / 2).clamp(area.left, area.right - width);
                 let top = (y - height).clamp(area.top, area.bottom - height);
-                return SetWindowPos(
+                // 抬到所在层的前端，不把第三方窗口永久改成置顶窗口。
+                let placed = SetWindowPos(
                     hwnd,
-                    None,
+                    Some(HWND_TOP),
                     left,
                     top,
                     0,
                     0,
-                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS,
                 )
                 .is_ok();
+                log::debug!(
+                    "[dock-tray] pid={pid} popup={class} anchor=({left},{top}) placed={placed}"
+                );
+                return Some(raw);
             }
         }
-        false
+        None
     }
 
     pub(super) fn trigger_icon(
@@ -752,7 +878,7 @@ mod win {
             for _ in 0..9 {
                 std::thread::sleep(Duration::from_millis(20));
                 if let Some((before, owner, point)) = &placement {
-                    if anchor_popup(before, owner, *point) {
+                    if anchor_popup(before, None, owner, *point).is_some() {
                         break;
                     }
                 }

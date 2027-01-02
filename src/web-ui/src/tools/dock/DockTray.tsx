@@ -73,7 +73,8 @@ export const TrayIcons: React.FC<{ native: boolean; active: boolean }> = ({ nati
         const anchor: [number, number] | undefined = rect && top !== undefined
           ? [Math.round((rect.left + rect.width / 2) * scale), Math.round((top - 8) * scale)]
           : undefined
-        await trayApi.trigger(icon, rightClick, anchor, action)
+        const iconRect = [rect.left, rect.top, rect.width, rect.height].map(value => Math.round(value * scale))
+        await trayApi.trigger(icon, rightClick, anchor, action, iconRect)
         if (action) return
         window.setTimeout(() => {
           if (activeRef.current) void refresh()
@@ -85,24 +86,58 @@ export const TrayIcons: React.FC<{ native: boolean; active: boolean }> = ({ nati
     [refresh]
   )
 
+  const hover = useRef<{ stop: () => void; move: () => void } | null>(null)
+  const stopHover = useCallback(() => {
+    hover.current?.stop()
+    hover.current = null
+  }, [])
+  useEffect(() => {
+    if (!active) stopHover()
+    return stopHover
+  }, [active, stopHover])
+
+  const startHover = (icon: TrayIconInfo, button: HTMLButtonElement) => {
+    stopHover()
+    if (!icon.nativeId) return
+    void trigger(icon, false, button, 'enter')
+    let last = performance.now()
+    const move = () => {
+      if (!button.isConnected || !button.matches(':hover')) return stopHover()
+      if (performance.now() - last < 60) return
+      last = performance.now()
+      void trigger(icon, false, button, 'move')
+    }
+    const timer = window.setInterval(move, 700)
+    hover.current = {
+      move,
+      stop: () => {
+        window.clearInterval(timer)
+        void trigger(icon, false, button, 'leave')
+      },
+    }
+  }
+
   if (!icons.length) return null
   return (
     <div className="ai-dock__tray" role="group" aria-label="系统托盘">
       <TooltipProvider delayDuration={250}>
         {icons.map((icon) => (
-          <TooltipRoot key={icon.nativeId ?? icon.name}>
+          <TooltipRoot key={icon.nativeId ?? icon.name} delayDuration={icon.customPopup ? 1200 : 250}>
             <TooltipTrigger asChild>
               <button
                 type="button"
                 className="ai-dock__tray-btn"
                 aria-label={icon.name}
-                onPointerEnter={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'enter') }}
-                onPointerLeave={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'leave') }}
+                onPointerEnter={event => startHover(icon, event.currentTarget)}
+                onPointerMove={() => hover.current?.move()}
+                onPointerLeave={stopHover}
+                onPointerDown={event => { if (event.button === 2) event.preventDefault() }}
                 onDoubleClick={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'double') }}
                 onClick={event => void trigger(icon, false, event.currentTarget)}
                 onContextMenu={event => {
                   event.preventDefault()
                   event.stopPropagation()
+                  stopHover()
                   void trigger(icon, true, event.currentTarget)
                 }}
               >

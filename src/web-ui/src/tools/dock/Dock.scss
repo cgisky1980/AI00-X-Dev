@@ -106,6 +106,10 @@
     flex: 0 1 auto;
     gap: var(--size-gap-0-5);
     padding-right: var(--size-gap-2);
+
+    // 被拒绝移动的第三方菜单需要鼠标穿透，悬停卡片保留图标命中以免反复关闭。
+    &[data-covered='menu'] { pointer-events: none; opacity: 0; }
+    &[data-covered='hover'] { opacity: 0.18; }
   }
 }
 
@@ -141,6 +145,7 @@
   }
 
   footer {
+    button { padding-inline: var(--size-gap-1); }
     justify-content: space-between;
     border-top: thin solid var(--border-subtle);
     padding-top: var(--size-gap-2);

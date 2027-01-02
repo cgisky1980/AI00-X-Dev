@@ -23,6 +23,8 @@ struct Item {
     callback: u32,
     version: u32,
     hidden: bool,
+    system_status: bool,
+    standard_tip: bool,
     name: String,
     icon: Option<String>,
     rect: Option<[i32; 4]>,
@@ -86,12 +88,35 @@ fn update(data: &[u8]) -> Option<()> {
         return None;
     }
     item.id = id;
+    // Windows 的音量、网络、电源已有独立按钮；保留其他系统和第三方图标。
+    item.system_status = matches!(
+        guid,
+        [
+            0x73..=0x75,
+            0xae,
+            0x20,
+            0x78,
+            0xe3,
+            0x23,
+            0x29,
+            0x42,
+            0x82,
+            0xc1,
+            0xe4,
+            0x1c,
+            0xb6,
+            0x7d,
+            0x5b,
+            0x9c
+        ]
+    );
     match op {
         0 | 1 => {
             if flags & 1 != 0 {
                 item.callback = read(data, 24)?;
             }
             if flags & 4 != 0 {
+                item.standard_tip = flags & 0x80 != 0;
                 let text: Vec<_> = data
                     .get(32..288)?
                     .chunks_exact(2)
@@ -288,11 +313,22 @@ mod tests {
             update(&bytes).unwrap();
             let item = ITEMS.lock().unwrap()[0].clone();
             assert_eq!(item.name, "B");
-            activate(&item.id, true, [-900, 800], None).unwrap();
+            activate(&item.id, true, [-900, 800], None, None).unwrap();
             let mut request = [0u8; 40];
             request[4] = 1;
             request[16..24].copy_from_slice(&bytes[12..20]);
             assert_eq!(query(&request), Some(packed(-908, 800)));
+            activate(
+                &item.id,
+                false,
+                [-900, 800],
+                Some("move"),
+                Some([-924, 820, 48, 48]),
+            )
+            .unwrap();
+            assert_eq!(query(&request), Some(packed(-924, 820)));
+            request[4] = 2;
+            assert_eq!(query(&request), Some(packed(48, 48)));
             bytes[4] = 2;
             update(&bytes).unwrap();
             assert!(query(&request).is_none());
@@ -359,10 +395,11 @@ pub fn list() -> Option<Vec<TrayIconInfo>> {
     items.retain(|item| pid(HWND(item.hwnd as _)) == item.pid);
     let icons: Vec<_> = items
         .iter()
-        .filter(|item| !item.hidden)
+        .filter(|item| !item.hidden && !item.system_status)
         .enumerate()
         .map(|(index, item)| TrayIconInfo {
             native_id: Some(item.id.clone()),
+            custom_popup: item.version >= 4 && !item.standard_tip,
             name: if item.name.is_empty() {
                 format!("应用 {}", item.pid)
             } else {
@@ -380,7 +417,8 @@ pub fn activate(
     right: bool,
     point: [i32; 2],
     action: Option<&str>,
-) -> Result<(), String> {
+    rect: Option<[i32; 4]>,
+) -> Result<u32, String> {
     let [x, y] = point;
     let mut items = ITEMS.lock().map_err(|e| e.to_string())?;
     let item = items.iter_mut().find(|i| i.id == id).ok_or("图标已退出")?;
@@ -388,19 +426,41 @@ pub fn activate(
     if pid(hwnd) != item.pid || item.callback < WM_USER {
         return Err("无效的托盘回调".into());
     }
-    item.rect = Some([x - 8, y, 16, 16]);
+    item.rect = Some(rect.unwrap_or([x - 8, y, 16, 16]));
+    // 回调坐标必须命中图标，否则自行命中测试的客户端会直接收起浮层。
+    let (x, y) = rect.map_or((x, y), |[left, top, w, h]| (left + w / 2, top + h / 2));
+    let item = item.clone();
+    drop(items);
+    if right || action.is_none() {
+        log::debug!(
+            "[dock-tray] pid={} version={} right={right} icon=({x},{y})",
+            item.pid,
+            item.version
+        );
+        unsafe {
+            let _ = AllowSetForegroundWindow(item.pid);
+        }
+    }
     let events: &[u32] = match action {
-        Some("enter") if item.version >= 4 => &[WM_MOUSEMOVE, WM_USER + 6],
-        Some("leave") if item.version >= 4 => &[WM_USER + 7],
-        Some("enter") => &[WM_MOUSEMOVE],
+        Some("enter") if item.version >= 4 && !item.standard_tip => &[WM_MOUSEMOVE, WM_USER + 6],
+        Some("leave") if item.version >= 4 && !item.standard_tip => &[WM_USER + 7],
+        Some("enter" | "move") => &[WM_MOUSEMOVE],
         Some("leave") => &[0x02a3],
         Some("double") => &[WM_LBUTTONDBLCLK],
-        _ if right && item.version >= 3 => &[WM_RBUTTONDOWN, WM_RBUTTONUP, WM_CONTEXTMENU],
-        _ if right => &[WM_RBUTTONDOWN, WM_RBUTTONUP],
+        _ if right && item.version >= 3 => {
+            &[WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_CONTEXTMENU]
+        }
+        _ if right => &[WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP],
         _ if item.version >= 3 => &[WM_LBUTTONDOWN, WM_LBUTTONUP, WM_USER],
         _ => &[WM_LBUTTONDOWN, WM_LBUTTONUP],
     };
     for &event in events {
+        if event == WM_RBUTTONUP {
+            std::thread::sleep(std::time::Duration::from_millis(18));
+            if pid(hwnd) != item.pid {
+                return Err("托盘程序已退出".into());
+            }
+        }
         let (wp, lp) = if item.version >= 4 {
             (packed(x, y) as usize, packed(event as i32, item.uid as i32))
         } else {
@@ -411,5 +471,5 @@ pub fn activate(
                 .map_err(|e| e.to_string())?;
         }
     }
-    Ok(())
+    Ok(item.pid)
 }

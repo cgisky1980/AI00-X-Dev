@@ -10,7 +10,7 @@
  * 命中区：仅各水滴与浮层带 `.no-penetrate`，水滴之间的缝隙保持穿透桌面。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isTauri } from '@tauri-apps/api/core'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
@@ -361,6 +361,18 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const [taskbarActive, setTaskbarActive] = useState(false)
   const [nativeTray, setNativeTray] = useState(false)
   const [trayError, setTrayError] = useState('')
+  const [overlap, setOverlap] = useState<{ token: number; menu: boolean } | null>(null)
+  useEffect(() => {
+    if (!nativeTray) {
+      setOverlap(null)
+      return
+    }
+    const subscription = listen<[number, boolean, boolean]>('dock-tray-overlap', ({ payload }) => {
+      const [token, open, menu] = payload
+      setOverlap(old => open ? { token, menu } : old?.token === token ? null : old)
+    })
+    return () => { void subscription.then(off => off()).catch(error => log.debug('tray events failed', error)) }
+  }, [nativeTray])
   useEffect(() => {
     if (!taskbarActive) {
       setNativeTray(false)
@@ -890,7 +902,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   }, [clearCloseTimer])
 
   const handleOpenControlCenter = useCallback(() => {
-    void emit('desktop://control-center-toggle').catch(() => {})
+    window.dispatchEvent(new CustomEvent('ai00-control-center', { detail: 'audio' }))
   }, [])
 
   const handleToggleIme = useCallback(() => {
@@ -924,6 +936,11 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
       .catch(() => {})
   }, [refreshMonitor])
 
+  const openSystemManager = () => {
+    changePanel(null)
+    void WindowAPI.open('system-manager').catch(error => log.warn('open system manager failed', error))
+  }
+
   const openSoftware = () => {
     changePanel(null)
     void WindowAPI.open('software').catch(error => log.warn('open software manager failed', error))
@@ -937,11 +954,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
 
   if (!supported || !enabled) return null
 
-  const imeLabel = IME_LABELS[status?.ime ?? 'en'] ?? 'EN'
+  const ime = status?.ime || 'en'
+  const imeLabel = IME_LABELS[ime] ?? Array.from(ime.replace(/^(微软|Microsoft\s*)/i, '') || ime).slice(0, 2).join('')
+  const imeTitle = IME_LABELS[ime] ? t('dock.ime', { defaultValue: 'Input method' }) : ime
   const batteryPercent = status?.batteryPercent ?? null
   const volumeTitle =
     status?.volume !== null && status?.volume !== undefined
-      ? `${t('dock.volume', { defaultValue: 'Volume' })} ${Math.round(status.volume)}%`
+      ? `${t('dock.volume', { defaultValue: 'Volume' })} ${Math.round(status.volume * 100)}% · 滚轮调节 · 右键静音`
       : t('dock.volume', { defaultValue: 'Volume' })
   const dropHit = visible ? ' no-penetrate' : ''
 
@@ -1021,6 +1040,8 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                   {appState === 'loading' ? '正在读取应用…' : appState === 'error' ? '应用列表读取失败，请重新打开' : !matches.length && '没有匹配的应用'}
                 </div>
                 <footer>
+                  <button onClick={() => { changePanel(null); void WindowAPI.open('files').catch(error => log.warn('open files failed', error)) }}>文件</button>
+                  <button onClick={openSystemManager}>任务管理器</button>
                   <button onClick={openSoftware}>软件管理</button>
                   <button onClick={() => { changePanel(null); void WindowAPI.open('workbench').catch(error => log.debug('open workbench failed', error)) }}>工作台</button>
                   <button onClick={() => { changePanel(null); handleOpenControlCenter() }}>控制中心</button>
@@ -1124,13 +1145,15 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           </div>
 
           {/* 3 托盘和系统状态共享表面，只有程序图标可横向滚动 */}
-          <div className={`ai-dock-drop ai-dock-drop--status${dropHit}`}>
+          <div className={`ai-dock-drop ai-dock-drop--status${overlap?.menu ? '' : dropHit}`}
+            data-covered={overlap ? (overlap.menu ? 'menu' : 'hover') : undefined}>
             <TrayIcons key={String(nativeTray)} native={nativeTray} active={visible} />
             <button
               type="button"
               className="ai-dock__btn ai-dock__ime"
-              title={t('dock.ime', { defaultValue: 'Input method' })}
-              aria-label={t('dock.ime', { defaultValue: 'Input method' })}
+              title={imeTitle}
+              aria-label={imeTitle}
+              onMouseDown={event => event.preventDefault()}
               onClick={handleToggleIme}
             >
               {imeLabel}
@@ -1141,7 +1164,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                 className={`ai-dock__btn ai-dock__status-icon${status?.wifiConnected === false ? ' is-off' : ''}`}
                 title={t('dock.wifi', { defaultValue: 'Network' })}
                 aria-label={t('dock.wifi', { defaultValue: 'Network' })}
-                onClick={handleOpenControlCenter}
+                onClick={() => window.dispatchEvent(new CustomEvent('ai00-control-center', { detail: 'wifi' }))}
               >
                 <Wifi aria-hidden="true" />
               </button>
@@ -1152,6 +1175,17 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
               title={volumeTitle}
               aria-label={volumeTitle}
               onClick={handleOpenControlCenter}
+              onWheel={event => {
+                if (!event.deltaY || status?.volume == null) return
+                const level = Math.max(0, Math.min(1, status.volume - Math.sign(event.deltaY) * 0.02))
+                setStatus({ ...status, volume: level, muted: level > 0 ? false : status.muted })
+                void invoke('control_center_set_volume', { level }).catch(refreshStatus)
+              }}
+              onContextMenu={event => {
+                event.preventDefault()
+                event.stopPropagation()
+                void invoke('control_center_set_mute', { muted: !status?.muted }).then(refreshStatus).catch(refreshStatus)
+              }}
             >
               {status?.muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
             </button>
@@ -1266,13 +1300,17 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="ai-dock__menu no-penetrate">
+        <ContextMenuItem onSelect={openSystemManager}>
+          <Activity aria-hidden="true" className="ai-dock__menu-icon" />
+          Ai00-X 任务管理器
+        </ContextMenuItem>
         <ContextMenuItem onSelect={openSoftware}>
           <Package aria-hidden="true" className="ai-dock__menu-icon" />
           软件管理
         </ContextMenuItem>
         <ContextMenuItem onSelect={handleOpenTaskManager}>
           <Activity aria-hidden="true" className="ai-dock__menu-icon" />
-          {t('dock.taskManager', { defaultValue: 'Task Manager' })}
+          Windows {t('dock.taskManager', { defaultValue: 'Task Manager' })}
         </ContextMenuItem>
         <ContextMenuItem
           onSelect={() => {

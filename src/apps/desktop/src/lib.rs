@@ -570,6 +570,7 @@ pub async fn run() {
             spotlight::spotlight_set_hotkey,
             control_center::control_center_snapshot,
             control_center::control_center_set_volume,
+            control_center::control_center_mixer,
             control_center::control_center_set_mute,
             control_center::control_center_set_brightness,
             control_center::control_center_set_night_light,
