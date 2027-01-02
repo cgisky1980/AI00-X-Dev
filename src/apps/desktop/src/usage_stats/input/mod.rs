@@ -217,7 +217,7 @@ impl InputShared {
 
     /// Record cursor travel in 96-DPI logical pixels.
     pub fn record_mouse_move(&self, logical_px: f64) {
-        if !(logical_px > 0.0) || !logical_px.is_finite() {
+        if !logical_px.is_finite() || logical_px <= 0.0 {
             return;
         }
         let now = Utc::now();

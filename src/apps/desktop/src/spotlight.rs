@@ -587,9 +587,9 @@ pub fn spawn_hotkey_thread(app: AppHandle) {
         const DESKTOP: i32 = HOTKEY_ID + 2;
         if crate::taskbar::standalone() {
             for (id, key) in [(FILES, VK_E), (DESKTOP, VK_D)] {
-                if let Err(error) = unsafe {
-                    RegisterHotKey(None, id, MOD_WIN | MOD_NOREPEAT, u32::from(key.0))
-                } {
+                if let Err(error) =
+                    unsafe { RegisterHotKey(None, id, MOD_WIN | MOD_NOREPEAT, u32::from(key.0)) }
+                {
                     log::warn!("[shell] hotkey {id} unavailable: {error}");
                 }
             }

@@ -76,10 +76,7 @@ pub fn try_run_from_args() -> bool {
     // 主线程：同步等待父进程句柄（若可用），并轮询 stdin EOF 标志，任一满足即恢复。
     let parent_handle = parent_pid.and_then(open_parent_process);
     let mut restored = false;
-    loop {
-        let Some(last) = heartbeat.lock().ok().and_then(|value| *value) else {
-            break;
-        };
+    while let Some(last) = heartbeat.lock().ok().and_then(|value| *value) {
         let mut pt = windows::Win32::Foundation::POINT::default();
         // SAFETY: GetCursorPos 只写入当前栈上的 POINT。
         let input = foreground_available()

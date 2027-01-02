@@ -311,7 +311,9 @@ pub async fn archive_create_start(
 
 /// 取消正在运行的归档任务。
 #[tauri::command]
-pub async fn archive_cancel(request: ArchiveCancelRequest) -> Result<ArchiveCancelResponse, String> {
+pub async fn archive_cancel(
+    request: ArchiveCancelRequest,
+) -> Result<ArchiveCancelResponse, String> {
     Ok(ArchiveCancelResponse {
         cancelled: archive_service().cancel_job(&request.job_id),
     })

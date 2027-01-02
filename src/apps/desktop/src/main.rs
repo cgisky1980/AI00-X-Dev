@@ -10,7 +10,9 @@ mod file_menu;
 fn main() {
     #[cfg(windows)]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--file-menu")) {
-        let Some(path) = std::env::args_os().nth(2) else { std::process::exit(2) };
+        let Some(path) = std::env::args_os().nth(2) else {
+            std::process::exit(2)
+        };
         std::process::exit(i32::from(file_menu::show(&path).is_err()));
     }
     // 任务栏守护进程模式：Dock 接管任务栏期间拉起，父进程退出/被杀后恢复系统任务栏
