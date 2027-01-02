@@ -201,6 +201,7 @@
     "path": "位置",
     "archiveHint": "按空格打开快速查看以浏览压缩包内容",
     "fullscreen": "全屏播放",
+    "mediaKeysHint": "空格 播放/暂停 · ←/→ 快退/快进 5 秒 · ↑/↓ 音量 · M 静音 · F 全屏",
     "loading": "正在生成预览…"
   },
   "archive": {

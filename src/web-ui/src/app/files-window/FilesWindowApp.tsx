@@ -194,6 +194,10 @@ export default function FilesWindowApp() {
       if (target?.closest('button, a, [role="menu"], [role="menuitem"], [role="dialog"], [role="alertdialog"]')) {
         return;
       }
+      // 预览区视频/音频播放时，空格与 K 交给媒体快捷键处理（避免触发快速查看）
+      if (target?.closest('[data-fb-media]') && (event.key === ' ' || event.key.toLowerCase() === 'k')) {
+        return;
+      }
       if (!command) return;
       event.preventDefault();
       event.stopPropagation();

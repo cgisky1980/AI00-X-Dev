@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import hljs from 'highlight.js/lib/common';
@@ -117,6 +117,57 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
   const [folderSize, setFolderSize] = useState<{ loading: boolean; text?: string } | null>(null);
   const [officeBytes, setOfficeBytes] = useState<ArrayBuffer | Uint8Array | null>(null);
   const [officeError, setOfficeError] = useState(false);
+  const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
+  const mediaWrapRef = useRef<HTMLDivElement | null>(null);
+  const setMediaRef = useCallback((element: HTMLVideoElement | HTMLAudioElement | null) => {
+    mediaRef.current = element;
+  }, []);
+
+  const handleMediaKeyDown = useCallback((event: React.KeyboardEvent<HTMLElement>) => {
+    const media = mediaRef.current;
+    if (!media || event.ctrlKey || event.altKey || event.metaKey) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (key === ' ' || key === 'k') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (media.paused) void media.play().catch(() => {});
+      else media.pause();
+      return;
+    }
+    if (key === 'arrowleft' || key === 'arrowright') {
+      event.preventDefault();
+      event.stopPropagation();
+      const delta = key === 'arrowleft' ? -5 : 5;
+      const max = Number.isFinite(media.duration) ? media.duration : Number.MAX_SAFE_INTEGER;
+      media.currentTime = Math.min(Math.max(0, media.currentTime + delta), max);
+      return;
+    }
+    if (key === 'arrowup' || key === 'arrowdown') {
+      event.preventDefault();
+      event.stopPropagation();
+      const delta = key === 'arrowup' ? 0.05 : -0.05;
+      media.volume = Math.min(1, Math.max(0, media.volume + delta));
+      return;
+    }
+    if (key === 'm') {
+      event.preventDefault();
+      event.stopPropagation();
+      media.muted = !media.muted;
+      return;
+    }
+    if (key === 'f' && media instanceof HTMLVideoElement) {
+      event.preventDefault();
+      event.stopPropagation();
+      void mediaWrapRef.current?.requestFullscreen?.().catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     setProbe(null);
@@ -220,23 +271,29 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
   const isText = !entry.isDirectory && isTextLike(entry);
 
   return (
-    <aside className="fb-preview" aria-label={t('a11y.preview')} data-fb-region="preview" tabIndex={-1}>
+    <aside
+      className="fb-preview"
+      aria-label={t('a11y.preview')}
+      data-fb-region="preview"
+      data-fb-media={isVideo ? 'video' : isAudio ? 'audio' : undefined}
+      tabIndex={-1}
+      onKeyDown={handleMediaKeyDown}
+    >
       <div className={`fb-preview__stage${isDocument ? ' fb-preview__stage--document' : ''}`}>
         {entry.isDirectory ? (
           <Folder size={56} className="fb-preview__icon" />
         ) : isImage ? (
           <img className="fb-preview__image" src={src} alt={entry.name} draggable={false} />
         ) : isVideo ? (
-          <div className="fb-preview__video-wrap">
-            <video className="fb-preview__video" src={src} controls preload="metadata" />
+          <div ref={mediaWrapRef} className="fb-preview__video-wrap">
+            <video ref={setMediaRef} className="fb-preview__video" src={src} controls preload="metadata" />
             <button
               type="button"
               className="fb-iconbtn fb-preview__fullscreen"
               title={t('preview.fullscreen')}
               aria-label={t('preview.fullscreen')}
-              onClick={(event) => {
-                const video = event.currentTarget.parentElement?.querySelector('video');
-                void video?.requestFullscreen?.().catch(() => {});
+              onClick={() => {
+                void mediaWrapRef.current?.requestFullscreen?.().catch(() => {});
               }}
             >
               <Maximize2 size={14} />
@@ -245,7 +302,7 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
         ) : isAudio ? (
           <div className="fb-preview__audio">
             <FileText size={40} className="fb-preview__icon" />
-            <audio src={src} controls preload="metadata" />
+            <audio ref={setMediaRef} src={src} controls preload="metadata" />
           </div>
         ) : isPdf ? (
           <iframe className="fb-preview__pdf" src={src} title={entry.name} />
@@ -311,6 +368,7 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
           <dt>{t('preview.path')}</dt>
           <dd className="fb-preview__path">{entry.path}</dd>
         </dl>
+        {(isVideo || isAudio) && <p className="fb-preview__hint">{t('preview.mediaKeysHint')}</p>}
         {entry.isDirectory && (
           <div className="fb-preview__actions">
             {folderSize?.loading ? (

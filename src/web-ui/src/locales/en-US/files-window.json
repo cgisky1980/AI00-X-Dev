@@ -201,6 +201,7 @@
     "path": "Location",
     "archiveHint": "Press Space to browse this archive in Quick Look",
     "fullscreen": "Play fullscreen",
+    "mediaKeysHint": "Space play/pause · ←/→ seek 5 s · ↑/↓ volume · M mute · F fullscreen",
     "loading": "Preparing preview…"
   },
   "archive": {
