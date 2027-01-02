@@ -37,12 +37,16 @@ export type Side = 'left' | 'right';
 export type ColumnKey = 'name' | 'size' | 'modified' | 'type';
 export type ColumnWidths = Partial<Record<ColumnKey, number>>;
 
+export type GroupBy = 'none' | 'type' | 'modified';
+
 export interface FolderPrefs {
   view?: ViewMode;
   sortBy?: SortKey;
   sortOrder?: SortOrder;
   columnWidths?: ColumnWidths;
   visibleColumns?: ColumnKey[];
+  groupBy?: GroupBy;
+  iconSize?: number;
 }
 
 export interface Settings {

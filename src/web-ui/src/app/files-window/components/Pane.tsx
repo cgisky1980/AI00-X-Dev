@@ -86,6 +86,8 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const sortOrder: SortOrder = prefs.sortOrder ?? 'asc';
   const columnWidths = prefs.columnWidths ?? {};
   const visibleColumns = prefs.visibleColumns ?? ALL_COLUMNS;
+  const groupBy = prefs.groupBy ?? 'none';
+  const iconSize = prefs.iconSize;
 
   const directory = useDirectory(path, sortBy, sortOrder, settings.showHidden);
   const [filter, setFilter] = useState('');
@@ -413,6 +415,16 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     useFilesWindowStore.getState().updateFolderPrefs(path, { visibleColumns: next });
   };
 
+  const setGroupBy = (value: 'none' | 'type' | 'modified') => {
+    useFilesWindowStore.getState().updateFolderPrefs(path, { groupBy: value });
+  };
+
+  const handleIconZoom = (delta: number) => {
+    const current = iconSize ?? (view === 'large' ? 168 : 104);
+    const next = Math.max(64, Math.min(256, current + delta));
+    useFilesWindowStore.getState().updateFolderPrefs(path, { iconSize: next });
+  };
+
   const sortLabel = t(SORT_OPTIONS.find((option) => option.key === sortBy)?.labelKey ?? 'toolbar.sortBy.name');
   const activeTabId = tab.id;
   const canBack = tab.index > 0;
@@ -615,6 +627,27 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="fb-toolbar__btn"
+                title={t('toolbar.groupBy')}
+                aria-label={t('toolbar.groupBy')}
+              >
+                <span>{t('toolbar.groupBy')}</span>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>{t('toolbar.groupBy')}</DropdownMenuLabel>
+              {(['none', 'type', 'modified'] as const).map((key) => (
+                <DropdownMenuItem key={key} onSelect={() => setGroupBy(key)}>
+                  <span className="fb-menu__check">{groupBy === key && <Check size={13} />}</span>
+                  {t(`toolbar.group_${key}`)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <button
             type="button"
             className="fb-iconbtn"
@@ -748,6 +781,9 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
                     different: t('toolbar.compareDifferent'),
                     only: side === 'left' ? t('toolbar.compareLeftOnly') : t('toolbar.compareRightOnly'),
                   }}
+                  groupBy={groupBy}
+                  iconSize={iconSize}
+                  onIconZoom={handleIconZoom}
                   onSelect={handleSelect}
                   onClearSelection={handleClearSelection}
                   onOpen={handleOpen}

@@ -108,7 +108,11 @@
     "compareSame": "相同",
     "compareDifferent": "不同",
     "compareLeftOnly": "仅左侧",
-    "compareRightOnly": "仅右侧"
+    "compareRightOnly": "仅右侧",
+    "groupBy": "分组",
+    "group_none": "不分组",
+    "group_type": "按类型",
+    "group_modified": "按修改时间"
   },
   "home": {
     "title": "主页",
@@ -252,6 +256,7 @@
   },
   "toast": {
     "exists": "目标已存在同名项目",
+    "existsSuggestion": "目标已存在同名项目，是否改名为「{{name}}」？",
     "created": "已创建",
     "renamed": "已重命名",
     "deleted": "已删除",

@@ -108,7 +108,11 @@
     "compareSame": "Same",
     "compareDifferent": "Different",
     "compareLeftOnly": "Left only",
-    "compareRightOnly": "Right only"
+    "compareRightOnly": "Right only",
+    "groupBy": "Group by",
+    "group_none": "None",
+    "group_type": "Type",
+    "group_modified": "Date modified"
   },
   "home": {
     "title": "Home",
@@ -252,6 +256,7 @@
   },
   "toast": {
     "exists": "An item with that name already exists",
+    "existsSuggestion": "An item with that name exists. Rename to “{{name}}”?",
     "created": "Created",
     "renamed": "Renamed",
     "deleted": "Deleted",

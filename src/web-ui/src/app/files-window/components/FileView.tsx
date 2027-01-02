@@ -5,10 +5,19 @@ import { useI18n } from '@/infrastructure/i18n';
 import { formatBytes, formatDate, isArchiveName, isImageName } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { ALL_COLUMNS, COLUMN_META, DEFAULT_COLUMN_WIDTHS } from '../columns';
-import type { ColumnKey, ColumnWidths, FbEntry, SortKey, SortOrder, ViewMode } from '../types';
+import type { ColumnKey, ColumnWidths, FbEntry, GroupBy, SortKey, SortOrder, ViewMode } from '../types';
 import { useThumbnail } from '../useThumbnails';
 
 const ROW_HEIGHT = 30;
+const GROUP_HEADER_HEIGHT = 28;
+
+interface FlatItem {
+  kind: 'header' | 'entry';
+  key: string;
+  label?: string;
+  count?: number;
+  entry?: FbEntry;
+}
 
 interface FileViewProps {
   path: string;
@@ -25,6 +34,9 @@ interface FileViewProps {
   onColumnResize: (key: ColumnKey, width: number) => void;
   compareOf?: (entry: FbEntry) => 'same' | 'different' | 'only' | undefined;
   compareLabels?: { same: string; different: string; only: string };
+  groupBy: GroupBy;
+  iconSize?: number;
+  onIconZoom?: (delta: number) => void;
   onSelect: (entry: FbEntry, modifiers: { ctrl: boolean; shift: boolean }) => void;
   onClearSelection: () => void;
   onOpen: (entry: FbEntry) => void;
@@ -65,7 +77,8 @@ interface TileProps {
   compareLabel?: string;
   selected: boolean;
   cursor: boolean;
-  large: boolean;
+  artHeight: number;
+  thumbSize: number;
   showExtensions: boolean;
   showThumbnails: boolean;
   onSelect: (entry: FbEntry, modifiers: { ctrl: boolean; shift: boolean }) => void;
@@ -82,7 +95,8 @@ function Tile({
   compareLabel,
   selected,
   cursor,
-  large,
+  artHeight,
+  thumbSize,
   showExtensions,
   showThumbnails,
   onSelect,
@@ -91,9 +105,9 @@ function Tile({
   onStartDrag,
   onDropOn,
 }: TileProps) {
-  const thumbSize = large ? 384 : 192;
   const thumb = useThumbnail(entry, thumbSize, showThumbnails && !entry.isDirectory);
   const className = `fb-tile${selected ? ' is-selected' : ''}${cursor ? ' is-cursor' : ''}`;
+  const glyphSize = Math.max(24, Math.min(96, Math.round(artHeight * 0.55)));
   return (
     <div
       className={className}
@@ -130,13 +144,13 @@ function Tile({
         onDropOn(entry.path, event.ctrlKey ? 'copy' : 'move');
       }}
     >
-      <div className="fb-tile__art">
+      <div className="fb-tile__art" style={{ height: artHeight }}>
         {entry.isDirectory ? (
-          <Folder size={large ? 56 : 38} className="fb-entry-icon fb-entry-icon--folder" />
+          <Folder size={glyphSize} className="fb-entry-icon fb-entry-icon--folder" />
         ) : thumb ? (
           <img src={thumb} alt="" draggable={false} />
         ) : (
-          <EntryIcon entry={entry} size={large ? 48 : 34} />
+          <EntryIcon entry={entry} size={glyphSize} />
         )}
       </div>
       <span className="fb-tile__name">{displayName(entry, showExtensions)}</span>
@@ -178,6 +192,9 @@ export function FileView({
   onColumnResize,
   compareOf,
   compareLabels,
+  groupBy,
+  iconSize,
+  onIconZoom,
   onSelect,
   onClearSelection,
   onOpen,
@@ -192,8 +209,13 @@ export function FileView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [resizing, setResizing] = useState<{ key: ColumnKey; width: number } | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const isGrid = view === 'icons' || view === 'large';
   const large = view === 'large';
+
+  useEffect(() => {
+    setCollapsedGroups(new Set());
+  }, [path, groupBy]);
 
   const effectiveWidths = useMemo(() => {
     const merged: Record<ColumnKey, number> = { ...DEFAULT_COLUMN_WIDTHS, ...columnWidths };
@@ -270,17 +292,94 @@ export function FileView({
     scrollRef.current?.scrollTo({ top: 0 });
   }, [path, view]);
 
-  const tileWidth = large ? 168 : 104;
-  const tileHeight = large ? 188 : 128;
+  const tileWidth = isGrid
+    ? Math.max(64, Math.min(256, iconSize ?? (large ? 168 : 104)))
+    : 104;
+  const tileHeight = isGrid ? tileWidth + (large ? 20 : 24) : 128;
   const columns = Math.max(1, Math.floor(Math.max(width - 16, tileWidth) / tileWidth));
   const rowCount = isGrid ? Math.ceil(entries.length / columns) : entries.length;
 
+  const flatItems = useMemo<FlatItem[]>(() => {
+    if (isGrid || groupBy === 'none') {
+      return entries.map((entry) => ({ kind: 'entry', key: entry.path, entry }));
+    }
+    const groups = new Map<string, { label: string; entries: FbEntry[] }>();
+    for (const entry of entries) {
+      let key: string;
+      let label: string;
+      if (groupBy === 'modified') {
+        if (!entry.modifiedMs) {
+          key = 'unknown';
+          label = '—';
+        } else {
+          const date = new Date(entry.modifiedMs);
+          key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+          label = key;
+        }
+      } else if (entry.isDirectory) {
+        key = 'dir';
+        label = t('types.folder');
+      } else {
+        const labelText = entry.extension ? entry.extension.toUpperCase() : t('types.file');
+        key = `ext:${labelText.toLowerCase()}`;
+        label = labelText;
+      }
+      const existing = groups.get(key);
+      if (existing) existing.entries.push(entry);
+      else groups.set(key, { label, entries: [entry] });
+    }
+    const items: FlatItem[] = [];
+    for (const [key, group] of groups) {
+      items.push({ kind: 'header', key: `h:${key}`, label: group.label, count: group.entries.length });
+      if (!collapsedGroups.has(key)) {
+        for (const entry of group.entries) {
+          items.push({ kind: 'entry', key: entry.path, entry });
+        }
+      }
+    }
+    return items;
+  }, [collapsedGroups, entries, groupBy, isGrid, t]);
+
+  const flatIndexByPath = useMemo(() => {
+    const map = new Map<string, number>();
+    flatItems.forEach((item, index) => {
+      if (item.kind === 'entry' && item.entry) map.set(item.entry.path, index);
+    });
+    return map;
+  }, [flatItems]);
+
+  const estimateSize = useCallback(
+    (index: number) => {
+      if (isGrid) return tileHeight;
+      const item = flatItems[index];
+      return item?.kind === 'header' ? GROUP_HEADER_HEIGHT : ROW_HEIGHT;
+    },
+    [flatItems, isGrid, tileHeight]
+  );
+
   const virtualizer = useVirtualizer({
-    count: rowCount,
+    count: isGrid ? rowCount : flatItems.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => (isGrid ? tileHeight : ROW_HEIGHT),
+    estimateSize,
     overscan: isGrid ? 4 : 14,
   });
+
+  useEffect(() => {
+    virtualizer.measure();
+    // 分组折叠/展开或列宽变化后重新测量行高
+  }, [flatItems, virtualizer]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || !isGrid || !onIconZoom) return;
+    const handler = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      onIconZoom(event.deltaY < 0 ? 16 : -16);
+    };
+    element.addEventListener('wheel', handler, { passive: false });
+    return () => element.removeEventListener('wheel', handler);
+  }, [isGrid, onIconZoom]);
 
   const cursorIndex = useMemo(() => {
     if (!cursorPath) return -1;
@@ -292,10 +391,10 @@ export function FileView({
       if (index < 0 || index >= entries.length) return;
       const entry = entries[index];
       onCursorMove(entry, { shift, ctrl });
-      const rowIndex = isGrid ? Math.floor(index / columns) : index;
+      const rowIndex = isGrid ? Math.floor(index / columns) : flatIndexByPath.get(entry.path) ?? index;
       virtualizer.scrollToIndex(rowIndex, { align: 'auto' });
     },
-    [columns, entries, isGrid, onCursorMove, virtualizer]
+    [columns, entries, flatIndexByPath, isGrid, onCursorMove, virtualizer]
   );
 
   const handleKeyDown = useCallback(
@@ -496,7 +595,8 @@ export function FileView({
                       })()}
                       selected={selection.has(entry.path)}
                       cursor={cursorPath === entry.path}
-                      large={large}
+                      artHeight={Math.max(48, tileWidth - (large ? 8 : 12))}
+                      thumbSize={Math.max(64, Math.min(512, tileWidth))}
                       showExtensions={showExtensions}
                       showThumbnails={showThumbnails}
                       onSelect={onSelect}
@@ -512,15 +612,45 @@ export function FileView({
           </div>
         ) : (
           <div className="fb-vlist" style={{ height: virtualizer.getTotalSize() }}>
-            {virtualizer.getVirtualItems().map((item) => {
-              const entry = entries[item.index];
+            {virtualizer.getVirtualItems().map((virtualItem) => {
+              const item = flatItems[virtualItem.index];
+              if (!item) return null;
+              if (item.kind === 'header') {
+                const groupKey = item.key.slice(2);
+                const collapsed = collapsedGroups.has(groupKey);
+                return (
+                  <div
+                    key={item.key}
+                    className="fb-vlist__item"
+                    style={{ transform: `translateY(${virtualItem.start}px)`, height: virtualItem.size }}
+                  >
+                    <button
+                      type="button"
+                      className="fb-group-head"
+                      aria-expanded={!collapsed}
+                      onClick={() =>
+                        setCollapsedGroups((previous) => {
+                          const next = new Set(previous);
+                          if (next.has(groupKey)) next.delete(groupKey);
+                          else next.add(groupKey);
+                          return next;
+                        })
+                      }
+                    >
+                      <span className="fb-group-head__arrow">{collapsed ? '▸' : '▾'}</span>
+                      <span>{item.label}</span>
+                      <small className="fb-data">{item.count}</small>
+                    </button>
+                  </div>
+                );
+              }
               return (
                 <div
                   key={item.key}
                   className="fb-vlist__item"
-                  style={{ transform: `translateY(${item.start}px)`, height: item.size }}
+                  style={{ transform: `translateY(${virtualItem.start}px)`, height: virtualItem.size }}
                 >
-                  {renderRow(entry)}
+                  {item.entry ? renderRow(item.entry) : null}
                 </div>
               );
             })}

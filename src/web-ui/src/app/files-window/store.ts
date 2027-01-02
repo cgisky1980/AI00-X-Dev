@@ -321,9 +321,16 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   activateTab: (id) => {
     const state = get();
     if (!state.tabs.some((tab) => tab.id === id)) return;
-    if (id === state.rightId) {
-      set({ activeSide: 'right' });
-      return;
+    if (state.rightId) {
+      if (id === state.rightId) {
+        set({ activeSide: 'right' });
+        return;
+      }
+      if (state.activeSide === 'right') {
+        set({ rightId: id });
+        saveSession(get());
+        return;
+      }
     }
     set({ leftId: id, activeSide: 'left' });
     saveSession(get());

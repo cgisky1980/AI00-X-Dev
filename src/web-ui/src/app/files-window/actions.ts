@@ -2,7 +2,7 @@ import { confirmDialog, toast, toastError, toastSuccess, toastWarning } from '@/
 import { i18nService } from '@/infrastructure/i18n';
 import { workspaceAPI } from '@/infrastructure/api';
 import { openDesktopFile } from '@ai00-x/shared';
-import { basename, dirname, fbApi, isArchiveName } from './api';
+import { basename, dirname, fbApi, isArchiveName, joinPath } from './api';
 import { getActivePaneApi, getActiveSide, getPaneApi } from './paneRegistry';
 import { getFolderPrefs, useFilesWindowStore } from './store';
 import type { ConflictAction, FbEntry, InputMode, SortKey, UndoEntry, ViewMode } from './types';
@@ -325,12 +325,56 @@ export async function confirmInput(
   } catch (error) {
     const message = errorMessage(error);
     if (message.startsWith('EXISTS|')) {
+      if (mode === 'rename' && path) {
+        const suggestion = await suggestFreeName(path);
+        if (suggestion) {
+          const accepted = await confirmDialog({
+            title: tr('dialog.rename.title'),
+            message: tr('toast.existsSuggestion', { name: suggestion }),
+            type: 'warning',
+            confirmText: tr('dialog.ok'),
+            cancelText: tr('dialog.cancel'),
+          });
+          if (accepted) {
+            try {
+              const renamed = await fbApi.rename(path, suggestion);
+              store.pushUndo({
+                id: uid(),
+                labelKey: 'toast.renamed',
+                kind: 'rename',
+                rename: { from: path, to: renamed },
+              });
+              toastSuccess(tr('toast.renamed'));
+              store.closeDialog();
+              store.bumpRefresh();
+              return true;
+            } catch (retryError) {
+              toastError(tr('toast.opFailed', { message: errorMessage(retryError) }));
+              return false;
+            }
+          }
+        }
+      }
       toastWarning(tr('toast.exists'));
     } else {
       toastError(tr('toast.opFailed', { message }));
     }
     return false;
   }
+}
+
+async function suggestFreeName(path: string): Promise<string | null> {
+  const name = basename(path);
+  const parent = dirname(path);
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot + 1) : '';
+  for (let index = 1; index <= 50; index += 1) {
+    const candidate = extension ? `${stem} (${index}).${extension}` : `${stem} (${index})`;
+    const exists = await fbApi.pathExists(joinPath(parent, candidate)).catch(() => true);
+    if (!exists) return candidate;
+  }
+  return null;
 }
 
 export async function applyBatchRename(
@@ -524,7 +568,12 @@ export function toggleSplit(): void {
 export function newTabHere(): void {
   const pane = getActivePaneApi();
   if (!pane) return;
-  useFilesWindowStore.getState().addTab(pane.getPath());
+  const store = useFilesWindowStore.getState();
+  if (store.rightId && store.activeSide === 'right') {
+    store.addTab(pane.getPath(), { split: true });
+    return;
+  }
+  store.addTab(pane.getPath());
 }
 
 export function closeActiveTab(): void {
