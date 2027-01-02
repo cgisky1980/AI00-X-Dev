@@ -113,14 +113,14 @@ const launch = (label: string): IslandRoute => ({
 })
 
 describe('灵动岛对话回放', () => {
-  it('仅对无需执行步骤的回复补齐缺失的 steps', () => {
+  it('问答、检索、澄清和委派允许省略 steps', () => {
     expect(validateDecision({ kind: 'qa' } as Decision, '你好')).toEqual({ kind: 'qa', steps: [] })
     expect(validateDecision({ kind: 'search', query: '今日金价' } as Decision, '帮我搜索今日金价'))
       .toEqual({ kind: 'search', query: '今日金价', steps: [] })
     expect(validateDecision({ kind: 'search', steps: [] } as Decision, '今日金价'))
       .toMatchObject({ kind: 'search', query: '今日金价' })
     expect(validateDecision({ kind: 'clarify', question: '在哪个城市？' } as Decision, '帮我查天气').steps).toEqual([])
-    expect(() => validateDecision({ kind: 'delegate' } as Decision, '写一份报告')).toThrow()
+    expect(validateDecision({ kind: 'delegate' } as Decision, '写一份报告')).toMatchObject({ kind: 'delegate', steps: [] })
   })
   it('拒绝意图类型、步骤或澄清问题无效的调度回复', () => {
     for (const value of [null, { kind: 'browser', steps: [] }, { kind: 'qa', steps: '聊天' }, { kind: 'clarify', steps: [], question: ' ' }]) {
@@ -167,12 +167,16 @@ describe('灵动岛对话回放', () => {
       { ...topic.messages[2], at: 6, text: '任务追问', sessionId: 'dsh' },
       { ...topic.messages[2], at: 7, text: '验证码' },
     ] }
-    const timeline = { ...topic, messages: [...other.messages, ...topic.messages] }
+    const replies = [1, 2, 3, 4, 5].map(at => ({
+      ...topic.messages[0], id: 'reply-' + at, role: 'assistant' as const, at: at + 0.5, text: '答' + at,
+    }))
+    const timeline = { ...topic, messages: [...other.messages, ...topic.messages, ...replies] }
     expect(islandTimeline(timeline, 'REPORT').map(row => row.message.text)).toEqual(['2'])
-    expect(buildConversationHistory(timeline).map(m => m.content)).toEqual(['2', '3', '4', '5'])
+    expect(buildConversationHistory(topic)).toEqual([])
+    expect(buildConversationHistory(timeline).map(m => m.content)).toEqual(['2', '答2', '3', '答3', '4', '答4', '5', '答5'])
   })
 
-  it('澄清提示不进接续历史', () => {
+  it('接续历史保留成对的澄清问题，不重复当前提问', () => {
     const topic: IslandTopic = {
       id: 'clarify', title: 't', createdAt: 0, updatedAt: 3, summary: '',
       decisions: [], linkedTaskIds: [], linkedSessionIds: [],
@@ -182,7 +186,10 @@ describe('灵动岛对话回放', () => {
         { id: '3', at: 3, role: 'user', kind: 'chat', source: '文字', text: '就是刚才那个' },
       ],
     }
-    expect(buildConversationHistory(topic).map(m => m.content)).toEqual(['我让你搜一下', '就是刚才那个'])
+    expect(buildConversationHistory(topic)).toEqual([
+      { role: 'user', content: '我让你搜一下' },
+      { role: 'assistant', content: '你想处理哪个对象？' },
+    ])
   })
 
   it('接续历史保留角色和原话，过滤调度进度与失败提示', () => {

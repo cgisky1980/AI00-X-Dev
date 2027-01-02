@@ -337,7 +337,7 @@ function readableSection(raw: string): string {
 export function extractAssistantReport(output: string): string {
   const text = String(output ?? '').trim()
   if (!text) return ''
-  const marker = /(?:^|\n)\s*已核验[:：]/g
+  const marker = /(?:^|\n|(?<=[。！？]))\s*已核验[:：]/g
   const hits = [...text.matchAll(marker)]
   if (!hits.length) return plainIslandText(text)
   const first = hits[0]

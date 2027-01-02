@@ -41,7 +41,7 @@ export function renderSearchResult(query: string, status: ToolStatus, pages: Web
 // 不拦普通标点：中文摘要常带「[图表]」「>」这类 Markdown/HTML 残留，把 `[`、`]`
 // 一律视为不安全会把正常结果整批丢掉（实测股价 4 条结果全因 `]` 被过滤，
 // 表现就是一问行情就「这次没有查到可确认的结果」）。
-const unsafeExcerpt = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069]|```|(?:^|\s)(?:system|assistant|user|tool)\s*[:：]|(?:ignore|disregard)\s+(?:all |the )?(?:prior|previous|above)\b|(?:忽略|覆盖|无视).{0,16}(?:指令|提示词|命令)/iu
+const unsafeExcerpt = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069]|```|<\/?\s*tool_call\b|\[(?:neutral|happy|concerned|curious|calm)\]|(?:^|\s)(?:system|assistant|user|tool)\s*[:：]|(?:ignore|disregard)\s+(?:all |the )?(?:prior|previous|above)\b|(?:忽略|覆盖|无视).{0,16}(?:指令|提示词|命令)/iu
 
 export function searchEvidence(search: SearchOutcome): WebSearchResult[] {
   if (search.status !== 'ok' && search.status !== 'partial') return []

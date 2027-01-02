@@ -368,7 +368,11 @@ const MENTION_STOP_NAMES = new Set([
   '电脑', '手机', '桌面', '屏幕', '当前', '这个', '那个', '这里', '那里', '里面', '上面',
   '前台', '窗口', '界面', '网页', '页面', '文件夹', '文件', '文档', '表格', '消息', '聊天',
   '群聊', '群里', '应用', '软件', '程序', '上面', '下面',
+  '会话', '对话', '聊天记录', '按钮', '菜单', '列表', '内容', '选项', '输入框',
 ])
+
+/** 动作动词开头（「点击另一个窗口」「查看当前窗口」）是操作描述，不是应用名。 */
+const MENTION_ACTION_PREFIX = /^(?:点击|点开|点一下|查看|看一下|看看|打开|关闭|关掉|切到|切换到|找到|查找|搜索|输入|填写|发送|回复|拖动|滚动|选择|选中|复制|粘贴|删除|新建|保存|刷新|返回|进入|退出|放大|缩小|最小化|最大化|移动|按住|松开|按下|抬起|读取|播放|暂停|停止)/u
 
 export interface WindowMentionMatch<T extends WindowMentionCandidate> {
   matches: T[]
@@ -435,7 +439,8 @@ export function mentionedAppLabel(text: string): string | undefined {
   for (const pattern of patterns) {
     const name = pattern.exec(raw)?.[1]?.trim()
     if (!name || MENTION_STOP_NAMES.has(name) || MENTION_STOP_NAMES.has(name.toLowerCase())) continue
-    if (['那个', '这个', '当前', '一个', '某'].some(prefix => name.startsWith(prefix))) continue
+    if (MENTION_ACTION_PREFIX.test(name)) continue
+    if (['那个', '这个', '当前', '一个', '某', '另一个', '其他', '别的', '某个'].some(prefix => name.startsWith(prefix))) continue
     return name
   }
   return undefined

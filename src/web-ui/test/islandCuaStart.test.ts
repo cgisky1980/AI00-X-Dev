@@ -17,6 +17,15 @@ const storage = vi.hoisted(() => {
   }
 })
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
+vi.mock('@tauri-apps/api/path', () => ({
+  tempDir: async () => 'C:/Temp',
+  join: async (...parts: string[]) => {
+    // Exercise cold starts without sharing a background session between test cases.
+    if (parts.at(-1) === 'warm') throw new Error('No warm session in this fixture')
+    return parts.join('/')
+  },
+}))
+vi.mock('@tauri-apps/plugin-fs', () => ({ mkdir: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }))
 vi.mock('@/shared/utils/logger', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -65,6 +74,8 @@ import { analyzeCuaScope, answerIslandCua, detectScopeRefs, startIslandCua, stop
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.create.mockReset()
+  mocks.verify.mockReset()
   storage.clear()
   vi.stubGlobal('localStorage', storage)
   mocks.prompt.mockResolvedValue(undefined)
@@ -83,10 +94,10 @@ it('当前窗口已知时直接把原话交给执行器', async () => {
   expect(mocks.prompt).toHaveBeenCalledWith('session', expect.stringContaining(text), { requestId: 't' })
   expect(mocks.ticket.cua?.scope).toBeUndefined()
 })
-it('CUA 默认优先使用千问4 35B 模型', async () => {
+it('CUA 默认优先使用 DeepSeek V4.1 Flash 模型', async () => {
   mocks.models.mockResolvedValue({ groups: [{ models: [{ id: 'ai00s:deepseek-v4.1-flash-1214' }, { id: 'ai00s:qwen4-35b-a3b' }] }] })
   expect(await startIslandCua('t', '打开当前页的第二篇文章')).toBe('started')
-  expect(mocks.create).toHaveBeenCalledWith(expect.anything(), 'island-cua', 'ai00s:qwen4-35b-a3b', expect.anything())
+  expect(mocks.create).toHaveBeenCalledWith(expect.anything(), 'island-cua', 'ai00s:deepseek-v4.1-flash-1214', expect.anything())
 })
 it('准备引擎期间停止后不会创建会话', async () => {
   const invoke = mocks.invoke.getMockImplementation()!
@@ -203,8 +214,9 @@ it.each([true, false])('建会话超时后按请求目录恢复，空会话=%s',
   mocks.create.mockImplementationOnce(async (_dir, _preset, _model, recover) =>
     (await recover(Error('signal timed out'))).sessionId)
   mocks.list.mockResolvedValue({ items: [
-    { cwd: 'C:/other', sessionId: 'unrelated', blank: true },
-    { cwd: 'C:\\island', sessionId: 'recovered', blank, running: !blank },
+    { cwd: 'C:/other', sessionId: 'unrelated', blank: true, updatedAt: Date.now() },
+    { cwd: 'C:/Temp/ai00x-island-cua/task', sessionId: 'stale', blank: true, updatedAt: Date.now() - 60000 },
+    { cwd: 'C:\\Temp\\ai00x-island-cua\\task', sessionId: 'recovered', blank, running: !blank, updatedAt: Date.now() },
   ] })
   expect(await startIslandCua('t', '查看当前窗口')).toBe('started')
   expect(mocks.ticket.agentSessionId).toBe('recovered')
@@ -293,7 +305,8 @@ it.each(['只有代理自述', '观察后又输入', '引用不匹配', '有已�
 })
 
 it('操作已执行但界面文字无法核验（Qt 窗口 UIA 为空）：完成态提示核对，不报未能完成操作', async () => {
-  await startIslandCua('t', '在会话里找到刘潇并打开聊天')
+  // Pin the Qt window explicitly so this case tests evidence handling, not window resolution.
+  expect(await startIslandCua('t', '在会话里找到刘潇并打开聊天', undefined, '1247656')).toBe('started')
   await mocks.frame({ type: 'session/assistant-stream', sessionId: 'session', live: { text: '在微信会话列表中找到了“刘潇”，已打开与他的聊天窗口。已核验：微信会话标题为“刘潇”。' } } as DshMuxFrame, 'rpc')
   await tool('mcp__cua_driver__get_window_state', 'read', 'window_id=1247656 pid=56392 elements=0 snapshot_id=s00000001 Screenshot size: 1568x1465 px')
   await tool('mcp__cua_driver__run_steps', 'send', 'run_steps: 1/1 steps ok 1. click ok: Sent, effect not verified: Posted click to pid 56392. observation: no change since s00000001 window_id=1247656 elements=0 Screenshot size: 1568x1465 px')
@@ -413,7 +426,7 @@ it('本地已执行写操作后失败也会自动交回远端接管，并在任�
   const qq = { windowId: '0x1096C', title: 'QQ', processName: 'QQ.exe', processId: 17672, className: 'Chrome_WidgetWin_1', rect: { left: 0, top: 0, width: 1923, height: 1633 } }
   mocks.invoke.mockImplementation(async command => command === 'island_list_windows' ? [] : command === 'island_cua_workspace' ? 'C:/island' : qq)
   expect(await startIslandCua('t', '看看群里在聊什么')).toBe('started')
-  expect(mocks.create).toHaveBeenLastCalledWith(expect.anything(), 'island-cua', 'local', expect.anything())
+  expect(mocks.create).toHaveBeenLastCalledWith(expect.anything(), 'island-cua-local', 'local', expect.anything())
   await tool('mcp__cua_driver__click', 'write', 'ok')
   await event('tool/call', { name: 'mcp__cua_driver__get_window_state', callId: 'bad' })
   await event('tool/result', { error: 'failed', message: { source: { callId: 'bad' }, isError: true, content: [{ type: 'text', text: 'Error: window not found', isError: true }] } })
@@ -457,7 +470,7 @@ it('远端执行完成但验收模型超时：记为软成功弱经验并沉淀�
   await event('tool/call', { name: 'mcp__cua_driver__get_window_state', callId: 'read', arguments: JSON.stringify({ query: '聊天' }) })
   await event('tool/result', { message: { source: { callId: 'read' }, content: [{ type: 'text', text: 'window_id=1\n- Text "聊天内容"' }] } })
   await event('turn/end', {})
-  expect(mocks.verify).toHaveBeenCalledTimes(2)
+  expect(mocks.verify).toHaveBeenCalledTimes(3)
   expect(mocks.ticket.phase).toBe('done')
   expect(String(mocks.ticket.result)).toContain('核对')
   const parsed = JSON.parse(storage.getItem('ai00-x:island-cua-app-profiles') ?? '{}') as {

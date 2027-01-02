@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
       pixi: fileURLToPath(new URL('../../packages/aa-avatar-runtime/node_modules/pixi.js/lib/index.mjs', import.meta.url)),
     },
   },
