@@ -167,6 +167,22 @@
     "archiveHint": "按空格打开快速查看以浏览压缩包内容",
     "loading": "正在生成预览…"
   },
+  "search": {
+    "placeholder": "在当前文件夹中递归搜索（名称与内容）",
+    "content": "搜索内容",
+    "caseSensitive": "区分大小写",
+    "regex": "正则",
+    "wholeWord": "全词匹配",
+    "run": "搜索",
+    "close": "关闭搜索",
+    "loading": "正在搜索…",
+    "results": "找到 {{count}} 项",
+    "truncated": "结果过多，仅显示前 {{limit}} 项",
+    "empty": "没有匹配项",
+    "failed": "搜索失败：{{message}}",
+    "openLocation": "打开所在位置",
+    "contentMatch": "第 {{line}} 行"
+  },
   "ops": {
     "copy": "复制",
     "move": "移动",
@@ -330,6 +346,7 @@
     "comparePanes": "比较文件夹",
     "renameTab": "重命名标签页",
     "addToChat": "添加到对话",
-    "viewPhotos": "照片视图"
+    "viewPhotos": "照片视图",
+    "searchRecursive": "递归搜索当前文件夹"
   }
 }

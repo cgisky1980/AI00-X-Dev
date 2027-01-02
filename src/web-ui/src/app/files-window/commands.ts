@@ -35,6 +35,12 @@ export const COMMANDS: CommandDef[] = [
     run: () => getActivePaneApi()?.focusAddress(),
   },
   { id: 'filter', titleKey: 'commands.filter', defaultKeys: ['Ctrl+F'], run: () => getActivePaneApi()?.focusFilter() },
+  {
+    id: 'searchRecursive',
+    titleKey: 'commands.searchRecursive',
+    defaultKeys: ['Ctrl+Shift+F'],
+    run: () => getActivePaneApi()?.focusSearch(),
+  },
   { id: 'selectAll', titleKey: 'commands.selectAll', defaultKeys: ['Ctrl+A'], run: () => getActivePaneApi()?.selectAll() },
   {
     id: 'invertSelection',

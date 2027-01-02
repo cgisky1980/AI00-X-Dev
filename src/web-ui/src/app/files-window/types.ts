@@ -172,6 +172,33 @@ export interface FbBatchRenameResponse {
   errors: FbOpErrorItem[];
 }
 
+export interface FbSearchResult {
+  path: string;
+  name: string;
+  isDirectory: boolean;
+  matchType: 'fileName' | 'content';
+  lineNumber: number | null;
+  matchedContent: string | null;
+  previewBefore: string | null;
+  previewInside: string | null;
+  previewAfter: string | null;
+}
+
+export interface FbSearchState {
+  query: string;
+  content: boolean;
+  caseSensitive: boolean;
+  useRegex: boolean;
+  wholeWord: boolean;
+  searchId: string;
+  loading: boolean;
+  results: FbSearchResult[];
+  error: string | null;
+  truncated: boolean;
+  limit: number;
+  executed: boolean;
+}
+
 export interface QuickLookProbe {
   path: string;
   name: string;

@@ -13,6 +13,7 @@ export interface PaneApi {
   focus: () => void;
   focusAddress: () => void;
   focusFilter: () => void;
+  focusSearch: () => void;
   toggleView: (view?: ViewMode) => void;
   reload: () => void;
 }

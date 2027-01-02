@@ -18,6 +18,7 @@ import type {
   FbProperties,
   OpDone,
   OpProgress,
+  FbSearchResult,
   QuickLookProbe,
   SortKey,
   SortOrder,
@@ -80,6 +81,18 @@ export const fbApi = {
     invoke<void>('start_file_watch', { path, recursive }),
   stopWatch: (path: string) => invoke<void>('stop_file_watch', { path }),
   pathExists: (path: string) => invoke<boolean>('check_path_exists', { request: { path } }),
+  searchFiles: (request: {
+    rootPath: string;
+    pattern: string;
+    searchContent?: boolean;
+    searchId?: string;
+    caseSensitive?: boolean;
+    useRegex?: boolean;
+    wholeWord?: boolean;
+    maxResults?: number;
+    includeDirectories?: boolean;
+  }) => invoke<FbSearchResult[]>('search_files', { request }),
+  cancelSearch: (searchId: string) => invoke<void>('cancel_search', { request: { searchId } }),
   prefGet: (key: string) => invoke<string | null>('pref_get', { key }),
   prefSet: (key: string, value: string) => invoke<void>('pref_set', { key, value }),
   prefRemove: (key: string) => invoke<void>('pref_remove', { key }),

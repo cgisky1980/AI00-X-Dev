@@ -29,23 +29,34 @@ import {
   Pencil,
   RefreshCw,
   Scissors,
+  Search,
   Trash2,
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
-import { pathKey } from '../api';
+import { dirname, fbApi, isImageName, pathKey } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { registerPaneApi } from '../paneRegistry';
 import { useFilesWindowStore } from '../store';
 import { ALL_COLUMNS } from '../columns';
-import { fbApi, isImageName } from '../api';
-import type { ColumnKey, FbEntry, Side, SortKey, SortOrder, TabState, ViewMode } from '../types';
+import type {
+  ColumnKey,
+  FbEntry,
+  FbSearchResult,
+  FbSearchState,
+  Side,
+  SortKey,
+  SortOrder,
+  TabState,
+  ViewMode,
+} from '../types';
 import { useDirectory } from '../useDirectory';
 import { FileView } from './FileView';
 import { HomePage } from './HomePage';
 import { PaneContextMenu } from './PaneContextMenu';
 import { PathBar } from './PathBar';
 import { PreviewPane } from './PreviewPane';
+import { SearchPanel } from './SearchPanel';
 import { StatusBar } from './StatusBar';
 
 interface PaneProps {
@@ -99,8 +110,11 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const [anchorPath, setAnchorPath] = useState<string | null>(null);
   const [contextTarget, setContextTarget] = useState<FbEntry | null>(null);
   const [otherEntries, setOtherEntries] = useState<FbEntry[]>([]);
+  const [search, setSearch] = useState<FbSearchState | null>(null);
 
   const filterInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const focusSearchOnOpenRef = useRef(false);
   const addressFocusRef = useRef<(() => void) | null>(null);
   const listFocusRef = useRef<(() => void) | null>(null);
   const paneRootRef = useRef<HTMLElement>(null);
@@ -172,7 +186,135 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     setCursorPath(null);
     setAnchorPath(null);
     setContextTarget(null);
+    setSearch((previous) => {
+      if (previous?.loading && previous.searchId) {
+        void fbApi.cancelSearch(previous.searchId).catch(() => {});
+      }
+      return null;
+    });
   }, [path]);
+
+  useEffect(() => {
+    if (search && focusSearchOnOpenRef.current) {
+      focusSearchOnOpenRef.current = false;
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
+  }, [search]);
+
+  const focusSearch = useCallback(() => {
+    setSearch((previous) => {
+      if (previous) return previous;
+      focusSearchOnOpenRef.current = true;
+      return {
+        query: '',
+        content: true,
+        caseSensitive: false,
+        useRegex: false,
+        wholeWord: false,
+        searchId: '',
+        loading: false,
+        results: [],
+        error: null,
+        truncated: false,
+        limit: 300,
+        executed: false,
+      };
+    });
+    requestAnimationFrame(() => {
+      if (searchInputRef.current) {
+        focusSearchOnOpenRef.current = false;
+        searchInputRef.current.focus();
+      }
+    });
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setSearch((previous) => {
+      if (previous?.loading && previous.searchId) {
+        void fbApi.cancelSearch(previous.searchId).catch(() => {});
+      }
+      return null;
+    });
+  }, []);
+
+  const updateSearch = useCallback((patch: Partial<FbSearchState>) => {
+    setSearch((previous) => (previous ? { ...previous, ...patch } : previous));
+  }, []);
+
+  const runSearch = useCallback(async () => {
+    if (!search) return;
+    const query = search.query.trim();
+    if (!query) return;
+    const searchId = `fb-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const limit = 300;
+    setSearch({
+      ...search,
+      loading: true,
+      error: null,
+      executed: true,
+      searchId,
+      limit,
+      results: [],
+      truncated: false,
+    });
+    try {
+      const results = await fbApi.searchFiles({
+        rootPath: path,
+        pattern: query,
+        searchContent: search.content,
+        searchId,
+        caseSensitive: search.caseSensitive,
+        useRegex: search.useRegex,
+        wholeWord: search.wholeWord,
+        maxResults: limit,
+        includeDirectories: true,
+      });
+      setSearch((previous) =>
+        previous && previous.searchId === searchId
+          ? { ...previous, loading: false, results, truncated: results.length >= limit }
+          : previous
+      );
+    } catch (reason) {
+      const message =
+        typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : String(reason);
+      setSearch((previous) =>
+        previous && previous.searchId === searchId ? { ...previous, loading: false, error: message } : previous
+      );
+    }
+  }, [path, search]);
+
+  const openSearchResult = useCallback(
+    (result: FbSearchResult) => {
+      if (result.isDirectory) {
+        closeSearch();
+        useFilesWindowStore.getState().navigate(tab.id, result.path);
+        return;
+      }
+      const dot = result.name.lastIndexOf('.');
+      const extension = dot > 0 ? result.name.slice(dot + 1).toLowerCase() : null;
+      void actions.openEntry({
+        name: result.name,
+        path: result.path,
+        isDirectory: false,
+        isSymlink: false,
+        isHidden: false,
+        isReadonly: false,
+        size: 0,
+        modifiedMs: 0,
+        createdMs: 0,
+        extension,
+      });
+    },
+    [closeSearch, tab.id]
+  );
+
+  const openSearchLocation = useCallback(
+    (result: FbSearchResult) => {
+      closeSearch();
+      useFilesWindowStore.getState().navigate(tab.id, dirname(result.path));
+    },
+    [closeSearch, tab.id]
+  );
 
   useEffect(() => {
     const available = new Set(directory.entries.map((entry) => entry.path));
@@ -360,6 +502,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     invertSelection,
     reload: directory.reload,
     view,
+    focusSearch,
     navigate: (target: string) => useFilesWindowStore.getState().navigate(tab.id, target),
     updatePrefs: (patch: { view?: ViewMode }) =>
       useFilesWindowStore.getState().updateFolderPrefs(path, patch),
@@ -374,6 +517,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
       invertSelection,
       reload: directory.reload,
       view,
+      focusSearch,
       navigate: (target: string) => useFilesWindowStore.getState().navigate(tab.id, target),
       updatePrefs: (patch: { view?: ViewMode }) =>
         useFilesWindowStore.getState().updateFolderPrefs(path, patch),
@@ -395,6 +539,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
       focus: () => listFocusRef.current?.(),
       focusAddress: () => addressFocusRef.current?.(),
       focusFilter: () => filterInputRef.current?.focus(),
+      focusSearch: () => latest.current.focusSearch(),
       toggleView: (nextView) => {
         const target = nextView ?? (latest.current.view === 'details' ? 'icons' : 'details');
         latest.current.updatePrefs({ view: target });
@@ -750,8 +895,31 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
               }}
             />
           </div>
+          <button
+            type="button"
+            className="fb-iconbtn"
+            aria-pressed={search != null}
+            title={t('commands.searchRecursive')}
+            aria-label={t('commands.searchRecursive')}
+            onClick={focusSearch}
+          >
+            <Search size={15} />
+          </button>
         </div>
 
+        {search ? (
+          <SearchPanel
+            rootPath={path}
+            state={search}
+            inputRef={searchInputRef}
+            onChange={updateSearch}
+            onRun={() => void runSearch()}
+            onClose={closeSearch}
+            onOpenResult={openSearchResult}
+            onOpenLocation={openSearchLocation}
+          />
+        ) : (
+          <>
         <ContextMenuTrigger asChild>
           <div
             className="fb-pane__body"
@@ -857,6 +1025,8 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
         <PaneContextMenu target={contextTarget} selection={selectedEntries} panePath={path} />
 
         <StatusBar total={directory.total} entries={directory.entries} selectedEntries={selectedEntries} />
+          </>
+        )}
       </section>
     </ContextMenu>
   );

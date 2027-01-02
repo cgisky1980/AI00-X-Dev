@@ -167,6 +167,22 @@
     "archiveHint": "Press Space to browse this archive in Quick Look",
     "loading": "Preparing preview…"
   },
+  "search": {
+    "placeholder": "Search this folder recursively (names and content)",
+    "content": "Search contents",
+    "caseSensitive": "Match case",
+    "regex": "Regex",
+    "wholeWord": "Whole word",
+    "run": "Search",
+    "close": "Close search",
+    "loading": "Searching…",
+    "results": "{{count}} results",
+    "truncated": "Too many results; showing the first {{limit}}",
+    "empty": "No matches",
+    "failed": "Search failed: {{message}}",
+    "openLocation": "Open containing folder",
+    "contentMatch": "Line {{line}}"
+  },
   "ops": {
     "copy": "Copy",
     "move": "Move",
@@ -330,6 +346,7 @@
     "comparePanes": "Compare folders",
     "renameTab": "Rename tab",
     "addToChat": "Add to chat",
-    "viewPhotos": "Photos view"
+    "viewPhotos": "Photos view",
+    "searchRecursive": "Search current folder recursively"
   }
 }
