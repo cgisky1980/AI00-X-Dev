@@ -20,6 +20,7 @@ import {
   PropertiesDialog,
   SettingsDialog,
 } from './components/dialogs';
+import { GlobalSearchDialog } from './components/GlobalSearchDialog';
 import './styles/files-window.scss';
 
 const OP_LABEL_KEYS: Record<string, string> = {
@@ -280,6 +281,7 @@ export default function FilesWindowApp() {
       {dialog?.type === 'batchRename' && <BatchRenameDialog state={dialog} onClose={closeDialog} />}
       {dialog?.type === 'settings' && <SettingsDialog onClose={closeDialog} />}
       {dialog?.type === 'palette' && <CommandPalette onClose={closeDialog} />}
+      {dialog?.type === 'globalSearch' && <GlobalSearchDialog onClose={closeDialog} />}
     </div>
   );
 }

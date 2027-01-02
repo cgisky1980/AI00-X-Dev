@@ -14,6 +14,9 @@ import type {
   FbBatchRenameResponse,
   FbDrive,
   FbFolderSize,
+  FbIndexProgress,
+  FbIndexSearchResponse,
+  FbIndexStatus,
   FbListDirResponse,
   FbProperties,
   OpDone,
@@ -75,6 +78,13 @@ export const fbApi = {
   thumbnail: (path: string, size = 256) =>
     invoke<string | null>('fb_thumbnail', { request: { path, size } }),
   openRecycleBin: () => invoke<void>('fb_open_recycle_bin'),
+  indexStatus: () => invoke<FbIndexStatus>('fb_index_status'),
+  indexStart: (roots?: string[]) =>
+    invoke<void>('fb_index_start', { request: roots && roots.length > 0 ? { roots } : {} }),
+  indexStop: () => invoke<boolean>('fb_index_stop'),
+  indexClear: () => invoke<void>('fb_index_clear'),
+  indexSearch: (request: { query: string; limit?: number; offset?: number; extensions?: string[] }) =>
+    invoke<FbIndexSearchResponse>('fb_index_search', { request }),
   revealInExplorer: (path: string) =>
     invoke<void>('reveal_in_explorer', { request: { path } }),
   startWatch: (path: string, recursive = false) =>
@@ -133,6 +143,10 @@ export interface FsChangeEvent {
 
 export function onFsChanged(callback: (events: FsChangeEvent[]) => void): Promise<UnlistenFn> {
   return listen<FsChangeEvent[]>('file-system-changed', (event) => callback(event.payload));
+}
+
+export function onIndexProgress(callback: (event: FbIndexProgress) => void): Promise<UnlistenFn> {
+  return listen<FbIndexProgress>('fb://index-progress', (event) => callback(event.payload));
 }
 
 export interface PlaceInfo {

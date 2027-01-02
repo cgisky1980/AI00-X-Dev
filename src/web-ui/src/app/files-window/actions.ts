@@ -660,6 +660,10 @@ export function openPalette(): void {
   useFilesWindowStore.getState().openDialog({ type: 'palette' });
 }
 
+export function openGlobalSearch(): void {
+  useFilesWindowStore.getState().openDialog({ type: 'globalSearch' });
+}
+
 export function toggleSidebar(): void {
   const store = useFilesWindowStore.getState();
   store.updateSettings({ sidebarCollapsed: !store.settings.sidebarCollapsed });

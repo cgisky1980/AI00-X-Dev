@@ -381,6 +381,29 @@
     "addToChat": "添加到对话",
     "viewPhotos": "照片视图",
     "searchRecursive": "递归搜索当前文件夹",
-    "viewColumns": "分栏视图"
+    "viewColumns": "分栏视图",
+    "globalSearch": "全局搜索（系统索引）"
+  },
+  "globalSearch": {
+    "title": "全局搜索",
+    "placeholder": "按文件名搜索已索引的文件和文件夹…",
+    "build": "建立索引",
+    "rebuild": "重建索引",
+    "stop": "停止",
+    "clear": "清除索引",
+    "idle": "尚未建立索引",
+    "scanning": "正在构建索引…已索引 {{count}} 项",
+    "ready": "已索引 {{count}} 项",
+    "lastBuilt": "最近构建：{{time}}",
+    "noIndex": "先点击「建立索引」扫描本机磁盘（后台运行，可随时停止），完成后即可按文件名秒搜全部文件。",
+    "searching": "正在搜索…",
+    "results": "搜索结果",
+    "resultSummary": "共 {{count}} 条结果",
+    "resultSummaryLimited": "显示前 {{shown}} 条，共 {{total}} 条",
+    "empty": "没有匹配的文件或文件夹",
+    "failed": "索引操作失败：{{message}}",
+    "open": "打开",
+    "locate": "所在位置",
+    "hint": "索引仅保存在本机；Enter 打开选中项，点击「所在位置」在文件窗口中定位。"
   }
 }

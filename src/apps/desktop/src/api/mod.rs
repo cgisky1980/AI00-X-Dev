@@ -16,6 +16,7 @@ pub mod diff_api;
 pub mod dto;
 pub mod editor_ai_api;
 pub mod file_browser_api;
+pub mod file_index_api;
 pub mod gesture_api;
 pub mod gesture_templates;
 pub mod git_api;

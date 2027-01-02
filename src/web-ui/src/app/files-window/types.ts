@@ -225,10 +225,41 @@ export interface UndoEntry {
 
 export type InputMode = 'newFolder' | 'newFile' | 'rename';
 
+export type FbIndexState = 'idle' | 'scanning' | 'ready';
+
+export interface FbIndexStatus {
+  state: FbIndexState;
+  indexed: number;
+  current: string;
+  roots: string[];
+  lastBuiltMs: number;
+}
+
+export interface FbIndexProgress {
+  state: FbIndexState;
+  indexed: number;
+  current: string;
+  error?: string;
+}
+
+export interface FbIndexEntry {
+  path: string;
+  name: string;
+  isDirectory: boolean;
+  size: number;
+  modifiedMs: number;
+}
+
+export interface FbIndexSearchResponse {
+  results: FbIndexEntry[];
+  total: number;
+}
+
 export type DialogState =
   | { type: 'conflict'; pending: PendingTransfer }
   | { type: 'properties'; path: string }
   | { type: 'batchRename'; paths: string[] }
   | { type: 'settings' }
   | { type: 'palette' }
+  | { type: 'globalSearch' }
   | { type: 'input'; mode: InputMode; parent: string; path?: string; initial: string };

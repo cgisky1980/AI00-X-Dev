@@ -978,6 +978,12 @@ pub async fn run() {
             api::file_browser_api::fb_folder_size,
             api::file_browser_api::fb_thumbnail,
             api::file_browser_api::fb_open_recycle_bin,
+            // System file index API (global search)
+            api::file_index_api::fb_index_status,
+            api::file_index_api::fb_index_start,
+            api::file_index_api::fb_index_stop,
+            api::file_index_api::fb_index_clear,
+            api::file_index_api::fb_index_search,
             api::ai_memory_api::forget_island_receipts,
             api::ai_memory_api::add_memory,
             api::ai_memory_api::update_memory,

@@ -92,6 +92,7 @@ export const COMMANDS: CommandDef[] = [
   { id: 'addToChat', titleKey: 'commands.addToChat', defaultKeys: [], run: () => actions.addSelectionToChat() },
   { id: 'viewPhotos', titleKey: 'commands.viewPhotos', defaultKeys: ['Ctrl+Shift+9'], run: () => actions.setActiveView('photos') },
   { id: 'viewColumns', titleKey: 'commands.viewColumns', defaultKeys: ['Ctrl+Shift+7'], run: () => actions.setActiveView('columns') },
+  { id: 'globalSearch', titleKey: 'commands.globalSearch', defaultKeys: ['Ctrl+K'], run: () => actions.openGlobalSearch() },
 ];
 
 const commandMap = new Map<string, CommandDef>(COMMANDS.map((command) => [command.id, command]));

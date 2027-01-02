@@ -381,6 +381,29 @@
     "addToChat": "Add to chat",
     "viewPhotos": "Photos view",
     "searchRecursive": "Search current folder recursively",
-    "viewColumns": "Columns view"
+    "viewColumns": "Columns view",
+    "globalSearch": "Global search (system index)"
+  },
+  "globalSearch": {
+    "title": "Global search",
+    "placeholder": "Search indexed files and folders by name…",
+    "build": "Build index",
+    "rebuild": "Rebuild index",
+    "stop": "Stop",
+    "clear": "Clear index",
+    "idle": "No index yet",
+    "scanning": "Building index… {{count}} items indexed",
+    "ready": "{{count}} items indexed",
+    "lastBuilt": "Last built: {{time}}",
+    "noIndex": "Click \"Build index\" to scan local drives in the background (you can stop anytime), then search all files by name instantly.",
+    "searching": "Searching…",
+    "results": "Search results",
+    "resultSummary": "{{count}} results",
+    "resultSummaryLimited": "Showing first {{shown}} of {{total}}",
+    "empty": "No matching files or folders",
+    "failed": "Index operation failed: {{message}}",
+    "open": "Open",
+    "locate": "Show in folder",
+    "hint": "The index is stored locally only. Press Enter to open the selected item, or use \"Show in folder\" to reveal it in the file window."
   }
 }
