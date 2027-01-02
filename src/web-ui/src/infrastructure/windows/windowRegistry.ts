@@ -10,7 +10,7 @@
  * 本表只用于前端类型约束与展示信息（如标题）。
  */
 
-export type AppWindowId = 'browser' | 'community' | 'music' | 'workbench' | 'settings' | 'system-manager'
+export type AppWindowId = 'browser' | 'community' | 'image' | 'music' | 'workbench' | 'settings' | 'system-manager'
 
 export interface AppWindowDef {
   id: AppWindowId
@@ -40,6 +40,14 @@ export const APP_WINDOW_REGISTRY: Record<AppWindowId, AppWindowDef> = {
     page: 'community',
     width: 1100,
     height: 720,
+  },
+  'image': {
+    id: 'image',
+    label: 'image',
+    title: '图片',
+    page: 'image',
+    width: 1200,
+    height: 800,
   },
   'music': {
     id: 'music',
@@ -75,4 +83,4 @@ export const APP_WINDOW_REGISTRY: Record<AppWindowId, AppWindowDef> = {
   },
 }
 
-export const APP_WINDOW_IDS: readonly AppWindowId[] = ['browser', 'community', 'music', 'workbench', 'settings', 'system-manager']
+export const APP_WINDOW_IDS: readonly AppWindowId[] = ['browser', 'community', 'image', 'music', 'workbench', 'settings', 'system-manager']

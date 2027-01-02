@@ -1,0 +1,67 @@
+// ViewerCore — 看图内核画布（缩放/平移/旋转/翻转 + 加载与错误态）
+.ai00-image-viewer-core {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+
+  &.is-dragging {
+    cursor: grabbing;
+  }
+
+  &__image {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: block;
+    max-width: none;
+    max-height: none;
+    transform-origin: center center;
+    will-change: transform;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  &__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--size-gap-2);
+    padding: var(--size-gap-4);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    text-align: center;
+    pointer-events: none;
+
+    &--error {
+      color: var(--color-error);
+    }
+  }
+
+  &__spinner {
+    width: var(--size-gap-6);
+    height: var(--size-gap-6);
+    border: 2px solid var(--border-base);
+    border-top-color: var(--color-accent-500);
+    border-radius: var(--size-radius-full);
+    animation: ai00-image-viewer-spin 0.8s linear infinite;
+  }
+
+  &__error-name {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    word-break: break-all;
+  }
+}
+
+@keyframes ai00-image-viewer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

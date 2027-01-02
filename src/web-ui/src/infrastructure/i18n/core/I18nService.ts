@@ -72,6 +72,7 @@ import zhCNMermaidEditor from '../../../locales/zh-CN/mermaid-editor.json';
 import zhCNVrm from '../../../locales/zh-CN/vrm.json';
 import zhCNAcestep from '../../../locales/zh-CN/acestep.json';
 import zhCNTranslate from '../../../locales/zh-CN/translate.json';
+import zhCNImageStudio from '../../../locales/zh-CN/image-studio.json';
 
 import enUSCommon from '../../../locales/en-US/common.json';
 import enUSFlowChat from '../../../locales/en-US/flow-chat.json';
@@ -122,6 +123,7 @@ import enUSMermaidEditor from '../../../locales/en-US/mermaid-editor.json';
 import enUSVrm from '../../../locales/en-US/vrm.json';
 import enUSAcestep from '../../../locales/en-US/acestep.json';
 import enUSTranslate from '../../../locales/en-US/translate.json';
+import enUSImageStudio from '../../../locales/en-US/image-studio.json';
 
 import { createLogger } from '@/shared/utils/logger';
 
@@ -179,6 +181,7 @@ const resources = {
     vrm: zhCNVrm,
     acestep: zhCNAcestep,
     translate: zhCNTranslate,
+    'image-studio': zhCNImageStudio,
   },
   'en-US': {
     common: enUSCommon,
@@ -230,6 +233,7 @@ const resources = {
     vrm: enUSVrm,
     acestep: enUSAcestep,
     translate: enUSTranslate,
+    'image-studio': enUSImageStudio,
   },
 };
 
@@ -300,6 +304,7 @@ export class I18nService {
           'mermaid-editor',
           'vrm',
           'translate',
+          'image-studio',
         ],
         interpolation: {
           escapeValue: false,

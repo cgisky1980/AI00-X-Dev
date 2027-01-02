@@ -34,6 +34,23 @@
     "injectTheme": true
   },
   {
+    "id": "image",
+    "label": "image",
+    "title": "图片",
+    "page": "image",
+    "width": 1200,
+    "height": 800,
+    "minWidth": 860,
+    "minHeight": 560,
+    "resizable": true,
+    "center": true,
+    "decorations": false,
+    "transparent": false,
+    "alwaysOnTop": false,
+    "skipTaskbar": false,
+    "injectTheme": true
+  },
+  {
     "id": "music",
     "label": "music",
     "title": "乐",

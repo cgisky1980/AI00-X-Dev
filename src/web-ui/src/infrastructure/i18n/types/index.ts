@@ -49,7 +49,8 @@ export type I18nNamespace =
   | 'scenes/dsh'
   | 'scenes/credits'
   | 'community'
-  | 'translate';
+  | 'translate'
+  | 'image-studio';
 
  
 export interface I18nConfig {

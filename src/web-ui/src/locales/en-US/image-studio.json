@@ -1,0 +1,30 @@
+{
+  "album": "Album",
+  "dropHint": "Drop to open",
+  "toolbar": {
+    "openFolder": "Open folder",
+    "openFile": "Open image",
+    "previous": "Previous",
+    "next": "Next",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit to window",
+    "actualSize": "Actual size (100%)",
+    "rotateLeft": "Rotate left",
+    "rotateRight": "Rotate right",
+    "flipHorizontal": "Flip horizontal",
+    "flipVertical": "Flip vertical",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen"
+  },
+  "viewer": {
+    "loading": "Loading…",
+    "loadFailed": "Unable to display this image"
+  },
+  "empty": {
+    "title": "No images in your album yet",
+    "description": "Open a folder, or drop images here to view them",
+    "openFolder": "Open folder",
+    "openFile": "Open image"
+  }
+}

@@ -552,7 +552,8 @@
       "code": "CODE",
       "task": "TASK",
       "music": "MUSIC",
-      "wallpaper": "WALL"
+      "wallpaper": "WALL",
+      "image": "IMAGE"
     },
     "wallpaper": {
       "newDesign": "New Design",
@@ -709,6 +710,7 @@
       "workbench": "Workbench",
       "community": "Community",
       "music": "Music",
+      "image": "Image",
       "settings": "Settings",
       "system-manager": "System Manager"
     }

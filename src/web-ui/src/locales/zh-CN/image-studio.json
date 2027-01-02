@@ -1,0 +1,30 @@
+{
+  "album": "相册",
+  "dropHint": "松开以打开",
+  "toolbar": {
+    "openFolder": "打开文件夹",
+    "openFile": "打开图片",
+    "previous": "上一张",
+    "next": "下一张",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "fit": "适应窗口",
+    "actualSize": "实际大小 (100%)",
+    "rotateLeft": "向左旋转",
+    "rotateRight": "向右旋转",
+    "flipHorizontal": "水平翻转",
+    "flipVertical": "垂直翻转",
+    "fullscreen": "全屏",
+    "exitFullscreen": "退出全屏"
+  },
+  "viewer": {
+    "loading": "正在加载…",
+    "loadFailed": "无法显示这张图片"
+  },
+  "empty": {
+    "title": "相册里还没有图片",
+    "description": "打开一个文件夹，或把图片拖到这里查看",
+    "openFolder": "打开文件夹",
+    "openFile": "打开图片"
+  }
+}

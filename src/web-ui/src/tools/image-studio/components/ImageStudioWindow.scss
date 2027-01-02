@@ -1,0 +1,270 @@
+// 内置看图系统「图片」独立窗口页面
+.ai00-image-studio {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--color-bg-base);
+  color: var(--color-text-primary);
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: var(--size-gap-2);
+    height: var(--size-gap-12);
+    padding: 0 var(--size-gap-3);
+    background-color: var(--color-bg-card);
+    border-bottom: var(--style-stroke-width, 1px) solid var(--border-subtle);
+  }
+
+  &__group {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: var(--size-gap-1);
+  }
+
+  &__spacer {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__counter {
+    min-width: var(--size-gap-12);
+    text-align: center;
+    font-family: var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+  }
+
+  &__zoom {
+    min-width: var(--size-gap-12);
+    padding: var(--size-gap-1) var(--size-gap-2);
+    border: var(--style-stroke-width, 1px) solid transparent;
+    border-radius: var(--size-radius-sm);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-family: var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      color: var(--color-text-primary);
+      background-color: color-mix(in oklab, var(--color-accent-500) 12%, transparent);
+    }
+
+    &:focus-visible {
+      outline: var(--style-stroke-width, 1px) solid var(--color-accent-500);
+      outline-offset: -1px;
+    }
+
+    &:disabled {
+      color: var(--color-text-disabled);
+      cursor: default;
+    }
+  }
+
+  &__folder {
+    display: flex;
+    align-items: center;
+    flex-shrink: 1;
+    gap: var(--size-gap-1);
+    max-width: 240px;
+    min-width: 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background-color: var(--color-bg-sunken);
+  }
+
+  &__stage-message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--size-gap-2);
+    width: 100%;
+    height: 100%;
+    padding: var(--size-gap-6);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    text-align: center;
+
+    &--error {
+      color: var(--color-error);
+    }
+  }
+
+  &__spinner {
+    width: var(--size-gap-6);
+    height: var(--size-gap-6);
+    border: 2px solid var(--border-base);
+    border-top-color: var(--color-accent-500);
+    border-radius: var(--size-radius-full);
+    animation: ai00-image-studio-spin 0.8s linear infinite;
+  }
+
+  &__empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--size-gap-3);
+    padding: var(--size-gap-8);
+    text-align: center;
+    color: var(--color-text-muted);
+
+    h2 {
+      margin: 0;
+      font-size: var(--font-size-lg);
+      font-weight: 600;
+      color: var(--color-text-primary);
+    }
+
+    p {
+      margin: 0;
+      max-width: 420px;
+      font-size: var(--font-size-sm);
+    }
+  }
+
+  &__empty-actions {
+    display: flex;
+    gap: var(--size-gap-2);
+    margin-top: var(--size-gap-2);
+  }
+
+  &__drop {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--color-accent-500);
+    background-color: color-mix(in oklab, var(--color-accent-500) 18%, transparent);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-base);
+    pointer-events: none;
+  }
+
+  &__filmstrip {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: var(--size-gap-2);
+    height: calc(var(--size-gap-16) + var(--size-gap-4));
+    padding: var(--size-gap-2) var(--size-gap-3);
+    overflow-x: auto;
+    overflow-y: hidden;
+    background-color: var(--color-bg-card);
+    border-top: var(--style-stroke-width, 1px) solid var(--border-subtle);
+  }
+
+  &__thumb {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: var(--size-gap-12);
+    height: var(--size-gap-12);
+    padding: 0;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: var(--size-radius-sm);
+    background-color: var(--color-bg-sunken);
+    cursor: pointer;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    &:hover {
+      border-color: var(--border-medium);
+    }
+
+    &.is-active {
+      border-color: var(--color-accent-500);
+    }
+
+    &:focus-visible {
+      outline: var(--style-stroke-width, 1px) solid var(--color-accent-500);
+      outline-offset: 1px;
+    }
+  }
+
+  &__status {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: var(--size-gap-3);
+    height: var(--size-gap-8);
+    padding: 0 var(--size-gap-3);
+    background-color: var(--color-bg-card);
+    border-top: var(--style-stroke-width, 1px) solid var(--border-subtle);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+  }
+
+  &__status-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--color-text-secondary);
+  }
+
+  &__status-meta {
+    flex-shrink: 0;
+    font-family: var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__status-spacer {
+    flex: 1;
+  }
+}
+
+// 全屏沉浸：隐藏窗口标题栏、工具条与胶片带（Esc / F 退出）
+body.ai00-image-fullscreen {
+  .app-window-titlebar {
+    display: none;
+  }
+
+  .ai00-image-studio__toolbar,
+  .ai00-image-studio__filmstrip {
+    display: none;
+  }
+
+  .ai00-image-studio__status {
+    height: var(--size-gap-6);
+    border-top-color: transparent;
+    background-color: color-mix(in oklab, var(--color-bg-base) 55%, transparent);
+  }
+}
+
+@keyframes ai00-image-studio-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

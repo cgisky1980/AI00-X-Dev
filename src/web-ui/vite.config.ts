@@ -165,6 +165,7 @@ export default defineConfig(({ mode, command }) => {
         community: path.resolve(__dirname, 'community.html'),
         settings: path.resolve(__dirname, 'settings.html'),
         music: path.resolve(__dirname, 'music.html'),
+        image: path.resolve(__dirname, 'image.html'),
         workbench: path.resolve(__dirname, 'workbench.html'),
         browser: path.resolve(__dirname, 'browser.html'),
         'system-manager': path.resolve(__dirname, 'system-manager.html'),

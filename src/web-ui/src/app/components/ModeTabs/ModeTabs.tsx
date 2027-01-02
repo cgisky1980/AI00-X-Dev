@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { Code, Paintbrush, CheckSquare, Music } from 'lucide-react';
+import { Code, Paintbrush, CheckSquare, Music, Image as ImageIcon } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
 import { useModeStore, type AppMode } from '../../stores/modeStore';
 import { useSceneStore } from '../../stores/sceneStore';
@@ -25,6 +25,11 @@ const MODES: { id: AppMode; Icon: typeof Code; iconSize: number }[] = [
   { id: 'code', Icon: Code, iconSize: 14 },
   { id: 'music', Icon: Music, iconSize: 14 },
   { id: 'wallpaper', Icon: Paintbrush, iconSize: 14 },
+];
+
+/** 独立窗口快捷入口（不切换主窗口模式，只开窗）。 */
+const WINDOW_SHORTCUTS: { id: 'image'; Icon: typeof Code; iconSize: number; labelKey: string }[] = [
+  { id: 'image', Icon: ImageIcon, iconSize: 14, labelKey: 'nav.modes.image' },
 ];
 
 const ModeTabs: React.FC = () => {
@@ -86,6 +91,21 @@ const ModeTabs: React.FC = () => {
         >
           <Icon size={iconSize} />
           <span>{t(`nav.modes.${id}`)}</span>
+        </button>
+      ))}
+      {WINDOW_SHORTCUTS.map(({ id, Icon, iconSize, labelKey }) => (
+        <button
+          key={id}
+          type="button"
+          className="ai00-x-mode-tab"
+          onClick={() => {
+            WindowAPI.open(id).catch((e) => {
+              log.error(`Failed to open ${id} window`, e);
+            });
+          }}
+        >
+          <Icon size={iconSize} />
+          <span>{t(labelKey)}</span>
         </button>
       ))}
     </div>
