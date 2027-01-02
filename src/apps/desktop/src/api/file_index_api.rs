@@ -6,6 +6,7 @@
 //! 事件：`fb://index-progress`（`FbIndexProgressEvent`）
 
 use ai00_x_core::infrastructure::PathManager;
+use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -65,7 +66,7 @@ pub struct FbIndexStartRequest {
     pub roots: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FbIndexSearchRequest {
     pub query: String,
@@ -75,6 +76,91 @@ pub struct FbIndexSearchRequest {
     pub offset: Option<u32>,
     #[serde(default)]
     pub extensions: Option<Vec<String>>,
+    #[serde(default)]
+    pub min_size: Option<u64>,
+    #[serde(default)]
+    pub max_size: Option<u64>,
+    #[serde(default)]
+    pub modified_after_ms: Option<i64>,
+    #[serde(default)]
+    pub modified_before_ms: Option<i64>,
+    /// `file` / `folder`（空或未知值不过滤）。
+    #[serde(default)]
+    pub kind: Option<String>,
+}
+
+struct IndexQuery {
+    clauses: String,
+    values: Vec<SqlValue>,
+}
+
+/// 把搜索请求编译成 SQL 条件（`?1..` 占位符与值一一对应）；无任何条件时返回 `None`。
+fn build_index_query(request: &FbIndexSearchRequest) -> Option<IndexQuery> {
+    let query = request.query.trim().to_lowercase();
+    let extensions: Vec<String> = request
+        .extensions
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .map(|ext| ext.trim().trim_start_matches('.').to_lowercase())
+        .filter(|ext| !ext.is_empty())
+        .collect();
+    let kind = request
+        .kind
+        .as_deref()
+        .map(|value| value.trim().to_lowercase())
+        .filter(|value| !value.is_empty());
+    let has_filters = !extensions.is_empty()
+        || request.min_size.is_some()
+        || request.max_size.is_some()
+        || request.modified_after_ms.is_some()
+        || request.modified_before_ms.is_some()
+        || kind.is_some();
+    if query.is_empty() && !has_filters {
+        return None;
+    }
+    let mut clauses: Vec<String> = Vec::new();
+    let mut values: Vec<SqlValue> = Vec::new();
+    if !query.is_empty() {
+        values.push(SqlValue::Text(format!("%{}%", escape_like(&query))));
+        clauses.push(format!("name_lower LIKE ?{} ESCAPE '\\'", values.len()));
+    }
+    if !extensions.is_empty() {
+        let mut ext_clauses = Vec::new();
+        for ext in &extensions {
+            values.push(SqlValue::Text(format!("%.{}", escape_like(ext))));
+            ext_clauses.push(format!("name_lower LIKE ?{} ESCAPE '\\'", values.len()));
+        }
+        clauses.push(format!("({})", ext_clauses.join(" OR ")));
+    }
+    if request.min_size.is_some() || request.max_size.is_some() {
+        clauses.push("is_dir = 0".to_string());
+        if let Some(min) = request.min_size {
+            values.push(SqlValue::Integer(i64::try_from(min).unwrap_or(i64::MAX)));
+            clauses.push(format!("size >= ?{}", values.len()));
+        }
+        if let Some(max) = request.max_size {
+            values.push(SqlValue::Integer(i64::try_from(max).unwrap_or(i64::MAX)));
+            clauses.push(format!("size <= ?{}", values.len()));
+        }
+    }
+    if let Some(after) = request.modified_after_ms {
+        values.push(SqlValue::Integer(after));
+        clauses.push(format!("modified_ms >= ?{}", values.len()));
+    }
+    if let Some(before) = request.modified_before_ms {
+        values.push(SqlValue::Integer(before));
+        clauses.push(format!("modified_ms <= ?{}", values.len()));
+    }
+    match kind.as_deref() {
+        Some("folder") | Some("dir") | Some("directory") => clauses.push("is_dir = 1".to_string()),
+        Some("file") => clauses.push("is_dir = 0".to_string()),
+        _ => {}
+    }
+    Some(IndexQuery {
+        clauses: clauses.join(" AND "),
+        values,
+    })
 }
 
 struct IndexRuntime {
@@ -455,36 +541,20 @@ pub async fn fb_index_search(
     path_manager: tauri::State<'_, Arc<PathManager>>,
     request: FbIndexSearchRequest,
 ) -> Result<FbIndexSearchResponse, String> {
-    let query = request.query.trim().to_lowercase();
-    if query.is_empty() {
+    let Some(built) = build_index_query(&request) else {
         return Ok(FbIndexSearchResponse {
             results: Vec::new(),
             total: 0,
         });
-    }
+    };
     let limit = request.limit.unwrap_or(100).clamp(1, 500);
     let offset = request.offset.unwrap_or(0).min(1_000_000);
-    let extensions: Vec<String> = request
-        .extensions
-        .unwrap_or_default()
-        .into_iter()
-        .map(|ext| ext.trim().trim_start_matches('.').to_lowercase())
-        .filter(|ext| !ext.is_empty())
-        .collect();
     let pm = path_manager.inner().clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let conn = open_db(&pm)?;
-        let mut clauses = String::from("name_lower LIKE ?1 ESCAPE '\\'");
-        let mut values: Vec<String> = vec![format!("%{}%", escape_like(&query))];
-        if !extensions.is_empty() {
-            let mut ext_clauses = Vec::new();
-            for ext in &extensions {
-                values.push(format!("%.{}", escape_like(ext)));
-                ext_clauses.push(format!("name_lower LIKE ?{} ESCAPE '\\'", values.len()));
-            }
-            clauses.push_str(&format!(" AND ({})", ext_clauses.join(" OR ")));
-        }
+        let clauses = built.clauses;
+        let values = built.values;
         let total: u64 = conn
             .query_row(
                 &format!("SELECT COUNT(*) FROM files WHERE {clauses}"),
@@ -537,5 +607,31 @@ mod tests {
         assert!(is_excluded_dir("$RECYCLE.BIN"));
         assert!(is_excluded_dir("Program Files (x86)"));
         assert!(!is_excluded_dir("Projects"));
+    }
+
+    #[test]
+    fn build_query_applies_filters_without_text() {
+        let request = FbIndexSearchRequest {
+            query: "   ".into(),
+            extensions: Some(vec!["MD".into(), ".txt".into()]),
+            min_size: Some(1024),
+            max_size: Some(4096),
+            modified_after_ms: Some(1000),
+            modified_before_ms: Some(2000),
+            kind: Some("file".into()),
+            ..Default::default()
+        };
+        let built = build_index_query(&request).expect("filters should produce a query");
+        assert!(built.clauses.contains("is_dir = 0"));
+        assert!(built.clauses.contains("size >= ?3"));
+        assert!(built.clauses.contains("size <= ?4"));
+        assert!(built.clauses.contains("modified_ms >= ?5"));
+        assert!(built.clauses.contains("modified_ms <= ?6"));
+        assert_eq!(built.values.len(), 6);
+        let empty = FbIndexSearchRequest {
+            query: "   ".into(),
+            ..Default::default()
+        };
+        assert!(build_index_query(&empty).is_none());
     }
 }

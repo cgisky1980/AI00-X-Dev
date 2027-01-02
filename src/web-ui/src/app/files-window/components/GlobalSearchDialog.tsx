@@ -17,6 +17,170 @@ import type { FbIndexEntry, FbIndexStatus } from '../types';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const RESULT_LIMIT = 100;
+const HISTORY_KEY = 'ai00x.filesWindow.searchHistory';
+const HISTORY_LIMIT = 10;
+
+function loadHistory(): string[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string').slice(0, HISTORY_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(list: string[]): void {
+  try {
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+  } catch {
+    // 忽略本地存储写入失败
+  }
+}
+
+interface ParsedIndexQuery {
+  text: string;
+  extensions?: string[];
+  minSize?: number;
+  maxSize?: number;
+  modifiedAfterMs?: number;
+  modifiedBeforeMs?: number;
+  kind?: 'file' | 'folder';
+  hasFilter: boolean;
+}
+
+const SIZE_UNITS: Record<string, number> = {
+  b: 1,
+  kb: 1024,
+  mb: 1024 ** 2,
+  gb: 1024 ** 3,
+  tb: 1024 ** 4,
+};
+
+function parseSizeValue(raw: string): number | null {
+  const match = /^(\d+(?:\.\d+)?)(b|kb|mb|gb|tb)?$/i.exec(raw.trim());
+  if (!match) return null;
+  const value = Number(match[1]);
+  const unit = (match[2] ?? 'b').toLowerCase();
+  if (!Number.isFinite(value)) return null;
+  return Math.round(value * (SIZE_UNITS[unit] ?? 1));
+}
+
+function parseDurationMs(raw: string): number | null {
+  const match = /^(\d+)(m|h|d|w)$/i.exec(raw.trim());
+  if (!match) return null;
+  const value = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const multiplier =
+    unit === 'm'
+      ? 60_000
+      : unit === 'h'
+        ? 3_600_000
+        : unit === 'd'
+          ? 86_400_000
+          : 7 * 86_400_000;
+  return value * multiplier;
+}
+
+/** 解析搜索语法子集：`ext:md,jpg` `size:>1mb` `size:100kb..1mb` `dm:7d` `dm:<30d` `type:file|folder`，其余词作为名称关键字。 */
+function parseIndexQuery(raw: string): ParsedIndexQuery {
+  const words: string[] = [];
+  const extensions: string[] = [];
+  let minSize: number | undefined;
+  let maxSize: number | undefined;
+  let modifiedAfterMs: number | undefined;
+  let modifiedBeforeMs: number | undefined;
+  let kind: 'file' | 'folder' | undefined;
+  let hasFilter = false;
+  const now = Date.now();
+  for (const token of raw.trim().split(/\s+/).filter(Boolean)) {
+    const lower = token.toLowerCase();
+    if (lower.startsWith('ext:')) {
+      const list = token
+        .slice(4)
+        .split(',')
+        .map((value) => value.trim().replace(/^\./, '').toLowerCase())
+        .filter(Boolean);
+      if (list.length > 0) {
+        extensions.push(...list);
+        hasFilter = true;
+        continue;
+      }
+      words.push(token);
+      continue;
+    }
+    if (lower.startsWith('size:')) {
+      const value = token.slice(5);
+      const range = value.split('..');
+      if (range.length === 2) {
+        const lo = parseSizeValue(range[0]);
+        const hi = parseSizeValue(range[1]);
+        if (lo != null || hi != null) {
+          if (lo != null) minSize = lo;
+          if (hi != null) maxSize = hi;
+          hasFilter = true;
+          continue;
+        }
+      }
+      const cmp = /^(>=|<=|>|<|=)?(.+)$/.exec(value);
+      const amount = cmp ? parseSizeValue(cmp[2]) : null;
+      if (cmp && amount != null) {
+        const op = cmp[1] ?? '>=';
+        if (op === '>') minSize = amount + 1;
+        else if (op === '>=') minSize = amount;
+        else if (op === '<') maxSize = Math.max(0, amount - 1);
+        else if (op === '<=') maxSize = amount;
+        else {
+          minSize = amount;
+          maxSize = amount;
+        }
+        hasFilter = true;
+        continue;
+      }
+      words.push(token);
+      continue;
+    }
+    if (lower.startsWith('dm:')) {
+      const value = token.slice(3);
+      const before = value.startsWith('<');
+      const span = parseDurationMs(before || value.startsWith('>') ? value.slice(1) : value);
+      if (span != null) {
+        if (before) modifiedBeforeMs = now - span;
+        else modifiedAfterMs = now - span;
+        hasFilter = true;
+        continue;
+      }
+      words.push(token);
+      continue;
+    }
+    if (lower.startsWith('type:')) {
+      const value = lower.slice(5);
+      if (value === 'file') {
+        kind = 'file';
+        hasFilter = true;
+        continue;
+      }
+      if (value === 'folder' || value === 'dir' || value === 'directory') {
+        kind = 'folder';
+        hasFilter = true;
+        continue;
+      }
+      words.push(token);
+      continue;
+    }
+    words.push(token);
+  }
+  const result: ParsedIndexQuery = { text: words.join(' ').trim(), hasFilter };
+  if (extensions.length > 0) result.extensions = Array.from(new Set(extensions));
+  if (minSize != null) result.minSize = minSize;
+  if (maxSize != null) result.maxSize = maxSize;
+  if (modifiedAfterMs != null) result.modifiedAfterMs = modifiedAfterMs;
+  if (modifiedBeforeMs != null) result.modifiedBeforeMs = modifiedBeforeMs;
+  if (kind) result.kind = kind;
+  return result;
+}
 
 function EntryIcon({ entry }: { entry: FbIndexEntry }) {
   if (entry.isDirectory) return <Folder size={16} className="fb-entry-icon fb-entry-icon--folder" />;
@@ -35,8 +199,25 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [history, setHistory] = useState<string[]>(() => loadHistory());
   const inputRef = useRef<HTMLInputElement>(null);
   const seqRef = useRef(0);
+
+  const rememberQuery = useCallback(
+    (term: string) => {
+      const trimmed = term.trim();
+      if (!trimmed) return;
+      const next = [trimmed, ...history.filter((item) => item !== trimmed)].slice(0, HISTORY_LIMIT);
+      setHistory(next);
+      saveHistory(next);
+    },
+    [history]
+  );
+
+  const clearHistory = useCallback(() => {
+    setHistory([]);
+    saveHistory([]);
+  }, []);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -79,9 +260,9 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   const runSearch = useCallback(async (term: string) => {
-    const trimmed = term.trim();
+    const parsed = parseIndexQuery(term);
     const seq = ++seqRef.current;
-    if (!trimmed) {
+    if (!parsed.text && !parsed.hasFilter) {
       setResults([]);
       setTotal(0);
       setSearched(false);
@@ -91,7 +272,16 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
     }
     setLoading(true);
     try {
-      const response = await fbApi.indexSearch({ query: trimmed, limit: RESULT_LIMIT });
+      const response = await fbApi.indexSearch({
+        query: parsed.text,
+        limit: RESULT_LIMIT,
+        ...(parsed.extensions ? { extensions: parsed.extensions } : {}),
+        ...(parsed.minSize != null ? { minSize: parsed.minSize } : {}),
+        ...(parsed.maxSize != null ? { maxSize: parsed.maxSize } : {}),
+        ...(parsed.modifiedAfterMs != null ? { modifiedAfterMs: parsed.modifiedAfterMs } : {}),
+        ...(parsed.modifiedBeforeMs != null ? { modifiedBeforeMs: parsed.modifiedBeforeMs } : {}),
+        ...(parsed.kind ? { kind: parsed.kind } : {}),
+      });
       if (seq !== seqRef.current) return;
       setResults(response.results);
       setTotal(response.total);
@@ -279,12 +469,40 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
             } else if (event.key === 'Enter') {
               event.preventDefault();
               const entry = results[activeIndex];
-              if (entry) openEntry(entry);
+              if (entry) {
+                rememberQuery(query);
+                openEntry(entry);
+              }
             }
           }}
         />
 
         {error && <p className="fb-dialog__error">{t('globalSearch.failed', { message: error })}</p>}
+
+        {!query.trim() && history.length > 0 && (
+          <div className="fb-gsearch__history">
+            <div className="fb-gsearch__history-head">
+              <span>{t('globalSearch.history')}</span>
+              <button type="button" className="fb-linkbtn" onClick={clearHistory}>
+                {t('globalSearch.clearHistory')}
+              </button>
+            </div>
+            <ul className="fb-gsearch__history-list">
+              {history.map((item) => (
+                <li key={item}>
+                  <button
+                    type="button"
+                    className="fb-gsearch__history-item"
+                    title={item}
+                    onClick={() => setQuery(item)}
+                  >
+                    {item}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {!hasIndex && !scanning && !query.trim() && (
           <p className="fb-dialog__hint">{t('globalSearch.noIndex')}</p>
@@ -316,7 +534,10 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
                   className="fb-gsearch__main"
                   title={entry.path}
                   onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => openEntry(entry)}
+                  onClick={() => {
+                    rememberQuery(query);
+                    openEntry(entry);
+                  }}
                 >
                   <span className="fb-gsearch__icon">
                     <EntryIcon entry={entry} />
@@ -332,7 +553,10 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
                     <button
                       type="button"
                       className="fb-btn fb-btn--small"
-                      onClick={() => locateEntry(entry)}
+                      onClick={() => {
+                        rememberQuery(query);
+                        locateEntry(entry);
+                      }}
                     >
                       {t('globalSearch.locate')}
                     </button>
@@ -347,6 +571,7 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
           <p className="fb-dialog__hint">{t('globalSearch.empty')}</p>
         )}
 
+        <p className="fb-dialog__hint">{t('globalSearch.syntaxHint')}</p>
         <p className="fb-dialog__hint fb-gsearch__foot">{t('globalSearch.hint')}</p>
       </div>
     </Modal>

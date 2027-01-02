@@ -91,8 +91,17 @@ export const fbApi = {
     invoke<void>('fb_index_start', { request: roots && roots.length > 0 ? { roots } : {} }),
   indexStop: () => invoke<boolean>('fb_index_stop'),
   indexClear: () => invoke<void>('fb_index_clear'),
-  indexSearch: (request: { query: string; limit?: number; offset?: number; extensions?: string[] }) =>
-    invoke<FbIndexSearchResponse>('fb_index_search', { request }),
+  indexSearch: (request: {
+    query: string;
+    limit?: number;
+    offset?: number;
+    extensions?: string[];
+    minSize?: number;
+    maxSize?: number;
+    modifiedAfterMs?: number;
+    modifiedBeforeMs?: number;
+    kind?: 'file' | 'folder';
+  }) => invoke<FbIndexSearchResponse>('fb_index_search', { request }),
   revealInExplorer: (path: string) =>
     invoke<void>('reveal_in_explorer', { request: { path } }),
   startWatch: (path: string, recursive = false) =>
