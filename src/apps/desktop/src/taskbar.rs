@@ -78,6 +78,8 @@ pub async fn dock_set_taskbar_hidden(hidden: bool) -> Result<bool, String> {
         .map_err(|error| format!("dock taskbar task failed: {error}"))?
 }
 
+#[cfg(windows)]
+pub(crate) use imp::active;
 #[cfg(target_os = "windows")]
 use imp::set_hidden;
 
@@ -255,6 +257,9 @@ mod imp {
     // ---- Win32 基础操作 ----
 
     unsafe fn is_taskbar_class(hwnd: HWND) -> bool {
+        if crate::dock_tray_host::is_host(hwnd) {
+            return false;
+        }
         let mut buffer = [0u16; 64];
         let len = GetClassNameW(hwnd, &mut buffer);
         if len <= 0 {
@@ -610,6 +615,7 @@ mod imp {
     }
 
     fn show_impl() {
+        crate::dock_tray_host::stop();
         let was_hidden = DESIRED_HIDDEN.swap(false, Ordering::SeqCst);
         let saved = read_saved_state();
         if !was_hidden && saved.is_none() {
@@ -638,6 +644,10 @@ mod imp {
         }
         release_guardian();
         log::info!("[taskbar] restored (was_hidden={was_hidden})");
+    }
+
+    pub(crate) fn active() -> bool {
+        DESIRED_HIDDEN.load(Ordering::SeqCst) && !winrust_topbar_present()
     }
 
     pub(super) fn set_hidden(hidden: bool) -> Result<bool, String> {

@@ -97,7 +97,7 @@ fn get_icon_base64_uncached(exe_path: &str) -> Option<String> {
 /// SAFETY: the caller must ensure `hicon` is a valid icon handle. All GDI
 /// handles acquired here (`GetIconInfo` bitmaps, DCs) are wrapped in RAII
 /// guards that release them on drop.
-unsafe fn hicon_to_base64(hicon: HICON) -> Option<String> {
+pub(crate) unsafe fn hicon_to_base64(hicon: HICON) -> Option<String> {
     let mut icon_info = std::mem::zeroed();
     if GetIconInfo(hicon, &mut icon_info).is_err() {
         return None;

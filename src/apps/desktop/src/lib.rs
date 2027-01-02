@@ -58,6 +58,8 @@ pub mod tray;
 pub use ai00_x_inference::runtime;
 pub mod chat_history_backup;
 pub mod control_center;
+#[cfg(windows)]
+mod dock_tray_host;
 pub mod profile_sync;
 pub mod quicklook;
 pub mod quote;
@@ -553,6 +555,7 @@ pub async fn run() {
             dock::dock_open_task_manager,
             taskbar::dock_set_taskbar_hidden,
             tray_bridge::tray_list_icons,
+            tray_bridge::tray_native_mode,
             tray_bridge::tray_trigger_icon,
             island_feed::island_feed_push,
             quicklook::quicklook_probe,

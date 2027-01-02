@@ -31,7 +31,7 @@ function TrayGlyph({ item }: { item: TrayIconInfo }) {
 
 const TRAY_REFRESH_MS = 30000
 
-export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange: (open: boolean) => void }> = ({ active, open, onOpenChange }) => {
+export const TrayIcons: React.FC<{ native: boolean; active: boolean; open: boolean; onOpenChange: (open: boolean) => void }> = ({ native, active, open, onOpenChange }) => {
   const [icons, setIcons] = useState<TrayIconInfo[]>([])
   const [all, setAll] = useState<TrayIconInfo[]>([])
   const [message, setMessage] = useState('')
@@ -75,17 +75,17 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
     let timer: number | undefined
     const loop = async () => {
       if (!document.hidden) await refresh()
-      if (!disposed) timer = window.setTimeout(() => void loop(), TRAY_REFRESH_MS)
+      if (!disposed) timer = window.setTimeout(() => void loop(), native ? 1000 : TRAY_REFRESH_MS)
     }
     void loop()
     return () => {
       disposed = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [active, open, refresh])
+  }, [active, open, refresh, native])
 
   const trigger = useCallback(
-    async (icon: TrayIconInfo, rightClick: boolean, button = toggleRef.current) => {
+    async (icon: TrayIconInfo, rightClick: boolean, button = toggleRef.current, action?: string) => {
       try {
         const rect = button?.getBoundingClientRect()
         const top = button?.closest('.ai-dock-drop')?.getBoundingClientRect().top
@@ -93,7 +93,8 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
         const anchor: [number, number] | undefined = rect && top !== undefined
           ? [Math.round((rect.left + rect.width / 2) * scale), Math.round((top - 8) * scale)]
           : undefined
-        await trayApi.trigger(icon.name, icon.isOverflow, rightClick, anchor)
+        await trayApi.trigger(icon, rightClick, anchor, action)
+        if (action) return
         window.setTimeout(() => {
           if (activeRef.current) void refresh()
         }, 700)
@@ -117,7 +118,7 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
           {message && <span role="status">{message}</span>}
           <div className="ai-dock-panel__list">
             {(all.length ? all : icons).map(icon => (
-              <div key={icon.name} className="ai-dock-panel__row">
+              <div key={icon.nativeId ?? icon.name} className="ai-dock-panel__row">
                 <button onClick={() => { onOpenChange(false); void trigger(icon, false) }}
                   onContextMenu={event => {
                     event.preventDefault()
@@ -139,12 +140,15 @@ export const TrayIcons: React.FC<{ active: boolean; open: boolean; onOpenChange:
         <div className="ai-dock__tray" role="group" aria-label="系统托盘">
           <TooltipProvider delayDuration={250}>
             {icons.map((icon) => (
-              <TooltipRoot key={icon.name}>
+              <TooltipRoot key={icon.nativeId ?? icon.name}>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
                     className="ai-dock__tray-btn"
                     aria-label={icon.name}
+                    onPointerEnter={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'enter') }}
+                    onPointerLeave={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'leave') }}
+                    onDoubleClick={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'double') }}
                     onClick={event => void trigger(icon, false, event.currentTarget)}
                     onContextMenu={event => {
                       event.preventDefault()

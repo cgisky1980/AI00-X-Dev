@@ -1,13 +1,17 @@
 import { invoke } from '@tauri-apps/api/core'
 
 export interface TrayIconInfo {
+  nativeId?: string | null
   name: string
   isOverflow: boolean
   icon?: string | null
 }
 
 export const trayApi = {
+  setNative: (enabled?: boolean) => invoke<boolean>('tray_native_mode', { enabled }),
   list: (includeOverflow = false) => invoke<TrayIconInfo[]>('tray_list_icons', { includeOverflow }),
-  trigger: (name: string, isOverflow: boolean, rightClick: boolean, anchor?: [number, number]) =>
-    invoke<void>('tray_trigger_icon', { name, isOverflow, rightClick, anchor }),
+  trigger: (item: TrayIconInfo, rightClick: boolean, anchor?: [number, number], action?: string) =>
+    invoke<void>('tray_trigger_icon', {
+      name: item.name, isOverflow: item.isOverflow, nativeId: item.nativeId, rightClick, anchor, action,
+    }),
 }

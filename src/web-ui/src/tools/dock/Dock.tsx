@@ -47,6 +47,7 @@ import { useI18n } from '@/infrastructure/i18n'
 import { refreshRegions } from '@/infrastructure/overlay'
 import { WindowAPI } from '@/infrastructure/windows/WindowAPI'
 import { DockClock, TrayIcons } from './DockTray'
+import { trayApi } from './trayApi'
 import { createLogger } from '@/shared/utils/logger'
 import {
   dockApi,
@@ -358,6 +359,21 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const [appearance, setAppearance] = useState<DockAppearance>(DOCK_DEFAULT_APPEARANCE)
   const [hideTaskbar, setHideTaskbar] = useState(true)
   const [taskbarActive, setTaskbarActive] = useState(false)
+  const [nativeTray, setNativeTray] = useState(false)
+  const [trayError, setTrayError] = useState('')
+  useEffect(() => {
+    if (!taskbarActive) {
+      setNativeTray(false)
+      return
+    }
+    let current = true
+    void trayApi.setNative().then(enabled => {
+      if (current) setNativeTray(enabled)
+    }).catch(error => {
+      if (current) setTrayError(String(error))
+    })
+    return () => { current = false }
+  }, [taskbarActive])
   const [resolvedPaths, setResolvedPaths] = useState<Record<string, string | null>>({})
   const [windows, setWindows] = useState<DockWindowItem[]>([])
   const [screenState, setScreenState] = useState<DockScreenState>({ fullscreen: false, maximized: false })
@@ -1100,7 +1116,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
 
           {/* 4 托盘和系统状态共享表面，只有程序图标可横向滚动 */}
           <div className={`ai-dock-drop ai-dock-drop--status${dropHit}`}>
-            <TrayIcons active={visible} open={panel === 'tray'} onOpenChange={open => changePanel(open ? 'tray' : null)} />
+            <TrayIcons native={nativeTray} active={visible} open={panel === 'tray'} onOpenChange={open => changePanel(open ? 'tray' : null)} />
             <span className="ai-dock__status-sep" aria-hidden="true" />
             <button
               type="button"
@@ -1255,6 +1271,16 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           {t('dock.taskbarSettings', { defaultValue: 'Taskbar settings' })}
         </ContextMenuItem>
         <ContextMenuSeparator />
+        {taskbarActive && (
+          <ContextMenuItem onSelect={() => {
+            setTrayError('')
+            void trayApi.setNative(!nativeTray).then(() => setNativeTray(!nativeTray))
+              .catch(error => setTrayError(String(error)))
+          }}>
+            {nativeTray ? '切回兼容托盘' : '启用原生托盘（试用）'}
+          </ContextMenuItem>
+        )}
+        {trayError && <ContextMenuItem disabled>{trayError}</ContextMenuItem>}
         <ContextMenuItem onSelect={handleRestoreTaskbar}>
           <PinOff aria-hidden="true" className="ai-dock__menu-icon" />
           {t('dock.restoreTaskbar', { defaultValue: 'Restore Windows taskbar' })}

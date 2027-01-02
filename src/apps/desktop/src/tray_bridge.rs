@@ -15,6 +15,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrayIconInfo {
+    pub native_id: Option<String>,
     /// UIA 暴露的托盘图标名称（通常是应用名/提示文本）。
     pub name: String,
     /// 是否位于「显示隐藏的图标」溢出区。
@@ -25,9 +26,39 @@ pub struct TrayIconInfo {
 /// 列出系统托盘图标（隐藏任务栏不可见时通过 0x0 区域桥接读取）。
 #[tauri::command]
 pub async fn tray_list_icons(include_overflow: Option<bool>) -> Result<Vec<TrayIconInfo>, String> {
+    #[cfg(windows)]
+    if let Some(mut list) = crate::dock_tray_host::list() {
+        list.retain(|item| include_overflow.unwrap_or(false) || !item.is_overflow);
+        return Ok(list);
+    }
     tokio::task::spawn_blocking(move || list_icons_impl(include_overflow.unwrap_or(false)))
         .await
         .map_err(|error| format!("tray list task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn tray_native_mode(
+    window: tauri::WebviewWindow,
+    enabled: Option<bool>,
+) -> Result<bool, String> {
+    if window.label() != "overlay" {
+        return Err("仅限任务栏".into());
+    }
+    #[cfg(windows)]
+    return tokio::task::spawn_blocking(move || {
+        let enabled =
+            enabled.unwrap_or_else(|| std::env::var("AI00_X_NATIVE_TRAY").as_deref() == Ok("1"));
+        if enabled {
+            crate::dock_tray_host::start()?;
+        } else {
+            crate::dock_tray_host::stop();
+        }
+        Ok(enabled)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    Err(format!("当前系统不支持原生托盘 {enabled:?}"))
 }
 
 /// 触发托盘图标点击（左键=调用默认动作；右键=弹出原生上下文菜单）。
@@ -38,6 +69,8 @@ pub async fn tray_trigger_icon(
     is_overflow: bool,
     right_click: Option<bool>,
     anchor: Option<[i32; 2]>,
+    native_id: Option<String>,
+    action: Option<String>,
 ) -> Result<(), String> {
     let right_click = right_click.unwrap_or(false);
     let anchor = anchor.and_then(|[x, y]| {
@@ -48,6 +81,18 @@ pub async fn tray_trigger_icon(
         }
         Some([origin.x + x, origin.y + y])
     });
+    #[cfg(windows)]
+    if let Some(id) = native_id {
+        if window.label() != "overlay" {
+            return Err("仅限任务栏".into());
+        }
+        return crate::dock_tray_host::activate(
+            &id,
+            right_click,
+            anchor.ok_or("无效的托盘位置")?,
+            action.as_deref(),
+        );
+    }
     tokio::task::spawn_blocking(move || trigger_icon_impl(&name, is_overflow, right_click, anchor))
         .await
         .map_err(|error| format!("tray trigger task failed: {error}"))?
@@ -72,7 +117,6 @@ mod win {
     use uiautomation::patterns::UIInvokePattern;
     use uiautomation::types::{ControlType, Handle, TreeScope};
     use uiautomation::{UIAutomation, UIElement};
-    use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
     use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn, HGDIOBJ};
     use windows::Win32::Graphics::Gdi::{
@@ -80,8 +124,8 @@ mod win {
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_APPS};
     use windows::Win32::UI::WindowsAndMessaging::{
-        AllowSetForegroundWindow, EnumChildWindows, EnumWindows, FindWindowW, GetClassNameW,
-        IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
+        AllowSetForegroundWindow, EnumChildWindows, EnumWindows, GetClassNameW, IsWindowVisible,
+        ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowRect, GetWindowThreadProcessId, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE,
@@ -135,8 +179,7 @@ mod win {
 
     fn taskbar_window() -> Option<HWND> {
         // SAFETY: 只查询顶层任务栏窗口句柄。
-        unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok() }
-            .filter(|hwnd| !hwnd.is_invalid())
+        crate::dock_tray_host::explorer().filter(|hwnd| !hwnd.is_invalid())
     }
 
     /// 枚举窗口下的 `DesktopWindowContentBridge` 子窗口（Win11 任务栏 XAML 内容桥）。
@@ -342,6 +385,7 @@ mod win {
                 continue;
             }
             items.push(TrayIconInfo {
+                native_id: None,
                 name,
                 is_overflow,
                 icon: None,
