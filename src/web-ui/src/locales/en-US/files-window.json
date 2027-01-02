@@ -30,7 +30,8 @@
     "renameFavorite": "Rename favorite",
     "newGroup": "New group",
     "ungrouped": "Ungrouped",
-    "home": "Home"
+    "home": "Home",
+    "resize": "Resize sidebar"
   },
   "places": {
     "home": "Home",

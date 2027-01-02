@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   previewVisible: true,
   previewWidth: 300,
   sidebarCollapsed: false,
+  sidebarWidth: 224,
   showTree: true,
   syncPanes: false,
   comparePanes: false,

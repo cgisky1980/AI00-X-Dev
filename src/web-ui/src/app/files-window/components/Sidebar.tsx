@@ -393,7 +393,12 @@ export function Sidebar() {
   }
 
   return (
-    <nav className="fb-sidebar" aria-label={t('title')} data-fb-region="sidebar">
+    <nav
+      className="fb-sidebar"
+      style={{ width: settings.sidebarWidth }}
+      aria-label={t('title')}
+      data-fb-region="sidebar"
+    >
       <div className="fb-sidebar__top">
         <div className="fb-sidebar__actions">
           <button
@@ -805,6 +810,27 @@ export function Sidebar() {
           </button>
         )}
       </div>
+      <div
+        className="fb-sidebar__resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('sidebar.resize')}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          const startX = event.clientX;
+          const startWidth = settings.sidebarWidth;
+          const onMove = (moveEvent: PointerEvent) => {
+            const next = Math.min(420, Math.max(160, startWidth + (moveEvent.clientX - startX)));
+            useFilesWindowStore.getState().updateSettings({ sidebarWidth: next });
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        }}
+      />
     </nav>
   );
 }

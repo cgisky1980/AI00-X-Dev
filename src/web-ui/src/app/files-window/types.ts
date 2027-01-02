@@ -69,6 +69,7 @@ export interface Settings {
   previewVisible: boolean;
   previewWidth: number;
   sidebarCollapsed: boolean;
+  sidebarWidth: number;
   showTree: boolean;
   syncPanes: boolean;
   comparePanes: boolean;

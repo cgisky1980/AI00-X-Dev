@@ -30,7 +30,8 @@
     "renameFavorite": "重命名收藏",
     "newGroup": "新建分组",
     "ungrouped": "未分组",
-    "home": "主页"
+    "home": "主页",
+    "resize": "调整侧栏宽度"
   },
   "places": {
     "home": "个人目录",
