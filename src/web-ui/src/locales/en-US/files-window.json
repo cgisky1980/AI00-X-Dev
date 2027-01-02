@@ -168,7 +168,27 @@
     "loading": "Loading…",
     "noSelection": "Select a file to preview",
     "previewHint": "Press Space for Quick Look",
-    "loadFailed": "Failed to read folder"
+    "loadFailed": "Failed to read folder",
+    "errorTitle": "Unable to read this folder",
+    "retry": "Retry",
+    "editPath": "Edit path",
+    "goHome": "Open Home",
+    "folderHint": "Drop files here, or create a folder or file; hidden items may be off.",
+    "showHidden": "Show hidden items",
+    "filterHint": "No items whose name contains \"{{filter}}\".",
+    "clearFilter": "Clear filter",
+    "photosHint": "Switch to Details view to see all files.",
+    "viewDetails": "Details view"
+  },
+  "tooltip": {
+    "type": "Type",
+    "size": "Size",
+    "modified": "Modified",
+    "created": "Created",
+    "location": "Location",
+    "archive": "Archive",
+    "image": "Image",
+    "symlink": "Symbolic link"
   },
   "preview": {
     "itemsSummary": "{{folders}} folders · {{files}} files",

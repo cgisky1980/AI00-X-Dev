@@ -168,7 +168,27 @@
     "loading": "正在读取…",
     "noSelection": "选择文件查看预览",
     "previewHint": "按空格快速查看",
-    "loadFailed": "读取目录失败"
+    "loadFailed": "读取目录失败",
+    "errorTitle": "无法读取此文件夹",
+    "retry": "重试",
+    "editPath": "编辑路径",
+    "goHome": "打开主页",
+    "folderHint": "拖入文件，或新建文件夹/文件；隐藏项目可能未显示。",
+    "showHidden": "显示隐藏项目",
+    "filterHint": "没有名称包含「{{filter}}」的项目。",
+    "clearFilter": "清除筛选",
+    "photosHint": "切换到详细信息视图可查看全部文件。",
+    "viewDetails": "详细信息视图"
+  },
+  "tooltip": {
+    "type": "类型",
+    "size": "大小",
+    "modified": "修改时间",
+    "created": "创建时间",
+    "location": "位置",
+    "archive": "压缩包",
+    "image": "图片",
+    "symlink": "符号链接"
   },
   "preview": {
     "itemsSummary": "{{folders}} 个文件夹 · {{files}} 个文件",

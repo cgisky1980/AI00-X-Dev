@@ -23,7 +23,7 @@ export function useDirectory(
 ): DirectoryState {
   const [entries, setEntries] = useState<FbEntry[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(path) && !isSpecialPath(path));
   const [error, setError] = useState<string | null>(null);
   const [localTick, setLocalTick] = useState(0);
   const refreshTick = useFilesWindowStore((state) => state.refreshTick);

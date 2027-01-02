@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, ChevronRight, File as FileIcon, FileArchive, Folder, Image as ImageIcon } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
@@ -87,7 +88,6 @@ function EntryIcon({ entry, size = 16 }: { entry: FbEntry; size?: number }) {
 
 interface TileProps {
   entry: FbEntry;
-  title: string;
   compare?: 'same' | 'different' | 'only';
   compareLabel?: string;
   git?: GitFileState;
@@ -107,7 +107,6 @@ interface TileProps {
 
 function Tile({
   entry,
-  title,
   compare,
   compareLabel,
   git,
@@ -132,7 +131,6 @@ function Tile({
       className={className}
       role="option"
       aria-selected={selected}
-      title={title}
       draggable
       data-fb-path={entry.path}
       data-fb-drop-target={entry.isDirectory ? entry.path : undefined}
@@ -243,6 +241,14 @@ export function FileView({
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(
     null
   );
+  const [hover, setHover] = useState<{
+    path: string;
+    left: number;
+    top: number;
+    below: boolean;
+  } | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
+  const hoverPathRef = useRef<string | null>(null);
   const typeBufferRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
   const isGrid = view === 'icons' || view === 'large' || view === 'photos';
   const large = view === 'large' || view === 'photos';
@@ -294,21 +300,60 @@ export function FileView({
     [effectiveWidths, onColumnResize]
   );
 
-  const tooltipOf = useCallback(
-    (entry: FbEntry) => {
-      const parts = [entry.name];
-      parts.push(
-        entry.isDirectory ? t('types.folder') : entry.extension ? entry.extension.toUpperCase() : t('types.file')
-      );
-      if (!entry.isDirectory) parts.push(formatBytes(entry.size));
-      parts.push(formatDate(entry.modifiedMs));
-      if (entry.isReadonly) parts.push(t('dialog.properties.readonly'));
-      if (entry.isHidden) parts.push(t('dialog.properties.hidden'));
-      parts.push(entry.path);
-      return parts.join(' · ');
+  const entryByPath = useMemo(() => new Map(entries.map((entry) => [entry.path, entry])), [entries]);
+
+  const clearHover = useCallback(() => {
+    if (hoverTimerRef.current != null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    hoverPathRef.current = null;
+    setHover(null);
+  }, []);
+
+  useEffect(() => clearHover, [clearHover, path, view]);
+
+  const handleHoverMove = useCallback(
+    (event: React.MouseEvent) => {
+      const target = (event.target as Element | null)?.closest('[data-fb-path]') as HTMLElement | null;
+      const hoveredPath = target?.getAttribute('data-fb-path') ?? null;
+      if (!hoveredPath || !target) {
+        if (hoverPathRef.current) clearHover();
+        return;
+      }
+      if (hoverPathRef.current === hoveredPath) return;
+      if (hoverTimerRef.current != null) window.clearTimeout(hoverTimerRef.current);
+      hoverPathRef.current = hoveredPath;
+      const rect = target.getBoundingClientRect();
+      hoverTimerRef.current = window.setTimeout(() => {
+        hoverTimerRef.current = null;
+        const entry = entryByPath.get(hoveredPath);
+        if (!entry) return;
+        const below = window.innerHeight - rect.bottom > 240;
+        const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - 360));
+        setHover({
+          path: hoveredPath,
+          left,
+          top: below ? rect.bottom + 8 : Math.max(8, rect.top - 8),
+          below,
+        });
+      }, 520);
     },
-    [t]
+    [clearHover, entryByPath]
   );
+
+  const hoverEntry = hover ? entryByPath.get(hover.path) ?? null : null;
+  const hoverKind = hoverEntry
+    ? hoverEntry.isDirectory
+      ? t('types.folder')
+      : isArchiveName(hoverEntry.name)
+        ? t('tooltip.archive')
+        : isImageName(hoverEntry.name)
+          ? t('tooltip.image')
+          : hoverEntry.extension
+            ? `${hoverEntry.extension.toUpperCase()} ${t('types.file')}`
+            : t('types.file')
+    : '';
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -548,7 +593,6 @@ export function FileView({
         className={`fb-row${selected ? ' is-selected' : ''}${cursor ? ' is-cursor' : ''}`}
         role="option"
         aria-selected={selected}
-        title={tooltipOf(entry)}
         draggable
         data-fb-path={entry.path}
         data-fb-drop-target={entry.isDirectory ? entry.path : undefined}
@@ -672,8 +716,16 @@ export function FileView({
         tabIndex={0}
         onKeyDown={handleKeyDown}
         onFocus={onFocusPane}
-        onContextMenu={handleScrollContextMenu}
+        onMouseOver={handleHoverMove}
+        onMouseLeave={clearHover}
+        onScroll={clearHover}
+        onDragStart={clearHover}
+        onContextMenu={(event) => {
+          clearHover();
+          handleScrollContextMenu(event);
+        }}
         onMouseDown={(event) => {
+          clearHover();
           if (event.button !== 0) return;
           const target = event.target as Element;
           if (target.closest('[data-fb-path]')) return;
@@ -745,7 +797,6 @@ export function FileView({
                     <Tile
                       key={entry.path}
                       entry={entry}
-                      title={tooltipOf(entry)}
                       compare={compareOf?.(entry)}
                       compareLabel={(() => {
                         const cmp = compareOf?.(entry);
@@ -847,6 +898,48 @@ export function FileView({
           />
         )}
       </div>
+      {hover &&
+        hoverEntry &&
+        createPortal(
+          <div
+            className="fb-hovertip"
+            role="tooltip"
+            style={{
+              left: hover.left,
+              top: hover.top,
+              transform: hover.below ? undefined : 'translateY(-100%)',
+            }}
+          >
+            <div className="fb-hovertip__head">
+              <EntryIcon entry={hoverEntry} size={18} />
+              <span className="fb-hovertip__name">{hoverEntry.name}</span>
+            </div>
+            <dl className="fb-hovertip__meta">
+              <dt>{t('tooltip.type')}</dt>
+              <dd>{hoverKind}</dd>
+              {!hoverEntry.isDirectory && (
+                <>
+                  <dt>{t('tooltip.size')}</dt>
+                  <dd className="fb-data">{formatBytes(hoverEntry.size)}</dd>
+                </>
+              )}
+              <dt>{t('tooltip.modified')}</dt>
+              <dd className="fb-data">{formatDate(hoverEntry.modifiedMs)}</dd>
+              <dt>{t('tooltip.created')}</dt>
+              <dd className="fb-data">{formatDate(hoverEntry.createdMs)}</dd>
+              <dt>{t('tooltip.location')}</dt>
+              <dd className="fb-hovertip__path">{hoverEntry.path}</dd>
+            </dl>
+            {(hoverEntry.isReadonly || hoverEntry.isHidden || hoverEntry.isSymlink) && (
+              <div className="fb-hovertip__flags">
+                {hoverEntry.isReadonly && <span>{t('dialog.properties.readonly')}</span>}
+                {hoverEntry.isHidden && <span>{t('dialog.properties.hidden')}</span>}
+                {hoverEntry.isSymlink && <span>{t('tooltip.symlink')}</span>}
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

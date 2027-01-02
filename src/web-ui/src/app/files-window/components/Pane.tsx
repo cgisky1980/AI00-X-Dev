@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@ai00-x/design-system/react';
 import {
+  AlertTriangle,
   ArrowDownUp,
   ArrowLeftRight,
   Check,
@@ -19,10 +20,12 @@ import {
   Eye,
   EyeOff,
   FilePlus,
+  FolderOpen,
   FolderPlus,
   GitCompare,
   Grid3X3,
   Image as ImageIcon,
+  ImageOff,
   LayoutGrid,
   List,
   PanelRight,
@@ -30,6 +33,7 @@ import {
   RefreshCw,
   Scissors,
   Search,
+  SearchX,
   Trash2,
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
@@ -1162,13 +1166,43 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
             <div className="fb-pane__main" data-fb-region="files">
               {directory.error ? (
                 <div className="fb-pane__state fb-pane__state--error" role="alert">
+                  <AlertTriangle size={28} className="fb-pane__state-icon" aria-hidden="true" />
+                  <strong className="fb-pane__state-title">{t('empty.errorTitle')}</strong>
                   <p>{t('toast.loadFailed', { message: directory.error })}</p>
-                  <button type="button" className="fb-linkbtn" onClick={directory.reload}>
-                    {t('commands.refresh')}
-                  </button>
+                  <code className="fb-pane__state-path">{path}</code>
+                  <div className="fb-pane__state-actions">
+                    <button
+                      type="button"
+                      className="fb-btn fb-btn--small fb-btn--primary"
+                      onClick={directory.reload}
+                    >
+                      {t('empty.retry')}
+                    </button>
+                    <button
+                      type="button"
+                      className="fb-btn fb-btn--small"
+                      onClick={() => addressFocusRef.current?.()}
+                    >
+                      {t('empty.editPath')}
+                    </button>
+                    <button
+                      type="button"
+                      className="fb-btn fb-btn--small"
+                      onClick={() => useFilesWindowStore.getState().navigate(tab.id, '')}
+                    >
+                      {t('empty.goHome')}
+                    </button>
+                  </div>
                 </div>
               ) : directory.loading && filteredEntries.length === 0 ? (
-                <div className="fb-pane__state">{t('empty.loading')}</div>
+                <div className="fb-pane__state fb-pane__state--loading" aria-busy="true">
+                  <div className="fb-pane__skeleton" aria-hidden="true">
+                    {Array.from({ length: 6 }).map((_, index) => (
+                      <span key={index} className="fb-pane__skeleton-row" />
+                    ))}
+                  </div>
+                  <p>{t('empty.loading')}</p>
+                </div>
               ) : view === 'columns' ? (
                 <ColumnsView
                   path={path}
@@ -1184,13 +1218,67 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
                   onDropOn={handleDropOn}
                 />
               ) : filteredEntries.length === 0 ? (
-                <div className="fb-pane__state">
-                  {view === 'photos' && directory.entries.length > 0
-                    ? t('empty.noPhotos')
-                    : filter
-                      ? t('empty.filter')
-                      : t('empty.folder')}
-                </div>
+                view === 'photos' && directory.entries.length > 0 ? (
+                  <div className="fb-pane__state">
+                    <ImageOff size={28} className="fb-pane__state-icon" aria-hidden="true" />
+                    <strong className="fb-pane__state-title">{t('empty.noPhotos')}</strong>
+                    <p>{t('empty.photosHint')}</p>
+                    <div className="fb-pane__state-actions">
+                      <button
+                        type="button"
+                        className="fb-btn fb-btn--small"
+                        onClick={() => updateView('details')}
+                      >
+                        {t('empty.viewDetails')}
+                      </button>
+                    </div>
+                  </div>
+                ) : filter ? (
+                  <div className="fb-pane__state">
+                    <SearchX size={28} className="fb-pane__state-icon" aria-hidden="true" />
+                    <strong className="fb-pane__state-title">{t('empty.filter')}</strong>
+                    <p>{t('empty.filterHint', { filter })}</p>
+                    <div className="fb-pane__state-actions">
+                      <button type="button" className="fb-btn fb-btn--small" onClick={() => setFilter('')}>
+                        {t('empty.clearFilter')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="fb-pane__state">
+                    <FolderOpen size={28} className="fb-pane__state-icon" aria-hidden="true" />
+                    <strong className="fb-pane__state-title">{t('empty.folder')}</strong>
+                    <p>{t('empty.folderHint')}</p>
+                    <div className="fb-pane__state-actions">
+                      <button
+                        type="button"
+                        className="fb-btn fb-btn--small fb-btn--primary"
+                        onClick={() => actions.beginNewFolder(path)}
+                      >
+                        {t('toolbar.newFolder')}
+                      </button>
+                      <button
+                        type="button"
+                        className="fb-btn fb-btn--small"
+                        onClick={() => actions.beginNewFile(path)}
+                      >
+                        {t('toolbar.newFile')}
+                      </button>
+                      <button type="button" className="fb-btn fb-btn--small" onClick={directory.reload}>
+                        {t('commands.refresh')}
+                      </button>
+                      {!settings.showHidden && (
+                        <button
+                          type="button"
+                          className="fb-btn fb-btn--small"
+                          onClick={() => actions.toggleHidden()}
+                        >
+                          {t('empty.showHidden')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
               ) : (
                 <FileView
                   path={path}
