@@ -2,7 +2,7 @@
  * FolderSidebar — 左侧目录栏：默认相册 / 收藏 / 最近 / 当前目录子文件夹。
  */
 import React from 'react';
-import { Folder, FolderOpen, History, Star, X } from 'lucide-react';
+import { Folder, FolderOpen, History, Library, Star, X } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import { useViewerStore } from '../store/viewerStore';
 import './FolderSidebar.scss';
@@ -11,11 +11,13 @@ export const FolderSidebar: React.FC = () => {
   const { t } = useI18n('image-studio');
   const folder = useViewerStore((s) => s.folder);
   const albumDir = useViewerStore((s) => s.albumDir);
+  const viewMode = useViewerStore((s) => s.viewMode);
   const folders = useViewerStore((s) => s.folders);
   const favorites = useViewerStore((s) => s.favorites);
   const recent = useViewerStore((s) => s.recent);
   const openAlbum = useViewerStore((s) => s.openAlbum);
   const openFolder = useViewerStore((s) => s.openFolder);
+  const setViewMode = useViewerStore((s) => s.setViewMode);
   const removeFavorite = useViewerStore((s) => s.removeFavorite);
 
   return (
@@ -24,9 +26,22 @@ export const FolderSidebar: React.FC = () => {
         <button
           type="button"
           className={`ai00-image-studio__side-item${
-            albumDir && folder === albumDir ? ' is-active' : ''
+            viewMode === 'library' ? ' is-active' : ''
           }`}
-          onClick={() => void openAlbum()}
+          onClick={() => setViewMode('library')}
+        >
+          <Library size={14} />
+          <span>{t('sidebar.library')}</span>
+        </button>
+        <button
+          type="button"
+          className={`ai00-image-studio__side-item${
+            viewMode !== 'library' && albumDir && folder === albumDir ? ' is-active' : ''
+          }`}
+          onClick={() => {
+            setViewMode('single');
+            void openAlbum();
+          }}
         >
           <FolderOpen size={14} />
           <span>{t('sidebar.album')}</span>
@@ -50,7 +65,10 @@ export const FolderSidebar: React.FC = () => {
                     folder === item.path ? ' is-active' : ''
                   }`}
                   title={item.path}
-                  onClick={() => void openFolder(item.path)}
+                  onClick={() => {
+                    setViewMode('single');
+                    void openFolder(item.path);
+                  }}
                 >
                   <Folder size={14} />
                   <span>{item.name}</span>
@@ -86,7 +104,10 @@ export const FolderSidebar: React.FC = () => {
                     folder === item.path ? ' is-active' : ''
                   }`}
                   title={item.path}
-                  onClick={() => void openFolder(item.path)}
+                  onClick={() => {
+                    setViewMode('single');
+                    void openFolder(item.path);
+                  }}
                 >
                   <History size={14} />
                   <span>{item.name}</span>
@@ -112,7 +133,10 @@ export const FolderSidebar: React.FC = () => {
                   type="button"
                   className="ai00-image-studio__side-item"
                   title={item.path}
-                  onClick={() => void openFolder(item.path)}
+                  onClick={() => {
+                    setViewMode('single');
+                    void openFolder(item.path);
+                  }}
                 >
                   <Folder size={14} />
                   <span>{item.name}</span>

@@ -46,8 +46,99 @@ export interface ImageMetadata {
   histogram: ImageHistogram | null;
 }
 
-/** 视图模式：单图查看 / 缩略图墙 / 多图对比。 */
-export type ViewMode = 'single' | 'grid' | 'compare';
+/** 视图模式：单图查看 / 缩略图墙 / 多图对比 / 图库检索。 */
+export type ViewMode = 'single' | 'grid' | 'compare' | 'library';
+
+/** 图库根目录。 */
+export interface LibraryRoot {
+  id: number;
+  path: string;
+  name: string;
+  enabled: boolean;
+  imageCount: number;
+  lastScanAt: number | null;
+}
+
+/** 图库中的图片条目。 */
+export interface LibraryImageItem {
+  id: number;
+  rootId: number;
+  path: string;
+  name: string;
+  ext: string;
+  size: number;
+  mtimeMs: number;
+  width: number | null;
+  height: number | null;
+  hasVector: boolean;
+}
+
+export interface LibraryQueryResult {
+  total: number;
+  items: LibraryImageItem[];
+}
+
+export interface LibraryQueryRequest {
+  rootId?: number | null;
+  text?: string | null;
+  ext?: string | null;
+  sort?: string | null;
+  dir?: string | null;
+  limit?: number | null;
+  offset?: number | null;
+}
+
+export type LibrarySearchMode = 'keyword' | 'semantic' | 'hybrid';
+
+export interface LibrarySearchRequest {
+  query?: string | null;
+  imagePath?: string | null;
+  rootId?: number | null;
+  ext?: string | null;
+  mode?: LibrarySearchMode | null;
+  limit?: number | null;
+}
+
+export interface LibrarySearchHit extends LibraryImageItem {
+  score: number;
+  matchedBy: 'keyword' | 'semantic' | 'hybrid';
+}
+
+export interface LibrarySearchResponse {
+  items: LibrarySearchHit[];
+  degraded: boolean;
+  message: string | null;
+}
+
+export interface VectorStatus {
+  space: string;
+  total: number;
+  indexed: number;
+  pending: number;
+  modelReady: boolean;
+}
+
+export interface ScanProgress {
+  rootId: number;
+  phase: 'scanning' | 'done' | 'cancelled' | 'error';
+  scanned: number;
+  added: number;
+  updated: number;
+  removed: number;
+  skipped: number;
+  currentDir: string | null;
+  error: string | null;
+}
+
+export interface VectorProgress {
+  phase: 'indexing' | 'done' | 'cancelled' | 'error';
+  total: number;
+  processed: number;
+  indexed: number;
+  failed: number;
+  current: string | null;
+  error: string | null;
+}
 
 export type SortKey = 'name' | 'modified' | 'size' | 'type';
 export type SortDir = 'asc' | 'desc';

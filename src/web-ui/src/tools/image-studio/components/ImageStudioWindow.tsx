@@ -20,6 +20,7 @@ import {
   Info,
   Keyboard,
   LayoutGrid,
+  Library,
   Maximize,
   Maximize2,
   Minimize2,
@@ -40,6 +41,7 @@ import { Breadcrumb } from './Breadcrumb';
 import { CompareView } from './CompareView';
 import { FolderSidebar } from './FolderSidebar';
 import { InfoPanel } from './InfoPanel';
+import { LibraryView } from './LibraryView';
 import { ThumbnailGrid } from './ThumbnailGrid';
 import { ViewerCore } from './ViewerCore';
 import './ImageStudioWindow.scss';
@@ -103,6 +105,7 @@ export const ImageStudioWindow: React.FC = () => {
   const hasImages = images.length > 0;
   const isSingle = viewMode === 'single';
   const isCompare = viewMode === 'compare';
+  const isLibrary = viewMode === 'library';
   const zoomPercent = Math.round(displayZoom * 100);
   const isFavorite = Boolean(folder) && favorites.some((item) => item.path === folder);
 
@@ -502,6 +505,16 @@ export const ImageStudioWindow: React.FC = () => {
           <IconButton
             variant="ghost"
             size="small"
+            tooltip={t('toolbar.viewLibrary')}
+            className={`ai00-image-studio__toggle${isLibrary ? ' is-active' : ''}`}
+            aria-pressed={isLibrary}
+            onClick={() => useViewerStore.getState().setViewMode('library')}
+          >
+            <Library size={16} />
+          </IconButton>
+          <IconButton
+            variant="ghost"
+            size="small"
             tooltip={isFavorite ? t('toolbar.favoriteRemove') : t('toolbar.favoriteAdd')}
             className={`ai00-image-studio__toggle${isFavorite ? ' is-active' : ''}`}
             disabled={!folder}
@@ -545,7 +558,9 @@ export const ImageStudioWindow: React.FC = () => {
 
         <div className="ai00-image-studio__main">
           <div className="ai00-image-studio__stage">
-            {loading ? (
+            {isLibrary ? (
+              <LibraryView />
+            ) : loading ? (
               <div className="ai00-image-studio__stage-message">
                 <div className="ai00-image-studio__spinner" />
                 <span>{t('viewer.loading')}</span>
@@ -600,7 +615,7 @@ export const ImageStudioWindow: React.FC = () => {
           )}
         </div>
 
-        {infoPanelOpen && <InfoPanel />}
+        {infoPanelOpen && !isLibrary && <InfoPanel />}
       </div>
 
       <footer className="ai00-image-studio__status">

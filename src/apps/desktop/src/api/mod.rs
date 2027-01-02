@@ -19,6 +19,7 @@ pub mod gesture_api;
 pub mod gesture_templates;
 pub mod git_api;
 pub mod i18n_api;
+pub mod image_library_api;
 pub mod image_studio_api;
 pub mod island_images;
 pub mod island_launch_api;

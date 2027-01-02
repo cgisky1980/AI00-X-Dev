@@ -143,8 +143,8 @@ fn list_folder(dir: &Path) -> Result<ImageFolderListing, String> {
             modified_ms: modified_ms_of(&meta),
         });
     }
-    images.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    folders.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    images.sort_by_key(|item| item.name.to_lowercase());
+    folders.sort_by_key(|item| item.name.to_lowercase());
     let name = canonical
         .file_name()
         .and_then(|n| n.to_str())
@@ -261,15 +261,20 @@ fn compute_histogram(img: &image::DynamicImage) -> (ImageHistogram, [u8; 3]) {
         sum_b += u64::from(b);
         count += 1;
     }
-    let average = if count > 0 {
-        [
-            u8::try_from(sum_r / count).unwrap_or(u8::MAX),
-            u8::try_from(sum_g / count).unwrap_or(u8::MAX),
-            u8::try_from(sum_b / count).unwrap_or(u8::MAX),
-        ]
-    } else {
-        [0, 0, 0]
-    };
+    let average = [
+        sum_r
+            .checked_div(count)
+            .and_then(|v| u8::try_from(v).ok())
+            .unwrap_or(0),
+        sum_g
+            .checked_div(count)
+            .and_then(|v| u8::try_from(v).ok())
+            .unwrap_or(0),
+        sum_b
+            .checked_div(count)
+            .and_then(|v| u8::try_from(v).ok())
+            .unwrap_or(0),
+    ];
     (
         ImageHistogram {
             red,

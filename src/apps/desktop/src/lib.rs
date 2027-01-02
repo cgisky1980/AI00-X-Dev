@@ -921,6 +921,18 @@ pub async fn run() {
             api::image_studio_api::image_studio_open_path,
             api::image_studio_api::image_studio_thumb,
             api::image_studio_api::image_studio_metadata,
+            // Image Library API (index, search, vector retrieval)
+            api::image_library_api::image_library_roots,
+            api::image_library_api::image_library_add_root,
+            api::image_library_api::image_library_remove_root,
+            api::image_library_api::image_library_list_drives,
+            api::image_library_api::image_library_scan,
+            api::image_library_api::image_library_cancel_scan,
+            api::image_library_api::image_library_query,
+            api::image_library_api::image_library_search,
+            api::image_library_api::image_library_index_vectors,
+            api::image_library_api::image_library_cancel_vectors,
+            api::image_library_api::image_library_vector_status,
             // Archive API (zip/tar/tar.gz/gz)
             api::archive_api::archive_list,
             api::archive_api::archive_extract_start,

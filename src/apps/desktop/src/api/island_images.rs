@@ -17,8 +17,9 @@ use tokio::{
 };
 use uuid::Uuid;
 
-const SPACE: &str = "gemma2:031f0d4b:UD-Q4_K_XL:mmproj-Q8_0:ai00-engine:mean:768:png480:v1";
-const DIM: usize = 768;
+pub(crate) const SPACE: &str =
+    "gemma2:031f0d4b:UD-Q4_K_XL:mmproj-Q8_0:ai00-engine:mean:768:png480:v1";
+pub(crate) const DIM: usize = 768;
 const MODEL: &str = "embeddinggemma-2-UD-Q4_K_XL.gguf";
 const PROJ: &str = "mmproj-Q8_0.gguf";
 struct RunningEncoder {
@@ -127,6 +128,15 @@ pub(crate) async fn encode_text(text: String, document: bool) -> Result<Vec<f32>
     let exe = crate::llama_server_manager::find_engine_exe()
         .ok_or_else(|| "未找到自研推理引擎 ai00-engine".to_string())?;
     encode_input(dir, exe, text, None, false, document).await
+}
+
+/// 供图库向量索引复用：编码一张 PNG（最长边 ≤480）图片。
+/// 与截图索引共用同一 `ai00-engine embed` 进程、模型校验与互斥队列。
+pub(crate) async fn encode_image_png(data: String) -> Result<Vec<f32>, String> {
+    let dir = crate::embedding::get_embedding_dir().join("embeddinggemma-2-031f0d4b");
+    let exe = crate::llama_server_manager::find_engine_exe()
+        .ok_or_else(|| "未找到自研推理引擎 ai00-engine".to_string())?;
+    encode_input(dir, exe, String::new(), Some(data), true, false).await
 }
 
 async fn encode_input(
