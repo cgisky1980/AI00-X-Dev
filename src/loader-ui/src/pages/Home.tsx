@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getMyProfile, type MemberProfileV1Response } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { restoreDesktop } from "@/lib/restoreDesktop";
 import { AgentModelSetup } from "@/pages/AgentModelSetup";
 import { OnboardingPanel } from "@/pages/OnboardingPanel";
 
@@ -126,8 +127,7 @@ export function HomePage() {
 
     let cancelled = false;
 
-    // overlay 页面会先 show_main_window 再 emit close-loader：收到事件时桌面已就绪，
-    // 此时才开工作台，避免工作台先于 overlay 出现。
+    // 智能桌面未启用或创建失败时，等 overlay 就绪后再开工作台。
     const openWorkbench = () => {
       invoke("open_app_window", { id: "workbench" }).catch((e) => {
         console.warn("[HomePage] open workbench failed:", e);
@@ -137,10 +137,12 @@ export function HomePage() {
     let stop: (() => void) | undefined;
     const openMainAndListen = async () => {
       try {
+        const desktopOpen = await restoreDesktop();
+        if (cancelled) return;
         stop = await listen('close-loader', async () => {
           if (cancelled) return;
           stop?.();
-          openWorkbench();
+          if (!desktopOpen) openWorkbench();
           await invoke("start_desktop_services", {
             dev: import.meta.env.DEV,
             skipModels: localStorage.getItem('ai00x.skipModelCheck') === '1',
