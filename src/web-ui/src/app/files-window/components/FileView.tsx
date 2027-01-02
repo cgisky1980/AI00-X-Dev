@@ -187,6 +187,7 @@ export function EntryIcon({ entry, size = 16 }: { entry: FbEntry; size?: number 
 
 interface TileProps {
   entry: FbEntry;
+  label: string;
   compare?: 'same' | 'different' | 'only';
   compareLabel?: string;
   git?: GitFileState;
@@ -206,6 +207,7 @@ interface TileProps {
 
 function Tile({
   entry,
+  label,
   compare,
   compareLabel,
   git,
@@ -230,6 +232,7 @@ function Tile({
       className={className}
       role="option"
       aria-selected={selected}
+      aria-label={label}
       draggable
       data-fb-path={entry.path}
       data-fb-drop-target={entry.isDirectory ? entry.path : undefined}
@@ -400,6 +403,26 @@ export function FileView({
   );
 
   const entryByPath = useMemo(() => new Map(entries.map((entry) => [entry.path, entry])), [entries]);
+
+  const ariaLabelOf = useCallback(
+    (entry: FbEntry) => {
+      const parts = [entry.name];
+      parts.push(
+        entry.isDirectory
+          ? t('types.folder')
+          : entry.extension
+            ? `${entry.extension.toUpperCase()} ${t('types.file')}`
+            : t('types.file')
+      );
+      if (!entry.isDirectory) parts.push(formatBytes(entry.size));
+      parts.push(formatDate(entry.modifiedMs));
+      if (entry.isReadonly) parts.push(t('dialog.properties.readonly'));
+      if (entry.isHidden) parts.push(t('dialog.properties.hidden'));
+      if (entry.isSymlink) parts.push(t('tooltip.symlink'));
+      return parts.join(' · ');
+    },
+    [t]
+  );
 
   const clearHover = useCallback(() => {
     if (hoverTimerRef.current != null) {
@@ -692,6 +715,7 @@ export function FileView({
         className={`fb-row${selected ? ' is-selected' : ''}${cursor ? ' is-cursor' : ''}`}
         role="option"
         aria-selected={selected}
+        aria-label={ariaLabelOf(entry)}
         draggable
         data-fb-path={entry.path}
         data-fb-drop-target={entry.isDirectory ? entry.path : undefined}
@@ -896,6 +920,7 @@ export function FileView({
                     <Tile
                       key={entry.path}
                       entry={entry}
+                      label={ariaLabelOf(entry)}
                       compare={compareOf?.(entry)}
                       compareLabel={(() => {
                         const cmp = compareOf?.(entry);

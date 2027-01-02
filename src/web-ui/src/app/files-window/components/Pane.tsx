@@ -1271,7 +1271,11 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
               void actions.startTransfer(event.ctrlKey ? 'copy' : 'move', drag.paths, path);
             }}
           >
-            <div className="fb-pane__main" data-fb-region="files">
+            <div
+              className="fb-pane__main"
+              data-fb-region="files"
+              aria-busy={directory.loading || undefined}
+            >
               {directory.error ? (
                 <div className="fb-pane__state fb-pane__state--error" role="alert">
                   <AlertTriangle size={28} className="fb-pane__state-icon" aria-hidden="true" />
