@@ -86,7 +86,7 @@ function parseDurationMs(raw: string): number | null {
   return value * multiplier;
 }
 
-/** 解析搜索语法子集：`ext:md,jpg` `size:>1mb` `size:100kb..1mb` `dm:7d` `dm:<30d` `type:file|folder`，其余词作为名称关键字。 */
+/** 解析搜索语法子集：`ext:md,jpg` `*.md` `size:>1mb` `size:100kb..1mb` `dm:7d` `dm:<30d` `type:file|folder` `file:name` `folder:name`，其余词作为名称关键字。 */
 function parseIndexQuery(raw: string): ParsedIndexQuery {
   const words: string[] = [];
   const extensions: string[] = [];
@@ -99,6 +99,22 @@ function parseIndexQuery(raw: string): ParsedIndexQuery {
   const now = Date.now();
   for (const token of raw.trim().split(/\s+/).filter(Boolean)) {
     const lower = token.toLowerCase();
+    const wildcard = /^\*\.([a-z0-9]+)$/i.exec(token);
+    if (wildcard) {
+      extensions.push(wildcard[1].toLowerCase());
+      hasFilter = true;
+      continue;
+    }
+    if (lower.startsWith('folder:') || lower.startsWith('file:')) {
+      const isFolder = lower.startsWith('folder:');
+      const value = token.slice(isFolder ? 7 : 5).trim();
+      if (value) {
+        kind = isFolder ? 'folder' : 'file';
+        words.push(value);
+        hasFilter = true;
+        continue;
+      }
+    }
     if (lower.startsWith('ext:')) {
       const list = token
         .slice(4)

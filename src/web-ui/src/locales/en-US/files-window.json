@@ -496,7 +496,7 @@
     "failed": "Index operation failed: {{message}}",
     "open": "Open",
     "locate": "Show in folder",
-    "syntaxHint": "Filters: ext:md, size:>1mb, dm:7d (last 7 days), type:file / type:folder",
+    "syntaxHint": "Filters: ext:md, *.md, size:>1mb, dm:7d (last 7 days), type:file / type:folder, file:name / folder:name",
     "history": "Recent searches",
     "clearHistory": "Clear history",
     "hint": "The index is stored locally only. Press Enter to open the selected item, or use \"Show in folder\" to reveal it in the file window."

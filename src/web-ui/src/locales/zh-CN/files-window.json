@@ -496,7 +496,7 @@
     "failed": "索引操作失败：{{message}}",
     "open": "打开",
     "locate": "所在位置",
-    "syntaxHint": "支持过滤语法：ext:md、size:>1mb、dm:7d（最近 7 天）、type:file / type:folder",
+    "syntaxHint": "支持过滤语法：ext:md、*.md、size:>1mb、dm:7d（最近 7 天）、type:file / type:folder、file:名称 / folder:名称",
     "history": "最近搜索",
     "clearHistory": "清除历史",
     "hint": "索引仅保存在本机；Enter 打开选中项，点击「所在位置」在文件窗口中定位。"
