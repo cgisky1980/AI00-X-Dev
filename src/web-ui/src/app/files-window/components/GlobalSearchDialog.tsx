@@ -12,6 +12,7 @@ import {
   isArchiveName,
   isImageName,
   onIndexProgress,
+  onIndexUpdated,
 } from '../api';
 import { useFilesWindowStore } from '../store';
 import type { FbIndexEntry, FbIndexStatus } from '../types';
@@ -313,6 +314,24 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [query, runSearch]);
+
+  // 增量索引更新（后台监听目录变化）后刷新计数并重跑当前查询
+  const queryRef = useRef('');
+  queryRef.current = query;
+  useEffect(() => {
+    let disposed = false;
+    const offPromise = onIndexUpdated((event) => {
+      if (disposed) return;
+      setStatus((prev) =>
+        prev ? { ...prev, state: event.state, indexed: event.indexed, current: event.current } : prev
+      );
+      if (queryRef.current.trim()) void runSearch(queryRef.current);
+    });
+    return () => {
+      disposed = true;
+      void offPromise.then((off) => off()).catch(() => {});
+    };
+  }, [runSearch]);
 
   // 索引构建完成后自动重跑当前查询
   const indexState = status?.state;

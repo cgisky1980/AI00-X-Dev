@@ -6,17 +6,21 @@
 //! 事件：`fb://index-progress`（`FbIndexProgressEvent`）
 
 use ai00_x_core::infrastructure::PathManager;
+use notify::event::ModifyKind;
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
 const INDEX_PROGRESS_EVENT: &str = "fb://index-progress";
+const INDEX_UPDATED_EVENT: &str = "fb://index-updated";
 const BATCH_SIZE: usize = 2000;
 const MAX_DEPTH: usize = 32;
 const PROGRESS_EMIT_INTERVAL_MS: u128 = 250;
@@ -413,6 +417,202 @@ fn run_index_worker(
     Ok(indexed)
 }
 
+// ---------------------------------------------------------------------------
+// 增量监听：索引完成后用 notify 监听根目录，变更去抖后增量更新 SQLite
+// ---------------------------------------------------------------------------
+
+fn index_watcher_slot() -> &'static Mutex<Option<RecommendedWatcher>> {
+    static WATCHER: OnceLock<Mutex<Option<RecommendedWatcher>>> = OnceLock::new();
+    WATCHER.get_or_init(|| Mutex::new(None))
+}
+
+fn stop_index_watcher() {
+    if let Ok(mut guard) = index_watcher_slot().lock() {
+        *guard = None;
+    }
+}
+
+fn remove_index_path(conn: &Connection, path: &Path) -> Result<u64, String> {
+    let path_string = path.to_string_lossy().to_string();
+    let prefix = format!("{}%", escape_like(&format!("{path_string}\\")));
+    conn.execute(
+        "DELETE FROM files WHERE path = ?1 OR path LIKE ?2 ESCAPE '\\'",
+        params![path_string, prefix],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(conn.changes())
+}
+
+fn upsert_index_path(
+    conn: &Connection,
+    path: &Path,
+    excludes: &HashSet<String>,
+    depth: usize,
+) -> Result<u64, String> {
+    if depth > MAX_DEPTH {
+        return Ok(0);
+    }
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return Ok(0);
+    };
+    if meta.file_type().is_symlink() {
+        return Ok(0);
+    }
+    let Some(name) = path
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+    else {
+        return Ok(0);
+    };
+    let is_dir = meta.is_dir();
+    if is_dir && (is_excluded_dir(&name) || excludes.contains(&name.to_ascii_lowercase())) {
+        return Ok(0);
+    }
+    let dir_string = path
+        .parent()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_default();
+    conn.execute(
+        "INSERT OR REPLACE INTO files(path, name, name_lower, dir, is_dir, size, modified_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            path.to_string_lossy().to_string(),
+            name,
+            name.to_lowercase(),
+            dir_string,
+            if is_dir { 1i64 } else { 0i64 },
+            if is_dir {
+                0i64
+            } else {
+                i64::try_from(meta.len()).unwrap_or(i64::MAX)
+            },
+            system_time_ms(meta.modified().ok()),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    let mut changed = 1u64;
+    if is_dir {
+        if let Ok(entries) = std::fs::read_dir(path) {
+            for entry in entries.flatten() {
+                changed += upsert_index_path(conn, &entry.path(), excludes, depth + 1)?;
+            }
+        }
+    }
+    Ok(changed)
+}
+
+fn apply_index_events(
+    path_manager: &PathManager,
+    excludes: &HashSet<String>,
+    events: &[Event],
+) -> Result<u64, String> {
+    let mut conn = open_db(path_manager)?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut changed: u64 = 0;
+    for event in events {
+        match &event.kind {
+            EventKind::Access(_) => continue,
+            EventKind::Remove(_) => {
+                for path in &event.paths {
+                    changed += remove_index_path(&tx, path)?;
+                }
+            }
+            EventKind::Modify(ModifyKind::Name(_)) if event.paths.len() >= 2 => {
+                changed += remove_index_path(&tx, &event.paths[0])?;
+                changed += upsert_index_path(&tx, &event.paths[1], excludes, 0)?;
+            }
+            EventKind::Modify(ModifyKind::Name(_)) => {
+                for path in &event.paths {
+                    if path.exists() {
+                        changed += upsert_index_path(&tx, path, excludes, 0)?;
+                    } else {
+                        changed += remove_index_path(&tx, path)?;
+                    }
+                }
+            }
+            _ => {
+                for path in &event.paths {
+                    if path.exists() {
+                        changed += upsert_index_path(&tx, path, excludes, 0)?;
+                    } else {
+                        changed += remove_index_path(&tx, path)?;
+                    }
+                }
+            }
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(changed)
+}
+
+fn emit_index_updated(app: &AppHandle, path_manager: &PathManager) {
+    let Ok(conn) = open_db(path_manager) else {
+        return;
+    };
+    let indexed: u64 = conn
+        .query_row("SELECT COUNT(*) FROM files", [], |row| row.get(0))
+        .unwrap_or(0);
+    let event = FbIndexProgressEvent {
+        state: if indexed > 0 { "ready" } else { "idle" }.to_string(),
+        indexed,
+        current: String::new(),
+        error: None,
+    };
+    let _ = app.emit(INDEX_UPDATED_EVENT, event);
+}
+
+fn start_index_watcher(
+    app: &AppHandle,
+    path_manager: &PathManager,
+    roots: &[String],
+    extra_exclude: &HashSet<String>,
+) {
+    stop_index_watcher();
+    let (tx, rx) = mpsc::channel::<Event>();
+    let watcher = match notify::recommended_watcher(move |result: notify::Result<Event>| {
+        if let Ok(event) = result {
+            let _ = tx.send(event);
+        }
+    }) {
+        Ok(watcher) => watcher,
+        Err(error) => {
+            log::warn!("[file-index] watcher init failed: {error}");
+            return;
+        }
+    };
+    let mut watcher = watcher;
+    for root in roots {
+        let path = Path::new(root);
+        if path.is_dir() {
+            if let Err(error) = watcher.watch(path, RecursiveMode::Recursive) {
+                log::warn!("[file-index] watch {} failed: {error}", path.display());
+            }
+        }
+    }
+    if let Ok(mut guard) = index_watcher_slot().lock() {
+        *guard = Some(watcher);
+    }
+    let pm = path_manager.clone();
+    let excludes = extra_exclude.clone();
+    let app_handle = app.clone();
+    thread::spawn(move || {
+        while let Ok(first) = rx.recv() {
+            let mut events = vec![first];
+            while let Ok(event) = rx.recv_timeout(Duration::from_millis(400)) {
+                events.push(event);
+                if events.len() >= 4096 {
+                    break;
+                }
+            }
+            match apply_index_events(&pm, &excludes, &events) {
+                Ok(changed) if changed > 0 => emit_index_updated(&app_handle, &pm),
+                Ok(_) => {}
+                Err(error) => log::warn!("[file-index] incremental update failed: {error}"),
+            }
+        }
+    });
+}
+
 #[tauri::command]
 pub async fn fb_index_status(
     path_manager: tauri::State<'_, Arc<PathManager>>,
@@ -479,6 +679,7 @@ pub async fn fb_index_start(
     if rt.scanning.swap(true, Ordering::SeqCst) {
         return Err("索引正在构建中".into());
     }
+    stop_index_watcher();
     rt.cancel.store(false, Ordering::Relaxed);
     rt.indexed.store(0, Ordering::Relaxed);
     if let Ok(mut current) = rt.current.lock() {
@@ -505,6 +706,9 @@ pub async fn fb_index_start(
             Ok(indexed) => {
                 let final_state = if indexed > 0 { "ready" } else { "idle" };
                 emit_progress(&app_handle, final_state, indexed, "", None);
+                if indexed > 0 {
+                    start_index_watcher(&app_handle, &pm, &roots, &extra_exclude);
+                }
             }
             Err(message) => {
                 emit_progress(
@@ -538,6 +742,7 @@ pub async fn fb_index_clear(
     if rt.scanning.load(Ordering::Relaxed) {
         return Err("索引正在构建中，请先停止".into());
     }
+    stop_index_watcher();
     let pm = path_manager.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let conn = open_db(&pm)?;
@@ -630,6 +835,33 @@ mod tests {
         assert!(set.contains("node_modules"));
         assert!(set.contains("dist"));
         assert_eq!(set.len(), 2);
+    }
+
+    #[test]
+    fn remove_index_path_deletes_directory_subtree() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE files (path TEXT PRIMARY KEY, name TEXT NOT NULL, name_lower TEXT NOT NULL, dir TEXT NOT NULL, is_dir INTEGER NOT NULL, size INTEGER NOT NULL, modified_ms INTEGER NOT NULL);",
+        )
+        .unwrap();
+        for path in [
+            "C:\\data\\dir",
+            "C:\\data\\dir\\a.txt",
+            "C:\\data\\dir\\sub\\b.txt",
+            "C:\\data\\dir2\\c.txt",
+        ] {
+            conn.execute(
+                "INSERT INTO files VALUES (?1, ?2, ?2, '', 0, 0, 0)",
+                params![path, path],
+            )
+            .unwrap();
+        }
+        let removed = remove_index_path(&conn, Path::new("C:\\data\\dir")).unwrap();
+        assert_eq!(removed, 3);
+        let left: i64 = conn
+            .query_row("SELECT COUNT(*) FROM files", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(left, 1);
     }
 
     #[test]

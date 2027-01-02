@@ -171,6 +171,10 @@ export function onIndexProgress(callback: (event: FbIndexProgress) => void): Pro
   return listen<FbIndexProgress>('fb://index-progress', (event) => callback(event.payload));
 }
 
+export function onIndexUpdated(callback: (event: FbIndexProgress) => void): Promise<UnlistenFn> {
+  return listen<FbIndexProgress>('fb://index-updated', (event) => callback(event.payload));
+}
+
 export interface PlaceInfo {
   id: 'home' | 'desktop' | 'downloads' | 'documents' | 'pictures' | 'music' | 'videos';
   path: string;

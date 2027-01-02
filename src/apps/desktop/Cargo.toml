@@ -93,6 +93,7 @@ indicatif = "0.18"
 # Usage statistics (cross-platform foreground app tracking, SQLite storage, AFK detection)
 sysinfo = "0.33"
 rusqlite = { version = "0.32", features = ["bundled", "chrono"] }
+notify = { workspace = true }
 r2d2 = "0.8"
 r2d2_sqlite = { version = "0.25", features = ["bundled"] }
 uuid = { workspace = true }
