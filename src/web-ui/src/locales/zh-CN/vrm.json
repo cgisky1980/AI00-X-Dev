@@ -49,7 +49,8 @@
     "close": "关闭预览",
     "loading": "正在读取文件…",
     "truncated": "文件较大，仅显示前 256KB 内容。",
-    "unsupported": "该格式暂不支持内置预览，可用系统默认程序打开。"
+    "unsupported": "该格式暂不支持内置预览，可用系统默认程序打开。",
+    "openInStudio": "在内置看图器中打开"
   },
   "islandTasks": { "active": "任务标签 {{count}}", "stop": "停止", "clear": "移除标签", "openTask": "点击在工作台查看", "viewTask": "点击在岛内查看", "unfocus": "正在关注 · 点击返回默认", "focusing": "正在关注", "backToDefault": "返回默认", "noteSaved": "已记到「{{title}}」的任务说明里。",
     "openInWorkbench": "在工作台打开",

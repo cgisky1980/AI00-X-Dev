@@ -11,9 +11,10 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
-import { ExternalLink, FileQuestion, FileText, Maximize2, Minimize2, X } from 'lucide-react'
+import { ExternalLink, FileQuestion, FileText, Image as ImageIcon, Maximize2, Minimize2, X } from 'lucide-react'
 import { useI18n } from '@/infrastructure/i18n'
 import { refreshRegions } from '@/infrastructure/overlay'
+import { openImageInStudio } from '@/tools/image-studio/services/openInStudio'
 import './DesktopQuickLook.scss'
 
 export interface QuickLookProbe {
@@ -175,6 +176,19 @@ export const DesktopQuickLook: React.FC = () => {
               {probe?.width && probe?.height ? ` · ${probe.width}×${probe.height}` : ''}
             </small>
             <div className="desktop-ql__actions">
+              {(kind === 'image' || kind === 'svg') && (
+                <button
+                  type="button"
+                  title={t('desktopQuickLook.openInStudio')}
+                  aria-label={t('desktopQuickLook.openInStudio')}
+                  onClick={() => {
+                    openImageInStudio(target.path)
+                    close()
+                  }}
+                >
+                  <ImageIcon size={15} aria-hidden="true" />
+                </button>
+              )}
               <button type="button" title={openLabel} aria-label={openLabel} onClick={openDefault}>
                 <ExternalLink size={15} aria-hidden="true" />
               </button>

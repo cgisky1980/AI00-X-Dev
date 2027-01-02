@@ -15,6 +15,7 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   FolderOpen,
+  GitCompare,
   Image as ImageIcon,
   Info,
   Keyboard,
@@ -30,10 +31,13 @@ import {
 } from 'lucide-react';
 import { Button, IconButton, Modal } from '@/component-library';
 import { useI18n } from '@/infrastructure/i18n';
+import { subscribeWindowMessage, takePendingIntents } from '@/infrastructure/windows/windowBus';
 import { createLogger } from '@/shared/utils/logger';
+import { IMAGE_STUDIO_OPEN_PATH } from '../services/openInStudio';
 import { useViewerStore } from '../store/viewerStore';
 import { formatBytes } from '../utils';
 import { Breadcrumb } from './Breadcrumb';
+import { CompareView } from './CompareView';
 import { FolderSidebar } from './FolderSidebar';
 import { InfoPanel } from './InfoPanel';
 import { ThumbnailGrid } from './ThumbnailGrid';
@@ -98,13 +102,31 @@ export const ImageStudioWindow: React.FC = () => {
   const currentSrc = current ? convertFileSrc(current.path) : null;
   const hasImages = images.length > 0;
   const isSingle = viewMode === 'single';
+  const isCompare = viewMode === 'compare';
   const zoomPercent = Math.round(displayZoom * 100);
   const isFavorite = Boolean(folder) && favorites.some((item) => item.path === folder);
 
-  // 启动时打开默认相册
+  // 启动：若有「指定路径打开」的待处理意图（从编辑器/预览/QuickLook 跳转而来）则打开它，
+  // 否则打开默认相册；窗口已开时通过广播即时响应跳转。
   useEffect(() => {
-    void openAlbum();
-  }, [openAlbum]);
+    const pending = takePendingIntents<string>(IMAGE_STUDIO_OPEN_PATH).find(
+      (item): item is string => typeof item === 'string' && item.length > 0
+    );
+    if (pending) {
+      void openPath(pending);
+    } else {
+      void openAlbum();
+    }
+    const off = subscribeWindowMessage((message) => {
+      if (message.type !== IMAGE_STUDIO_OPEN_PATH) return;
+      takePendingIntents<string>(IMAGE_STUDIO_OPEN_PATH);
+      const payload = message.payload;
+      if (typeof payload === 'string' && payload) {
+        void openPath(payload);
+      }
+    });
+    return off;
+  }, [openAlbum, openPath]);
 
   const handleOpenFolder = useCallback(async () => {
     try {
@@ -460,11 +482,22 @@ export const ImageStudioWindow: React.FC = () => {
             variant="ghost"
             size="small"
             tooltip={t('toolbar.viewGrid')}
-            className={`ai00-image-studio__toggle${!isSingle ? ' is-active' : ''}`}
-            aria-pressed={!isSingle}
+            className={`ai00-image-studio__toggle${viewMode === 'grid' ? ' is-active' : ''}`}
+            aria-pressed={viewMode === 'grid'}
             onClick={() => useViewerStore.getState().setViewMode('grid')}
           >
             <LayoutGrid size={16} />
+          </IconButton>
+          <IconButton
+            variant="ghost"
+            size="small"
+            tooltip={t('toolbar.viewCompare')}
+            className={`ai00-image-studio__toggle${isCompare ? ' is-active' : ''}`}
+            aria-pressed={isCompare}
+            disabled={!hasImages}
+            onClick={() => useViewerStore.getState().setViewMode('compare')}
+          >
+            <GitCompare size={16} />
           </IconButton>
           <IconButton
             variant="ghost"
@@ -523,6 +556,8 @@ export const ImageStudioWindow: React.FC = () => {
               </div>
             ) : viewMode === 'grid' ? (
               <ThumbnailGrid />
+            ) : isCompare ? (
+              <CompareView />
             ) : (
               <ViewerCore
                 src={currentSrc}

@@ -8,10 +8,11 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { readFile, stat } from '@tauri-apps/plugin-fs';
-import { FileQuestion, FolderOpen } from 'lucide-react';
+import { FileQuestion, FolderOpen, Image as ImageIcon } from 'lucide-react';
 import { Markdown } from '@/component-library';
 import { workspaceAPI } from '@/infrastructure/api/service-api/WorkspaceAPI';
 import { useI18n } from '@/infrastructure/i18n/hooks/useI18n';
+import { openImageInStudio } from '@/tools/image-studio/services/openInStudio';
 import { baseName } from './useWorkbenchTabs';
 import './WorkbenchFilePreview.scss';
 
@@ -201,6 +202,17 @@ export const WorkbenchFilePreview: React.FC<WorkbenchFilePreviewProps> = ({
               {htmlView === 'preview'
                 ? t('nav.workbenchWindow.tabs.source')
                 : t('nav.workbenchWindow.tabs.preview')}
+            </button>
+          )}
+          {kind === 'image' && (
+            <button
+              type="button"
+              className="ai00-x-wb-file-preview__action"
+              onClick={() => openImageInStudio(path)}
+              title={t('nav.workbenchWindow.tabs.openInImageStudio')}
+            >
+              <ImageIcon size={12} />
+              {t('nav.workbenchWindow.tabs.openInImageStudio')}
             </button>
           )}
           <button

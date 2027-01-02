@@ -110,7 +110,8 @@
       "download": "Download image",
       "enterFullscreen": "Enter fullscreen",
       "exitFullscreen": "Exit fullscreen",
-      "imageUrlEmpty": "Image URL is empty"
+      "imageUrlEmpty": "Image URL is empty",
+      "openInImageStudio": "Open in Image Studio"
     },
     "meditor": {
       "placeholder": "Enter Markdown...",

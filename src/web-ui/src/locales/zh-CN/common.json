@@ -503,6 +503,7 @@
         "pickFile": "预览一个文件",
         "closeTab": "关闭标签",
         "openInFolder": "在文件夹中显示",
+        "openInImageStudio": "在内置看图器中打开",
         "loading": "读取中…",
         "loadingKernel": "加载预览内核…",
         "truncated": "文件较大，仅显示前 256KB",

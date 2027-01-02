@@ -503,6 +503,7 @@
         "pickFile": "Preview a file",
         "closeTab": "Close tab",
         "openInFolder": "Show in folder",
+        "openInImageStudio": "Open in Image Studio",
         "loading": "Loading…",
         "loadingKernel": "Loading preview engine…",
         "truncated": "Large file — showing the first 256KB",

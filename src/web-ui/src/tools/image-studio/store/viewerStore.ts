@@ -415,7 +415,11 @@ export const useViewerStore = create<ViewerState>((set, get) => {
 
     setViewMode: (viewMode) => set({ viewMode }),
 
-    toggleViewMode: () => set({ viewMode: get().viewMode === 'single' ? 'grid' : 'single' }),
+    toggleViewMode: () => {
+      const order: ViewMode[] = ['single', 'grid', 'compare'];
+      const next = order[(order.indexOf(get().viewMode) + 1) % order.length];
+      set({ viewMode: next });
+    },
 
     setSortKey: (sortKey) => recompute({ sortKey }),
 

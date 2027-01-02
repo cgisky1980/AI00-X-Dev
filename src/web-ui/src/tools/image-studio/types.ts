@@ -46,8 +46,8 @@ export interface ImageMetadata {
   histogram: ImageHistogram | null;
 }
 
-/** 视图模式：单图查看 / 缩略图墙。 */
-export type ViewMode = 'single' | 'grid';
+/** 视图模式：单图查看 / 缩略图墙 / 多图对比。 */
+export type ViewMode = 'single' | 'grid' | 'compare';
 
 export type SortKey = 'name' | 'modified' | 'size' | 'type';
 export type SortDir = 'asc' | 'desc';

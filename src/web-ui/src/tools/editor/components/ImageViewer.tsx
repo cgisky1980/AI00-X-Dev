@@ -6,10 +6,11 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { ZoomIn, ZoomOut, RotateCw, Download, Maximize2 } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCw, Download, Maximize2, ExternalLink } from 'lucide-react';
 import { createLogger } from '@/shared/utils/logger';
 import { Tooltip } from '@/component-library';
 import { useI18n } from '@/infrastructure/i18n';
+import { openImageInStudio } from '@/tools/image-studio/services/openInStudio';
 import './ImageViewer.scss';
 
 const log = createLogger('ImageViewer');
@@ -204,6 +205,14 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
               onClick={handleDownload}
             >
               <Download size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip content={t('editor.imageViewer.openInImageStudio')} placement="top">
+            <button
+              className="ai00-x-image-viewer__btn"
+              onClick={() => openImageInStudio(filePath)}
+            >
+              <ExternalLink size={14} />
             </button>
           </Tooltip>
           <Tooltip
