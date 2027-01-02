@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import hljs from 'highlight.js/lib/common';
+import { readFile } from '@tauri-apps/plugin-fs';
 import {
   ExternalLink,
   File as FileIcon,
@@ -30,6 +31,19 @@ interface PreviewPaneProps {
   entry: FbEntry | null;
   panePath: string;
   folderCounts: { folders: number; files: number };
+}
+
+/** Office 内嵌预览内核（懒加载，不进主包）：doc/docx/odt · xls/xlsx/ods · pptx。 */
+const OfficeViewer = lazy(() =>
+  import('@/tools/todo/components/OfficeViewer').then((m) => ({ default: m.OfficeViewer }))
+);
+
+/** Office 文档内嵌预览的字节上限（整文件读入内存喂给渲染器）。 */
+const OFFICE_LIMIT = 64 * 1024 * 1024;
+
+/** 可走内置渲染器的 Office 格式（legacy .ppt 不在内）。 */
+function isInlineOfficeName(name: string): boolean {
+  return /\.(docx?|odt|xlsx?|xlsm|ods|pptx)$/i.test(name);
 }
 
 const LANGUAGE_BY_EXT: Record<string, string> = {
@@ -100,12 +114,16 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
   const [probeError, setProbeError] = useState('');
   const [shellThumb, setShellThumb] = useState<string | null>(null);
   const [folderSize, setFolderSize] = useState<{ loading: boolean; text?: string } | null>(null);
+  const [officeBytes, setOfficeBytes] = useState<ArrayBuffer | Uint8Array | null>(null);
+  const [officeError, setOfficeError] = useState(false);
 
   useEffect(() => {
     setProbe(null);
     setProbeError('');
     setShellThumb(null);
     setFolderSize(null);
+    setOfficeBytes(null);
+    setOfficeError(false);
     if (!entry || entry.isDirectory) return;
     let live = true;
     const needsProbe = isTextLike(entry) || isImageName(entry.name);
@@ -126,6 +144,24 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
           if (live && cached) setShellThumb(fbApi.convertFileSrc(cached));
         })
         .catch(() => {});
+    }
+    if (isInlineOfficeName(entry.name)) {
+      if (entry.size > OFFICE_LIMIT) {
+        setOfficeError(true);
+      } else {
+        readFile(entry.path)
+          .then((bytes) => {
+            if (!live) return;
+            if (bytes.byteLength > OFFICE_LIMIT) {
+              setOfficeError(true);
+              return;
+            }
+            setOfficeBytes(bytes);
+          })
+          .catch(() => {
+            if (live) setOfficeError(true);
+          });
+      }
     }
     return () => {
       live = false;
@@ -175,13 +211,16 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
   const isVideo = !entry.isDirectory && isVideoName(entry.name);
   const isAudio = !entry.isDirectory && isAudioName(entry.name);
   const isArchive = !entry.isDirectory && isArchiveName(entry.name);
-  const isPdfOrOffice = !entry.isDirectory && (isPdfName(entry.name) || isOfficeName(entry.name));
+  const isPdf = !entry.isDirectory && isPdfName(entry.name);
+  const isInlineOffice = !entry.isDirectory && isInlineOfficeName(entry.name);
+  const isLegacyOffice = !entry.isDirectory && isOfficeName(entry.name) && !isInlineOffice;
+  const isDocument = isPdf || isInlineOffice;
   const isMarkdown = !entry.isDirectory && isMarkdownName(entry.name);
   const isText = !entry.isDirectory && isTextLike(entry);
 
   return (
     <aside className="fb-preview">
-      <div className="fb-preview__stage">
+      <div className={`fb-preview__stage${isDocument ? ' fb-preview__stage--document' : ''}`}>
         {entry.isDirectory ? (
           <Folder size={56} className="fb-preview__icon" />
         ) : isImage ? (
@@ -193,7 +232,19 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
             <FileText size={40} className="fb-preview__icon" />
             <audio src={src} controls preload="metadata" />
           </div>
-        ) : isPdfOrOffice && shellThumb ? (
+        ) : isPdf ? (
+          <iframe className="fb-preview__pdf" src={src} title={entry.name} />
+        ) : isInlineOffice && officeBytes ? (
+          <div className="fb-preview__office">
+            <Suspense fallback={<span className="fb-preview__docstatus">{t('preview.loading')}</span>}>
+              <OfficeViewer data={officeBytes} filename={entry.name} />
+            </Suspense>
+          </div>
+        ) : isInlineOffice && !officeError && shellThumb ? (
+          <img className="fb-preview__image" src={shellThumb} alt={entry.name} draggable={false} />
+        ) : isInlineOffice && !officeError ? (
+          <span className="fb-preview__docstatus">{t('preview.loading')}</span>
+        ) : (isLegacyOffice || isInlineOffice) && shellThumb ? (
           <img className="fb-preview__image" src={shellThumb} alt={entry.name} draggable={false} />
         ) : isArchive ? (
           <FileArchive size={52} className="fb-preview__icon" />
