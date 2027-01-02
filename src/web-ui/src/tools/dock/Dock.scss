@@ -174,7 +174,9 @@
 
 .ai-dock-panel.ds-popover {
   @include dock-surface;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--size-gap-3);
   box-sizing: border-box;
   width: min(38rem, calc(100vw - var(--size-gap-6)));
@@ -205,7 +207,7 @@
     padding-right: var(--size-gap-3);
     border-right: thin solid var(--border-subtle);
     button { width: 100%; }
-    button:nth-of-type(5) {
+    &:not([aria-label]) button:nth-of-type(5) {
       margin-top: var(--size-gap-3);
       border-top: thin solid var(--border-subtle);
     }
@@ -257,9 +259,22 @@
   }
 
   &[data-panel='search'] {
+    grid-template-columns: 33% minmax(0, 1fr);
+    gap: var(--size-gap-2);
+    nav { padding-right: var(--size-gap-1); }
+    nav button { font-size: var(--font-size-sm); }
+    .ai-dock-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 4.5rem), 1fr)); }
+  }
+  button:disabled { color: var(--color-text-muted); cursor: default; background: transparent; }
+  .ai-dock-results {
+    display: flex;
     flex-direction: column;
-    max-height: min(28rem, var(--radix-popover-content-available-height));
-    gap: var(--size-gap-1);
+    overflow: hidden;
+    [role='listbox'] { flex: 1; }
+  }
+  .ai-dock-recent {
+    width: 100%;
+    img, svg { flex: none; width: var(--size-gap-6); height: var(--size-gap-6); }
   }
   [role='listbox'] {
     display: flex;

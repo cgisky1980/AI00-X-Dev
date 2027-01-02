@@ -443,6 +443,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const [fieldWidth, setFieldWidth] = useState<number>()
   const fromStart = useRef(false)
   const [recent, setRecent] = useState<SpotlightItem[]>([])
+  const [resultGroup, setResultGroup] = useState('')
   const panelOpen = panel !== null
   React.useLayoutEffect(() => {
     if (!panelOpen) return
@@ -503,14 +504,9 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     return catalog.slice(0, 12)
   }, [section, catalog, pinnedApps, apps])
 
-  const suggestions = useMemo(() => {
-    const seen = new Set(recent.map(item => item.title))
-    return [...recent, ...catalog.filter(app => !seen.has(app.label)).slice(0, 6).map(app => ({
-      id: app.id, title: app.label, subtitle: '应用', group: 'app', score: 0,
-      iconPath: app.path, action: 'launch', payload: JSON.stringify(app),
-    }))].slice(0, 8)
-  }, [catalog, recent])
-  const hits = query.trim() ? results : suggestions
+  const searching = panel === 'search' && !!query.trim()
+  const hits = useMemo(() => resultGroup ? results.filter(item => item.group === resultGroup) : results,
+    [results, resultGroup])
   useEffect(() => {
     if (panel !== 'search' || !query.trim()) return
     let cancelled = false
@@ -526,10 +522,10 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [panel, query])
   useEffect(() => {
-    if (panel !== 'search') return
+    if (!panel) return
     document.getElementById('dock-hit-' + active)?.scrollIntoView({ block: 'nearest' })
     refreshRegions()
-  }, [panel, active, hits, message])
+  }, [panel, active, hits, message, section])
   const [status, setStatus] = useState<DockStatusSnapshot | null>(null)
   const [monitor, setMonitor] = useState<DockOverlayMonitor | null>(null)
   const monitorBottomRef = useRef(0)
@@ -993,7 +989,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     setMessage('')
     setActive(0)
     fromStart.current = next === 'start'
-    if (next === 'start') setSection('首页')
+    if (next) setSection('首页')
     setPanel(next)
     if (next) requestAnimationFrame(() => searchRef.current?.focus())
   }
@@ -1127,11 +1123,12 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                       <Search size={18} />
                       <input ref={searchRef} value={query} aria-label="搜索应用、文件和设置"
                         placeholder="搜索应用、文件和设置" autoComplete="off"
-                        role="combobox" aria-expanded={panel === 'search'} aria-controls="dock-hits"
+                        role="combobox" aria-expanded={searching} aria-controls={searching ? 'dock-hits' : undefined}
                         aria-activedescendant={panel === 'search' && hits[active] ? 'dock-hit-' + active : undefined}
                         onChange={event => {
                           const value = event.target.value
                           setQuery(value)
+                          setResultGroup('')
                           setResults([])
                           setMessage(value.trim() ? '正在搜索…' : '')
                           setActive(0)
@@ -1160,7 +1157,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                   if (searchBox.current?.contains(event.target as Node)) event.preventDefault()
                 }}
                 className="ai-dock-panel no-penetrate" data-panel={panel} aria-label="Ai00-X 启动器">
-                {panel === 'start' ? <>
+                {!searching ? <>
                   <nav>
                     <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong></header>
                     {['首页', '已固定', '所有应用', '常用'].map((name, index) => {
@@ -1179,7 +1176,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                   </nav>
                   <section>
                     <header><strong>{section === '首页' ? '快捷启动' : section}</strong>
-                      <button onClick={() => changePanel('search')}><Search size={16} />直接输入搜索</button>
+                      {panel === 'start' && <button onClick={() => changePanel('search')}><Search size={16} />直接输入搜索</button>}
                     </header>
                     <div className="ai-dock-grid" key={section}>
                       {matches.map(app => {
@@ -1197,19 +1194,38 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                       })}
                     </div>
                     {!matches.length && (appState === 'loading' ? '正在读取应用…' : appState === 'error' ? '应用列表读取失败，请重新打开' : '暂无应用')}
+                    {section === '首页' && recent.length > 0 && <>
+                      <header>最近打开</header>
+                      {recent.map(item => <button key={item.id} className="ai-dock-recent" onClick={() => void runHit(item)}>
+                        <ItemIcon item={item} /><span>{item.title}</span>
+                      </button>)}
+                    </>}
                   </section>
                 </> : <>
-                  <header>{query.trim() ? '搜索结果' : '最近与快捷启动'}<small>↑ ↓ 选择　↵ 打开</small></header>
+                  <nav aria-label="搜索分类">
+                    <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong></header>
+                    {Object.entries({ '': '全部', app: '应用', file: '文件', window: '窗口', setting: '设置', calc: '计算', web: '网页' })
+                      .map(([group, label]) => <button key={group} aria-pressed={resultGroup === group}
+                        disabled={!!group && !results.some(item => item.group === group)}
+                        onClick={() => {
+                          setResultGroup(group)
+                          setActive(0)
+                          searchRef.current?.focus()
+                        }}>{label}</button>)}
+                  </nav>
+                  <section className="ai-dock-results">
+                  <header>搜索结果<small>↑ ↓ 选择　↵ 打开</small></header>
                   {message && <span role="status">{message}</span>}
                   <div role="listbox" id="dock-hits">
                     {hits.map((item, index) => (
                       <button key={item.id} id={'dock-hit-' + index} role="option" aria-selected={active === index}
                         title={item.subtitle} onMouseDown={event => event.preventDefault()} onClick={() => void runHit(item)}>
                         <ItemIcon item={item} /><span>{item.title}</span>
-                        <small>{index === 0 && query.trim() ? '最佳匹配' : item.subtitle}</small>
+                        <small>{index === 0 ? '最佳匹配' : item.subtitle}</small>
                       </button>
                     ))}
                   </div>
+                  </section>
                 </>}
               </PopoverContent>
             </Popover>
