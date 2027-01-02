@@ -5,8 +5,8 @@
  * 时钟：前端每秒刷新；点击展开月历面板（由 Dock 统一管理 open 状态以维持自动隐身）。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger, TooltipContent, TooltipProvider, TooltipRoot, TooltipTrigger } from '@ai00-x/design-system/react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { TooltipContent, TooltipProvider, TooltipRoot, TooltipTrigger } from '@ai00-x/design-system/react'
 import { refreshRegions } from '@/infrastructure/overlay'
 import { createLogger } from '@/shared/utils/logger'
 import { trayApi, type TrayIconInfo } from './trayApi'
@@ -31,46 +31,26 @@ function TrayGlyph({ item }: { item: TrayIconInfo }) {
 
 const TRAY_REFRESH_MS = 30000
 
-export const TrayIcons: React.FC<{ native: boolean; active: boolean; open: boolean; onOpenChange: (open: boolean) => void }> = ({ native, active, open, onOpenChange }) => {
+export const TrayIcons: React.FC<{ native: boolean; active: boolean }> = ({ native, active }) => {
   const [icons, setIcons] = useState<TrayIconInfo[]>([])
-  const [all, setAll] = useState<TrayIconInfo[]>([])
-  const [message, setMessage] = useState('')
-  const [retry, setRetry] = useState(0)
   const activeRef = useRef(active)
-  const toggleRef = useRef<HTMLButtonElement>(null)
   activeRef.current = active
   const refresh = useCallback(async () => {
     try {
-      const list = await trayApi.list()
-      setIcons(list.filter(icon => !icon.isOverflow))
+      // 原生宿主直接返回全部注册项。兼容模式只被动读取，避免打开 Explorer 浮层抢焦点。
+      setIcons(await trayApi.list(native))
     } catch (error) {
       log.debug('list tray icons failed', { error: String(error) })
     }
-  }, [])
-
-  // 仅在主动打开列表时读取隐藏区，后台刷新绝不触发系统溢出窗口。
-  useEffect(() => {
-    if (!open) return
-    let current = true
-    setMessage('正在读取托盘…')
-    setAll([])
-    trayApi.list(true).then(list => {
-      if (!current) return
-      setAll(list)
-      setMessage(list.length ? '' : '暂无托盘图标')
-    }).catch(() => {
-      if (current) setMessage('隐藏区不可用，以下为常驻图标')
-    })
-    return () => { current = false }
-  }, [open, retry])
+  }, [native])
 
   useEffect(() => {
     const frame = requestAnimationFrame(refreshRegions)
     return () => cancelAnimationFrame(frame)
-  }, [open, all, icons, message])
+  }, [icons])
 
   useEffect(() => {
-    if (!active || open) return
+    if (!active) return
     let disposed = false
     let timer: number | undefined
     const loop = async () => {
@@ -82,10 +62,10 @@ export const TrayIcons: React.FC<{ native: boolean; active: boolean; open: boole
       disposed = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [active, open, refresh, native])
+  }, [active, refresh, native])
 
   const trigger = useCallback(
-    async (icon: TrayIconInfo, rightClick: boolean, button = toggleRef.current, action?: string) => {
+    async (icon: TrayIconInfo, rightClick: boolean, button: HTMLButtonElement, action?: string) => {
       try {
         const rect = button?.getBoundingClientRect()
         const top = button?.closest('.ai-dock-drop')?.getBoundingClientRect().top
@@ -105,68 +85,36 @@ export const TrayIcons: React.FC<{ native: boolean; active: boolean; open: boole
     [refresh]
   )
 
+  if (!icons.length) return null
   return (
-    <>
-      <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger asChild>
-          <button ref={toggleRef} type="button" className="ai-dock__tray-btn ai-dock__tray-toggle"
-            title="全部托盘图标" aria-label="全部托盘图标"><ChevronUp aria-hidden="true" /></button>
-        </PopoverTrigger>
-        <PopoverContent side="top" align="center" sideOffset={24} collisionPadding={12}
-          className="ai-dock-panel no-penetrate" aria-label="系统托盘" onCloseAutoFocus={event => event.preventDefault()}>
-          <header><strong>系统托盘</strong><button onClick={() => setRetry(value => value + 1)}>刷新</button></header>
-          {message && <span role="status">{message}</span>}
-          <div className="ai-dock-panel__list">
-            {(all.length ? all : icons).map(icon => (
-              <div key={icon.nativeId ?? icon.name} className="ai-dock-panel__row">
-                <button onClick={() => { onOpenChange(false); void trigger(icon, false) }}
-                  onContextMenu={event => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    onOpenChange(false)
-                    void trigger(icon, true)
-                  }}>
-                  <TrayGlyph item={icon} />
-                  <span>{icon.name}</span>
-                  <small>{icon.isOverflow ? '隐藏' : '常驻'}</small>
-                </button>
-                <button aria-label={icon.name + ' 菜单'} onClick={() => { onOpenChange(false); void trigger(icon, true) }}>菜单</button>
-              </div>
-            ))}
-          </div>
-        </PopoverContent>
-      </Popover>
-      {icons.length > 0 && (
-        <div className="ai-dock__tray" role="group" aria-label="系统托盘">
-          <TooltipProvider delayDuration={250}>
-            {icons.map((icon) => (
-              <TooltipRoot key={icon.nativeId ?? icon.name}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    className="ai-dock__tray-btn"
-                    aria-label={icon.name}
-                    onPointerEnter={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'enter') }}
-                    onPointerLeave={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'leave') }}
-                    onDoubleClick={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'double') }}
-                    onClick={event => void trigger(icon, false, event.currentTarget)}
-                    onContextMenu={event => {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      void trigger(icon, true, event.currentTarget)
-                    }}
-                  >
-                    <TrayGlyph item={icon} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={26} collisionPadding={12}
-                  className="ai-dock-tray-tip">{icon.name}</TooltipContent>
-              </TooltipRoot>
-            ))}
-          </TooltipProvider>
-        </div>
-      )}
-    </>
+    <div className="ai-dock__tray" role="group" aria-label="系统托盘">
+      <TooltipProvider delayDuration={250}>
+        {icons.map((icon) => (
+          <TooltipRoot key={icon.nativeId ?? icon.name}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="ai-dock__tray-btn"
+                aria-label={icon.name}
+                onPointerEnter={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'enter') }}
+                onPointerLeave={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'leave') }}
+                onDoubleClick={event => { if (icon.nativeId) void trigger(icon, false, event.currentTarget, 'double') }}
+                onClick={event => void trigger(icon, false, event.currentTarget)}
+                onContextMenu={event => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  void trigger(icon, true, event.currentTarget)
+                }}
+              >
+                <TrayGlyph item={icon} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={26} collisionPadding={12}
+              className="ai-dock-tray-tip">{icon.name}</TooltipContent>
+          </TooltipRoot>
+        ))}
+      </TooltipProvider>
+    </div>
   )
 }
 

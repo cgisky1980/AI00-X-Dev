@@ -1,11 +1,10 @@
 /**
  * 水滴任务栏（Windows 专属，挂在 overlay 窗口）。
  *
- * 四段独立水滴，宽屏按左、中、右分组：
- *   1 开始 / 搜索 / 任务视图
+ * 三段独立水滴，宽屏按左、中、右分组：
+ *   1 开始 / 搜索 / Ai00-X 工具 / 任务视图
  *   2 固定与运行窗口（同应用合并、运行圆点、前台短线、悬停预览、右键菜单）
- *   3 Ai00-X 工具（浏览器、桌面、聊天、工作台）
- *   4 托盘与系统状态（输入法 / 网络 / 音量 / 电池 / 时间日历 / 通知 / 显示桌面）
+ *   3 托盘与系统状态（输入法 / 网络 / 音量 / 电池 / 时间日历 / 通知 / 显示桌面）
  * 另：空白处/水滴内右键提供 任务管理器 / 任务栏设置 / 恢复 Windows 任务栏。
  *
  * 命中区：仅各水滴与浮层带 `.no-penetrate`，水滴之间的缝隙保持穿透桌面。
@@ -384,7 +383,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const [previewAnchor, setPreviewAnchor] = useState<number | null>(null)
   const dockRef = useRef<HTMLDivElement | null>(null)
   const [clockOpen, setClockOpen] = useState(false)
-  const [panel, setPanel] = useState<'start' | 'tray' | null>(null)
+  const [panel, setPanel] = useState<'start' | null>(null)
   const [apps, setApps] = useState<DockAppTarget[]>([])
   const [query, setQuery] = useState('')
   const [appState, setAppState] = useState<'loading' | 'error' | 'ready'>('loading')
@@ -865,7 +864,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   )
 
   // ---- 水滴任务栏系统入口 ----
-  const changePanel = (next: 'start' | 'tray' | null) => {
+  const changePanel = (next: 'start' | null) => {
     clearCloseTimer()
     setPreviewKey(null)
     setClockOpen(false)
@@ -954,7 +953,12 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
             if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return
             const strip = (event.target as Element).closest<HTMLElement>('.ai-dock__items, .ai-dock__tray')
             if (!strip || strip.scrollWidth <= strip.clientWidth) return
-            strip.scrollLeft += event.deltaMode === 0 ? event.deltaY : Math.sign(event.deltaY) * strip.clientWidth
+            const step = strip.classList.contains('ai-dock__tray')
+              ? Math.min(strip.clientWidth, (strip.firstElementChild?.clientWidth || strip.clientWidth) * 2)
+              : strip.clientWidth
+            strip.scrollLeft += event.deltaMode === 0
+              ? Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), step)
+              : Math.sign(event.deltaY) * step
             setPreviewKey(null)
           }}
           onMouseEnter={() => setHoveringDock(true)}
@@ -965,7 +969,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
             if (previewKey !== null) scheduleClosePreview()
           }}
         >
-          {/* 1 开始 / 搜索 / 任务视图 */}
+          {/* 1 开始 / 搜索 / Ai00-X 工具 / 任务视图 */}
           <div className={`ai-dock-drop ai-dock-drop--system${dropHit}`}>
             <Popover open={panel === 'start'} onOpenChange={open => changePanel(open ? 'start' : null)}>
               <PopoverTrigger asChild>
@@ -1029,6 +1033,9 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                 {t('dock.search', { defaultValue: 'Search' })}
               </span>
             </button>
+            <div className="ai-dock__tools" role="group" aria-label="Ai00-X 工具">
+              <ToolsActivity placement="dock" />
+            </div>
             <button
               type="button"
               className="ai-dock__btn ai-dock__taskview"
@@ -1109,15 +1116,9 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
             </div>
           </div>
 
-          {/* 3 Ai00-X 工作台 */}
-          <div className={`ai-dock-drop ai-dock-drop--ai${dropHit}`} role="group" aria-label="Ai00-X 工具">
-            <ToolsActivity placement="dock" />
-          </div>
-
-          {/* 4 托盘和系统状态共享表面，只有程序图标可横向滚动 */}
+          {/* 3 托盘和系统状态共享表面，只有程序图标可横向滚动 */}
           <div className={`ai-dock-drop ai-dock-drop--status${dropHit}`}>
-            <TrayIcons native={nativeTray} active={visible} open={panel === 'tray'} onOpenChange={open => changePanel(open ? 'tray' : null)} />
-            <span className="ai-dock__status-sep" aria-hidden="true" />
+            <TrayIcons key={String(nativeTray)} native={nativeTray} active={visible} />
             <button
               type="button"
               className="ai-dock__btn ai-dock__ime"

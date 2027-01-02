@@ -1,5 +1,5 @@
 // 水滴任务栏（Windows 专属 overlay 浮层）。
-// 四段水滴：启动、窗口、内部工具、通知区。状态按钮只占内容宽度。
+// 三段水滴：启动和内部工具、窗口、通知区。状态按钮只占内容宽度。
 // 颜色/间距/字号/层级全部走 design-system token；浮层允许 backdrop-blur（规范：仅浮层可玻璃）。
 
 .ai-dock {
@@ -65,7 +65,7 @@
   pointer-events: auto;
 
   &--system {
-    flex: 0 1 14rem;
+    flex: none;
     min-width: max-content;
   }
 
@@ -78,18 +78,9 @@
     flex: 0 1 14rem;
   }
 
-  &--ai {
-    flex: 0 0 auto;
-    justify-content: center;
-    gap: var(--size-gap-2);
-    background-color: color-mix(in oklab, var(--color-accent-500) 7%, var(--color-bg-overlay));
-    color: var(--color-text-primary);
-    font-family: var(--font-family-sans);
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    transition:
-      border-color var(--motion-fast) var(--easing-standard),
-      background-color var(--motion-fast) var(--easing-standard);
+  .ai-dock__tools {
+    flex: none;
+    width: max-content;
 
     .tools-activity__dock {
       mask-image: none;
@@ -109,16 +100,10 @@
         background: var(--color-bg-overlay);
       }
     }
-
-    &:hover,
-    &:focus-visible {
-      border-color: color-mix(in oklab, var(--color-accent-500) 55%, transparent);
-      background-color: color-mix(in oklab, var(--color-accent-500) 15%, var(--color-bg-overlay));
-    }
   }
 
   &--status {
-    flex: none;
+    flex: 0 1 auto;
     gap: var(--size-gap-0-5);
     padding-right: var(--size-gap-2);
   }
@@ -423,18 +408,18 @@
   white-space: nowrap;
 }
 
-// ---- 4 系统托盘（箭头管溢出 + 按需展开的固定图标） ----
+// ---- 3 系统托盘（按屏宽增长，仅图标区滚动） ----
 
 .ai-dock__tray-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: calc(var(--size-gap-8) + var(--size-gap-1));
-  height: calc(var(--size-gap-8) + var(--size-gap-1));
+  width: var(--size-gap-8);
+  height: var(--size-gap-8);
   padding: 0;
   border: none;
-  border-radius: var(--size-radius-base);
+  border-radius: var(--size-radius-full);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
@@ -444,14 +429,9 @@
     background-color var(--motion-fast) var(--easing-standard),
     color var(--motion-fast) var(--easing-standard);
 
-  svg {
-    width: var(--size-gap-4);
-    height: var(--size-gap-4);
-  }
-
   &:hover {
-    background: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
-    color: var(--color-text-primary);
+    background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+    color: var(--color-accent-500);
   }
 
   &:active {
@@ -474,40 +454,15 @@
   pointer-events: none;
 }
 
-.ai-dock__tray-toggle {
-  background: var(--color-bg-overlay);
-  border-radius: var(--size-radius-full);
-  color: var(--color-accent-500);
-
-  &:hover {
-    background: color-mix(in oklab, var(--color-accent-500) 14%, var(--color-bg-overlay));
-  }
-}
-
-.ai-dock__tray-btn:not(.ai-dock__tray-toggle) {
-  width: var(--size-gap-8);
-  height: var(--size-gap-8);
-  border-radius: var(--size-radius-full);
-  background: transparent;
-
-  &:hover {
-    background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
-    color: var(--color-accent-500);
-  }
-}
-
 .ai-dock__tray {
   flex: 0 1 auto;
   gap: 0;
-  max-width: var(--size-gap-8);
-}
-
-@media (min-width: 70rem) {
-  .ai-dock__tray { max-width: calc(var(--size-gap-8) * 3); }
-}
-
-@media (min-width: 95rem) {
-  .ai-dock__tray { max-width: calc(var(--size-gap-8) * 4); }
+  min-width: var(--size-gap-8);
+  max-width: 18vw;
+  max-width: round(down, 18vw, var(--size-gap-8));
+  scrollbar-width: none;
+  margin-inline-end: var(--size-gap-1);
+  height: var(--size-gap-10);
 }
 
 // ---- 系统状态 ----
@@ -969,15 +924,15 @@ body .ai-dock__menu {
 
 // ---- 紧凑适配（遵守“禁止整条等比缩小”：先藏次要文案，保持图标尺寸） ----
 
-// 两侧等宽轨道让应用和内部工具整体居中，托盘增长只占用右侧留白。
+// 两侧等宽轨道让窗口组居中，托盘增长只占用右侧留白。
 @media (min-width: 110rem) {
   .ai-dock {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
 
   .ai-dock-drop--system {
-    width: 14rem;
+    justify-self: start;
   }
 
   .ai-dock-drop--apps {
@@ -985,11 +940,8 @@ body .ai-dock__menu {
     max-width: min(44rem, calc(100vw - 84rem));
   }
 
-  .ai-dock-drop--ai {
-    width: max-content;
-  }
-
   .ai-dock-drop--status {
+    max-width: 100%;
     justify-self: end;
     width: max-content;
   }
@@ -1038,7 +990,7 @@ body .ai-dock__menu {
 @media (max-width: 840px) {
   .ai-dock {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     height: auto;
   }
 

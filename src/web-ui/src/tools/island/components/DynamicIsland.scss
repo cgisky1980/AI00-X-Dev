@@ -285,9 +285,19 @@ html[data-theme-type='light'] {
 .dynamic-island [hidden] { display: none !important; }
 .dynamic-island[data-level='1'] { width: 7rem; }
 .dynamic-island[data-level='2'] { height: min(225px, calc(100dvh - var(--size-gap-6))); }
-.dynamic-island[data-level='2']:has(.dynamic-island__row--tools #ai00-island-slot:only-child:empty) {
-  height: min(calc(var(--size-gap-12) * 4), calc(100dvh - var(--size-gap-6)));
+.dynamic-island[data-level='2']:not([data-panel]):has(.dynamic-island__row--music):has(.dynamic-island__row--tools #ai00-island-slot:only-child:empty) {
+  // 工具移到底栏后，让待办自然撑高，音效按钮上下留白，底部避开圆角。
+  height: auto;
+  max-height: calc(100dvh - var(--size-gap-6));
 
+  .dynamic-island__row--music { flex: 0 1 calc(var(--size-gap-10) * 2); }
+  .dynamic-island__row--sfx {
+    flex-basis: var(--size-gap-14);
+    margin-bottom: var(--size-gap-1);
+
+    .dynamic-island__sounds-button,
+    .dynamic-island__sound-level button { height: var(--size-gap-10); }
+  }
   .dynamic-island__row--tools { display: none; }
 }
 .dynamic-island[data-panel='tools'] { height: 10rem; }
