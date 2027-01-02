@@ -1462,6 +1462,7 @@ impl OverlaySession {
         let mut last_topmost = Instant::now();
         let mut idle_key: Option<u64> = None;
         let mut has_rendered = false;
+        let mut resume_after = Instant::now();
 
         loop {
             if shared.shutdown.load(Ordering::SeqCst) {
@@ -1494,13 +1495,35 @@ impl OverlaySession {
 
             let now_ms_v = now_ms();
             let (pos_ok, pt) = self.sampling_point();
-            if !pos_ok {
+            let cursor_info = self.sample_cursor_info();
+            if !pos_ok || cursor_info.is_none() || !super::guardian::foreground_available() {
+                resume_after = Instant::now() + Duration::from_millis(300);
+            }
+            if Instant::now() < resume_after {
+                self.guard.restore();
+                shared.cursor_replaced.store(false, Ordering::SeqCst);
+                shared.detected_shape.store(-1, Ordering::SeqCst);
+                if self.shown {
+                    // SAFETY: 此窗口由本绘制线程创建。
+                    unsafe {
+                        let _ = ShowWindow(self.hwnd, SW_HIDE);
+                    }
+                    self.shown = false;
+                }
+                self.motion_initialized = false;
+                idle_key = None;
                 self.wait_ms(14);
                 continue;
             }
             let now = self.now_sec();
             let dpi = self.dpi_scale_at(pt);
-            let cursor_info = self.sample_cursor_info();
+            if !self.shown {
+                // SAFETY: 输入桌面恢复稳定后重新显示穿透窗口。
+                unsafe {
+                    let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                }
+                self.shown = true;
+            }
             let showing = cursor_info.as_ref().map(cursor_showing).unwrap_or(false);
 
             // 光标槽位保护同步：先拉起守护进程，再安装透明槽位（任何时刻被强杀都能恢复）
@@ -1511,11 +1534,18 @@ impl OverlaySession {
                         log::info!("[fluid-cursor] cursor guardian started");
                     }
                 }
+                if !self.guardian.as_mut().is_some_and(GuardianChild::pulse) {
+                    self.guard.restore();
+                    self.guardian = None;
+                    resume_after = Instant::now() + Duration::from_secs(2);
+                    continue;
+                }
                 if !self.guard.armed {
                     self.guard.arm();
                 }
-            } else if self.guard.armed {
+            } else if self.guardian.is_some() {
                 self.guard.restore();
+                self.guardian = None;
             }
             if cfg.hide_system_cursor {
                 self.guard.self_heal_if_reset(now_ms_v);
@@ -1622,7 +1652,11 @@ impl OverlaySession {
             if let Some(union) = union_dirty {
                 if !self.push_layered(Some(union), false) {
                     log::debug!("[fluid-cursor] dirty layered update rejected, retry full");
-                    let _ = self.push_layered(None, true);
+                    if !self.push_layered(None, true) {
+                        self.guard.restore();
+                        resume_after = Instant::now() + Duration::from_secs(1);
+                        continue;
+                    }
                 }
             }
             self.prev_dirty = new_dirty;

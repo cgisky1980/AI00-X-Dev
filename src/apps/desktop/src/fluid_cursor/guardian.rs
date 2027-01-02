@@ -5,10 +5,30 @@
 //! - 同时按父进程 PID 同步等待进程句柄退出（防止管道写端被其他子进程意外继承导致收不到 EOF）；
 //! - 服务结束后以 `SPI_SETCURSORS` 恢复系统原生光标，避免桌面光标残留为空白。
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const HEARTBEAT: Duration = Duration::from_millis(200);
+const TIMEOUT: Duration = Duration::from_secs(2);
+
+pub(super) fn foreground_available() -> bool {
+    // SAFETY: 只查询当前输入桌面的前台窗口，不打开或切换安全桌面。
+    unsafe {
+        !windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow()
+            .0
+            .is_null()
+    }
+}
+
+fn should_restore(input: bool, elapsed: Duration, restored: bool) -> bool {
+    !restored && (!input || elapsed >= TIMEOUT)
+}
+
+#[cfg(test)]
+#[path = "../../test/cursor_watchdog.rs"]
+mod tests;
 
 const GUARDIAN_ARG: &str = "--fluid-cursor-guardian";
 
@@ -30,8 +50,8 @@ pub fn try_run_from_args() -> bool {
     }
 
     // 线程：读取 stdin 直到 EOF（父进程关闭管道 / 正常退出 / 被强杀）。
-    let stdin_eof = Arc::new((Mutex::new(false), Condvar::new()));
-    let stdin_eof_worker = Arc::clone(&stdin_eof);
+    let heartbeat = Arc::new(Mutex::new(Some(Instant::now())));
+    let worker = Arc::clone(&heartbeat);
     let _ = std::thread::Builder::new()
         .name("fluid-cursor-guardian-stdin".to_string())
         .spawn(move || {
@@ -40,23 +60,36 @@ pub fn try_run_from_args() -> bool {
             loop {
                 match stdin.read(&mut buf) {
                     Ok(0) => break,
-                    Ok(_) => continue,
+                    Ok(_) => {
+                        if let Ok(mut last) = worker.lock() {
+                            *last = Some(Instant::now());
+                        }
+                    }
                     Err(_) => break,
                 }
             }
-            let (lock, cv) = &*stdin_eof_worker;
-            if let Ok(mut done) = lock.lock() {
-                *done = true;
+            if let Ok(mut last) = worker.lock() {
+                *last = None;
             }
-            cv.notify_all();
         });
 
     // 主线程：同步等待父进程句柄（若可用），并轮询 stdin EOF 标志，任一满足即恢复。
     let parent_handle = parent_pid.and_then(open_parent_process);
+    let mut restored = false;
     loop {
-        let stdin_done = stdin_eof.0.lock().map(|done| *done).unwrap_or(true);
-        if stdin_done {
+        let Some(last) = heartbeat.lock().ok().and_then(|value| *value) else {
             break;
+        };
+        let mut pt = windows::Win32::Foundation::POINT::default();
+        // SAFETY: GetCursorPos 只写入当前栈上的 POINT。
+        let input = foreground_available()
+            && unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt) }.is_ok();
+        let elapsed = last.elapsed();
+        if should_restore(input, elapsed, restored) {
+            crate::fluid_cursor::emergency_restore_cursors();
+            restored = true;
+        } else if input && elapsed < TIMEOUT {
+            restored = false;
         }
         if let Some(handle) = parent_handle {
             // SAFETY: handle 由 OpenProcess 成功返回，仅用于同步等待查询。
@@ -103,9 +136,21 @@ fn open_parent_process(_pid: u32) -> Option<()> {
 /// 守护进程句柄：持有 stdin 管道；Drop 时关闭管道触发恢复并等待退出。
 pub struct GuardianChild {
     child: Child,
+    last_sent: Instant,
 }
 
 impl GuardianChild {
+    pub fn pulse(&mut self) -> bool {
+        if self.last_sent.elapsed() < HEARTBEAT {
+            return true;
+        }
+        self.last_sent = Instant::now();
+        self.child
+            .stdin
+            .as_mut()
+            .is_some_and(|pipe| pipe.write_all(&[1]).is_ok())
+    }
+
     /// 拉起守护进程；失败只返回 None（由调用方记录日志，不阻塞主流程）。
     pub fn spawn() -> Option<Self> {
         let exe = std::env::current_exe().ok()?;
@@ -142,7 +187,10 @@ impl GuardianChild {
         let spawned = spawn_with_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB)
             .or_else(|_| spawn_with_flags(CREATE_NO_WINDOW));
         match spawned {
-            Ok(child) => Some(Self { child }),
+            Ok(child) => Some(Self {
+                child,
+                last_sent: Instant::now(),
+            }),
             Err(error) => {
                 log::warn!("[fluid-cursor] failed to spawn cursor guardian: {error}");
                 None
