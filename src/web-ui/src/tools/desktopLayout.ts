@@ -70,10 +70,13 @@ export interface SystemBarsState {
 
 type PreferenceEvent = { store: string; key: string; value: string | null }
 
-export function useLayoutPreference(): LayoutPreference {
-  const [layout, setLayout] = useState(fallback)
+export function useLayoutPreferenceState(): LayoutPreference | null {
+  const [layout, setLayout] = useState<LayoutPreference | null>(null)
   useEffect(() => {
-    if (!isTauri()) return
+    if (!isTauri()) {
+      setLayout(fallback)
+      return
+    }
     let active = true
     let changed = false
     const subscription = listen<PreferenceEvent>('kv_changed', ({ payload }) => {
@@ -93,6 +96,10 @@ export function useLayoutPreference(): LayoutPreference {
     }
   }, [])
   return layout
+}
+
+export function useLayoutPreference(): LayoutPreference {
+  return useLayoutPreferenceState() ?? fallback
 }
 
 export function useDisplayRegion(): DisplayRegion | null {

@@ -69,7 +69,7 @@ import {
   type DockStatusSnapshot,
   type DockWindowItem,
 } from './dockApi'
-import { LAYOUT_PREF_KEY, parseLayoutPreference, useDisplayRegion, useLayoutPreference, type LayoutPreference } from '../desktopLayout'
+import { useDisplayRegion, useLayoutPreferenceState, type LayoutPreference } from '../desktopLayout'
 import {
   buildSystemBarsRequest,
   foregroundState,
@@ -114,6 +114,10 @@ const POLL_WINDOWS_MS = 1500
 const POLL_STATE_MS = 2000
 const POLL_STATUS_MS = 10000
 const PREVIEW_CLOSE_DELAY_MS = 320
+/** 偏好未读取完成前的占位值（与 desktopLayout.parseLayoutPreference(null) 一致）。 */
+const FALLBACK_LAYOUT: LayoutPreference = {
+  version: 1, layout: 'legacy', edge: 'left', mode: 'smart', monitorId: null,
+}
 const THUMB_MAX_WIDTH = 320
 const THUMB_MAX_HEIGHT = 180
 const THUMB_TTL_MS = 2000
@@ -397,27 +401,11 @@ const IME_LABELS: Record<string, string> = {
 export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = ({ onEnabledChange }) => {
   const { t } = useI18n('tools')
   const [supported, setSupported] = useState(false)
-  const hookLayout = useLayoutPreference()
+  const layoutState = useLayoutPreferenceState()
   const displayRegion = useDisplayRegion()
-  // 首帧读取偏好：避免 side 用户启动瞬间先走 legacy 接管/渲染（钩子无 ready 标志，这里用同源读取补齐）
-  const [initialLayout, setInitialLayout] = useState<LayoutPreference | null>(null)
-  const lastHookLayoutRef = useRef(hookLayout)
-  useEffect(() => {
-    if (!supported) return
-    let active = true
-    void dockApi
-      .getPref(LAYOUT_PREF_KEY)
-      .then(raw => { if (active) setInitialLayout(parseLayoutPreference(raw)) })
-      .catch(() => { if (active) setInitialLayout(parseLayoutPreference(null)) })
-    return () => { active = false }
-  }, [supported])
-  useEffect(() => {
-    if (hookLayout === lastHookLayoutRef.current) return
-    lastHookLayoutRef.current = hookLayout
-    setInitialLayout(hookLayout)
-  }, [hookLayout])
-  const layoutPref = initialLayout ?? hookLayout
-  const layoutReady = initialLayout !== null
+  // 偏好未读取完成（null）前不渲染、不接管，避免 side 用户首帧闪现 legacy 横栏
+  const layoutReady = layoutState !== null
+  const layoutPref = layoutState ?? FALLBACK_LAYOUT
   const isSide = layoutPref.layout === 'side'
   const layoutRef = useRef(layoutPref)
   layoutRef.current = layoutPref
@@ -742,6 +730,15 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     return () => window.removeEventListener('resize', refreshMonitor)
   }, [supported, enabled, refreshMonitor])
 
+  // --- 系统栏变更串行队列：side 释放 / side 应用 / legacy 接管严格按提交顺序串行完成 ---
+  const barsQueueRef = useRef<Promise<unknown>>(Promise.resolve())
+  const barsSeqRef = useRef(0)
+  const enqueueBars = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const next = barsQueueRef.current.catch(() => {}).then(task)
+    barsQueueRef.current = next.catch(() => {})
+    return next
+  }, [])
+
   // --- side 布局系统栏：单点应用接管 + 常驻预留（legacy 走下方旧命令） ---
   const foreground = foregroundState(screenState)
   const sideActive = supported && enabled && isSide && layoutReady
@@ -749,10 +746,11 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const releaseSystemBars = useCallback(() => {
     if (!sideAppliedRef.current) return
     sideAppliedRef.current = false
-    void dockApi
-      .applySystemBars({ takeover: false, reserve: null, monitorId: null, foreground: 'normal' })
-      .catch((error) => log.debug('release system bars failed', { error: String(error) }))
-  }, [])
+    barsSeqRef.current += 1
+    void enqueueBars(() =>
+      dockApi.applySystemBars({ takeover: false, reserve: null, monitorId: null, foreground: 'normal' })
+    ).catch((error) => log.debug('release system bars failed', { error: String(error) }))
+  }, [enqueueBars])
 
   useEffect(() => {
     if (!supported) return
@@ -768,17 +766,19 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
       hasRegion,
     })
     sideAppliedRef.current = true
-    void dockApi
-      .applySystemBars(request)
+    const seq = ++barsSeqRef.current
+    void enqueueBars(() => dockApi.applySystemBars(request))
       .then((state) => {
+        if (barsSeqRef.current !== seq) return
         setBarsFailure(state.failure ?? '')
         if (state.failure) log.warn('system bars apply failed', { failure: state.failure })
       })
       .catch((error) => {
+        if (barsSeqRef.current !== seq) return
         setBarsFailure('apply-failed')
         log.debug('apply system bars failed', { error: String(error) })
       })
-  }, [supported, sideActive, releaseSystemBars, hideTaskbar, layoutPref, foreground, hasRegion])
+  }, [supported, sideActive, releaseSystemBars, enqueueBars, hideTaskbar, layoutPref, foreground, hasRegion])
 
   useEffect(() => () => releaseSystemBars(), [releaseSystemBars])
 
@@ -786,27 +786,28 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   useEffect(() => {
     if (!supported || isSide || !layoutReady) return
     const shouldHide = enabled && hideTaskbar
-    void dockApi
-      .setTaskbarHidden(shouldHide)
+    const seq = ++barsSeqRef.current
+    void enqueueBars(() => dockApi.setTaskbarHidden(shouldHide))
       .then((active) => {
+        if (barsSeqRef.current !== seq) return
         setTaskbarActive(active)
         // 任务栏接管会改变工作区（释放 48px 预留），稍后重取显示器几何
         window.setTimeout(refreshMonitor, 250)
         window.setTimeout(refreshMonitor, 900)
       })
       .catch((error) => {
+        if (barsSeqRef.current !== seq) return
         setTaskbarActive(false)
         log.debug('set taskbar hidden failed', { error: String(error) })
       })
     return () => {
       if (shouldHide) {
-        void dockApi
-          .setTaskbarHidden(false)
+        void enqueueBars(() => dockApi.setTaskbarHidden(false))
           .then(() => setTaskbarActive(false))
           .catch(() => {})
       }
     }
-  }, [supported, isSide, layoutReady, enabled, hideTaskbar, refreshMonitor])
+  }, [supported, isSide, layoutReady, enabled, hideTaskbar, refreshMonitor, enqueueBars])
 
   // --- 全局鼠标位置（overlay 线程 30Hz 广播）：触边唤出判定（含另一轴与实际屏幕校验） ---
   useEffect(() => {

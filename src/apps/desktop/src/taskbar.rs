@@ -162,6 +162,7 @@ pub fn restore_on_exit() {
 /// 第三方接管时返回 `false`。
 #[tauri::command]
 pub async fn dock_set_taskbar_hidden(hidden: bool) -> Result<bool, String> {
+    crate::dock::note_legacy_dock_mode();
     tokio::task::spawn_blocking(move || set_hidden(hidden))
         .await
         .map_err(|error| format!("dock taskbar task failed: {error}"))?

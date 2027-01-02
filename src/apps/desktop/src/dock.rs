@@ -373,6 +373,12 @@ pub async fn dock_display_region(app: tauri::AppHandle) -> Result<DisplayRegion,
     }
 }
 
+/// 旧 Dock 兼容命令被调用即视为回到 legacy 布局，停止 side 布局的显示区域轮询。
+pub(crate) fn note_legacy_dock_mode() {
+    #[cfg(target_os = "windows")]
+    imp::note_legacy_dock_mode();
+}
+
 // ---------------------------------------------------------------------------
 // Windows implementation
 // ---------------------------------------------------------------------------
@@ -1451,6 +1457,12 @@ mod imp {
 
     static REGION_REVISION: AtomicU64 = AtomicU64::new(0);
     static REGION_WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
+    /// 最近一次系统栏请求来自 side 布局（含未接管的 T=0 / 无预留场景）。
+    static SIDE_LAYOUT_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+    pub(super) fn note_legacy_dock_mode() {
+        SIDE_LAYOUT_ACTIVE.store(false, Ordering::SeqCst);
+    }
 
     #[derive(Clone)]
     struct MonitorEntry {
@@ -1695,7 +1707,8 @@ mod imp {
         region
     }
 
-    /// 仅在接管/常驻预留期间运行的变化监听；原布局（未接管且无预留）不启动轮询。
+    /// 仅 side 布局（调用过 dock_apply_system_bars）或接管/预留期间运行的变化监听；
+    /// 原布局（只走旧命令）不启动轮询，换屏/DPI 变化时 side 布局仍能更新 revision。
     fn ensure_region_watcher(app: &tauri::AppHandle) {
         if REGION_WATCHER_STARTED.swap(true, Ordering::SeqCst) {
             return;
@@ -1707,8 +1720,7 @@ mod imp {
                 if crate::shutdown::is_shutting_down() {
                     break;
                 }
-                let snapshot = crate::taskbar::bars_snapshot();
-                if !snapshot.takeover_active && snapshot.reserve.is_none() {
+                if !SIDE_LAYOUT_ACTIVE.load(Ordering::SeqCst) {
                     break;
                 }
                 if let Ok(region) = compute_region(&handle) {
@@ -1723,9 +1735,8 @@ mod imp {
         app: &tauri::AppHandle,
         request: SystemBarsRequest,
     ) -> Result<SystemBarsState, String> {
-        if request.takeover || request.reserve.is_some() {
-            ensure_region_watcher(app);
-        }
+        SIDE_LAYOUT_ACTIVE.store(true, Ordering::SeqCst);
+        ensure_region_watcher(app);
         let target_primary = match request.monitor_id.as_deref().map(str::trim) {
             None | Some("") => true,
             Some(id) => match enumerate_monitors()
