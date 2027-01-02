@@ -1995,6 +1995,37 @@ pub async fn fb_open_recycle_bin() -> Result<(), String> {
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FbRunCommandRequest {
+    pub program: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub cwd: Option<String>,
+}
+
+/// 运行用户自定义命令（外部程序/脚本），参数与占位符由前端展开。
+#[tauri::command]
+pub async fn fb_run_command(request: FbRunCommandRequest) -> Result<(), String> {
+    let program = request.program.trim().to_string();
+    if program.is_empty() {
+        return Err("命令为空".into());
+    }
+    let mut command = std::process::Command::new(&program);
+    command.args(&request.args);
+    if let Some(cwd) = request.cwd.filter(|value| !value.trim().is_empty()) {
+        let dir = PathBuf::from(cwd);
+        if dir.is_dir() {
+            command.current_dir(dir);
+        }
+    }
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("启动命令失败：{e}"))
+}
+
 // ---------------------------------------------------------------------------
 // 内联单测
 // ---------------------------------------------------------------------------

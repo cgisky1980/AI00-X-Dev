@@ -109,6 +109,7 @@
     "extractToFolder": "Extract to folder",
     "compress": "Add to archive…",
     "quickLook": "Quick Look",
+    "customCommands": "Custom commands",
     "favorites": "Favorites",
     "columns": "Columns",
     "openWithDialog": "Open with…",
@@ -318,6 +319,20 @@
       "indexExclude": "Excluded folder names (comma separated)",
       "indexExcludePlaceholder": "e.g. node_modules, .git, dist",
       "indexExcludeHint": "Folders with these names are skipped when rebuilding the index (case-insensitive); system folders are excluded by default.",
+      "customCommands": "Custom commands",
+      "customCommandsHint": "Arguments support placeholders {file} {dir} {sources} {list} ({sources}/{list} expand to separate arguments).",
+      "noCustomCommands": "No custom commands yet.",
+      "removeCommand": "Remove command",
+      "commandName": "Command name",
+      "commandProgram": "Program or script path",
+      "commandArgs": "Arguments (space separated)",
+      "commandScope": "Show for",
+      "addCommand": "Add command",
+      "scope": {
+        "selection": "Selection",
+        "folder": "Folder",
+        "always": "Always"
+      },
       "shortcuts": "Keyboard shortcuts",
       "shortcutsHint": "Click a shortcut and press new keys; Esc cancels, Delete resets.",
       "resetDefaults": "Restore defaults",
@@ -341,6 +356,8 @@
     "invalidName": "Enter a valid name",
     "loadFailed": "Failed to read folder: {{message}}",
     "opFailed": "Operation failed: {{message}}",
+    "customCommandStarted": "Started command \"{{name}}\"",
+    "customCommandFailed": "Failed to start \"{{name}}\": {{message}}",
     "folderSize": "Folder size: {{size}}"
   },
   "confirm": {

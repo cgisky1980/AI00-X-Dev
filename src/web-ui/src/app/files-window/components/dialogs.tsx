@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, toastError, toastSuccess } from '@/component-library';
-import { Check, Pause, Play, X } from 'lucide-react';
+import { Check, Pause, Play, Trash2, X } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
 import { tr } from '../actions';
 import { basename, fbApi, formatBytes, formatDate } from '../api';
 import { COMMANDS, chordFromEvent, runCommand } from '../commands';
 import { useFilesWindowStore } from '../store';
-import type { ConflictAction, DialogState, FbFolderSize, FbProperties } from '../types';
+import type {
+  ConflictAction,
+  CustomCommand,
+  CustomCommandScope,
+  DialogState,
+  FbFolderSize,
+  FbProperties,
+} from '../types';
 
 type InputState = Extract<DialogState, { type: 'input' }>;
 type ConflictState = Extract<DialogState, { type: 'conflict' }>;
@@ -424,6 +431,33 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const update = useFilesWindowStore((state) => state.updateSettings);
   const [recording, setRecording] = useState<string | null>(null);
   const [excludeText, setExcludeText] = useState(() => settings.indexExclude.join(', '));
+  const [cmdName, setCmdName] = useState('');
+  const [cmdProgram, setCmdProgram] = useState('');
+  const [cmdArgs, setCmdArgs] = useState('');
+  const [cmdScope, setCmdScope] = useState<CustomCommandScope>('selection');
+  const commandScopes: CustomCommandScope[] = ['selection', 'folder', 'always'];
+
+  const addCustomCommand = () => {
+    const name = cmdName.trim();
+    const program = cmdProgram.trim();
+    if (!name || !program) return;
+    const args = cmdArgs.trim() ? cmdArgs.trim().split(/\s+/) : [];
+    const command: CustomCommand = {
+      id: `cmd-${Date.now().toString(36)}`,
+      name,
+      program,
+      args,
+      scope: cmdScope,
+    };
+    update({ customCommands: [...settings.customCommands, command] });
+    setCmdName('');
+    setCmdProgram('');
+    setCmdArgs('');
+  };
+
+  const removeCustomCommand = (id: string) => {
+    update({ customCommands: settings.customCommands.filter((item) => item.id !== id) });
+  };
 
   const commitExclude = (value: string) => {
     const list = value
@@ -584,6 +618,80 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </label>
         <p className="fb-dialog__hint">{t('dialog.settings.indexExcludeHint')}</p>
 
+        <h4>{t('dialog.settings.customCommands')}</h4>
+        <p className="fb-dialog__hint">{t('dialog.settings.customCommandsHint')}</p>
+        {settings.customCommands.length === 0 ? (
+          <p className="fb-dialog__hint">{t('dialog.settings.noCustomCommands')}</p>
+        ) : (
+          <ul className="fb-settings__cmds">
+            {settings.customCommands.map((command) => (
+              <li key={command.id} className="fb-settings__cmd">
+                <span className="fb-settings__cmd-name">{command.name}</span>
+                <span className="fb-settings__cmd-line" title={[command.program, ...command.args].join(' ')}>
+                  {[command.program, ...command.args].join(' ')}
+                </span>
+                <span className="fb-settings__cmd-scope">
+                  {t(`dialog.settings.scope.${command.scope}`)}
+                </span>
+                <button
+                  type="button"
+                  className="fb-btn fb-btn--small"
+                  aria-label={t('dialog.settings.removeCommand')}
+                  title={t('dialog.settings.removeCommand')}
+                  onClick={() => removeCustomCommand(command.id)}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="fb-settings__cmdform">
+          <input
+            className="fb-input"
+            value={cmdName}
+            placeholder={t('dialog.settings.commandName')}
+            aria-label={t('dialog.settings.commandName')}
+            onChange={(event) => setCmdName(event.target.value)}
+          />
+          <input
+            className="fb-input"
+            value={cmdProgram}
+            placeholder={t('dialog.settings.commandProgram')}
+            aria-label={t('dialog.settings.commandProgram')}
+            onChange={(event) => setCmdProgram(event.target.value)}
+          />
+          <input
+            className="fb-input"
+            value={cmdArgs}
+            placeholder={t('dialog.settings.commandArgs')}
+            aria-label={t('dialog.settings.commandArgs')}
+            onChange={(event) => setCmdArgs(event.target.value)}
+          />
+          <div className="fb-settings__cmdform-row">
+            <span>{t('dialog.settings.commandScope')}</span>
+            {commandScopes.map((scope) => (
+              <button
+                key={scope}
+                type="button"
+                className={`fb-btn fb-btn--small${cmdScope === scope ? ' fb-btn--primary' : ''}`}
+                aria-pressed={cmdScope === scope}
+                onClick={() => setCmdScope(scope)}
+              >
+                {t(`dialog.settings.scope.${scope}`)}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="fb-btn fb-btn--small"
+              disabled={!cmdName.trim() || !cmdProgram.trim()}
+              onClick={addCustomCommand}
+            >
+              {t('dialog.settings.addCommand')}
+            </button>
+          </div>
+        </div>
+
         <h4>{t('dialog.settings.shortcuts')}</h4>
         <p className="fb-dialog__hint">{t('dialog.settings.shortcutsHint')}</p>
         <div className="fb-shortcuts">
@@ -638,21 +746,34 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const items = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return COMMANDS.filter((command) => {
+    const builtin = COMMANDS.map((command) => ({
+      id: command.id,
+      title: t(command.titleKey),
+      keys: Object.prototype.hasOwnProperty.call(settings.shortcuts, command.id)
+        ? settings.shortcuts[command.id]
+        : command.defaultKeys,
+      run: () => runCommand(command.id),
+    }));
+    const custom = settings.customCommands.map((command) => ({
+      id: `custom:${command.id}`,
+      title: command.name,
+      keys: [] as string[],
+      run: () => void actions.runCustomCommand(command),
+    }));
+    return [...builtin, ...custom].filter((item) => {
       if (!term) return true;
-      const title = t(command.titleKey).toLowerCase();
-      return title.includes(term) || command.id.toLowerCase().includes(term);
+      return item.title.toLowerCase().includes(term) || item.id.toLowerCase().includes(term);
     });
-  }, [query, t]);
+  }, [query, t, settings.shortcuts, settings.customCommands]);
 
   useEffect(() => {
     setIndex(0);
   }, [query]);
 
   const execute = useCallback(
-    (id: string) => {
+    (item: { run: () => void }) => {
       onClose();
-      runCommand(id);
+      item.run();
     },
     [onClose]
   );
@@ -685,29 +806,26 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             } else if (event.key === 'Enter') {
               event.preventDefault();
               const command = items[index];
-              if (command) execute(command.id);
+              if (command) execute(command);
             }
           }}
         />
         <ul className="fb-palette__list">
-          {items.map((command, itemIndex) => {
-            const keys = Object.prototype.hasOwnProperty.call(settings.shortcuts, command.id)
-              ? settings.shortcuts[command.id]
-              : command.defaultKeys;
-            return (
-              <li key={command.id}>
-                <button
-                  type="button"
-                  className={`fb-palette__item${itemIndex === index ? ' is-active' : ''}`}
-                  onMouseEnter={() => setIndex(itemIndex)}
-                  onClick={() => execute(command.id)}
-                >
-                  <span>{t(command.titleKey)}</span>
-                  {keys && keys.length > 0 && <span className="fb-palette__keys">{keys.join(' / ')}</span>}
-                </button>
-              </li>
-            );
-          })}
+          {items.map((command, itemIndex) => (
+            <li key={command.id}>
+              <button
+                type="button"
+                className={`fb-palette__item${itemIndex === index ? ' is-active' : ''}`}
+                onMouseEnter={() => setIndex(itemIndex)}
+                onClick={() => execute(command)}
+              >
+                <span>{command.title}</span>
+                {command.keys && command.keys.length > 0 && (
+                  <span className="fb-palette__keys">{command.keys.join(' / ')}</span>
+                )}
+              </button>
+            </li>
+          ))}
         </ul>
       </div>
     </div>

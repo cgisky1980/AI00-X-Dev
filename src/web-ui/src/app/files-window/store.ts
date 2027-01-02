@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showGitStatus: true,
   newTabOpensHome: false,
   indexExclude: [],
+  customCommands: [],
   shortcuts: {},
 };
 

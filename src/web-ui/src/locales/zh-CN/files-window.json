@@ -109,6 +109,7 @@
     "extractToFolder": "解压到同名文件夹",
     "compress": "添加到压缩包…",
     "quickLook": "快速查看",
+    "customCommands": "自定义命令",
     "favorites": "收藏夹",
     "columns": "列",
     "openWithDialog": "打开方式…",
@@ -318,6 +319,20 @@
       "indexExclude": "索引排除的目录名（逗号分隔）",
       "indexExcludePlaceholder": "例如：node_modules, .git, dist",
       "indexExcludeHint": "重建索引时跳过这些名称的目录（不区分大小写）；系统目录默认已排除。",
+      "customCommands": "自定义命令",
+      "customCommandsHint": "参数支持占位符 {file} {dir} {sources} {list}（{sources}/{list} 展开为多个独立参数）。",
+      "noCustomCommands": "尚未添加自定义命令。",
+      "removeCommand": "移除命令",
+      "commandName": "命令名称",
+      "commandProgram": "程序或脚本路径",
+      "commandArgs": "参数（空格分隔）",
+      "commandScope": "显示范围",
+      "addCommand": "添加命令",
+      "scope": {
+        "selection": "选中项",
+        "folder": "文件夹",
+        "always": "总是"
+      },
       "shortcuts": "快捷键",
       "shortcutsHint": "点击快捷键后按下新组合键；Esc 取消，Delete 恢复默认。",
       "resetDefaults": "恢复默认",
@@ -341,6 +356,8 @@
     "invalidName": "请输入有效名称",
     "loadFailed": "读取目录失败：{{message}}",
     "opFailed": "操作失败：{{message}}",
+    "customCommandStarted": "已启动命令「{{name}}」",
+    "customCommandFailed": "命令「{{name}}」启动失败：{{message}}",
     "folderSize": "文件夹大小：{{size}}"
   },
   "confirm": {

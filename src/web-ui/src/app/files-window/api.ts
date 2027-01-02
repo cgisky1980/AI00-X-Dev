@@ -80,6 +80,10 @@ export const fbApi = {
   thumbnail: (path: string, size = 256) =>
     invoke<string | null>('fb_thumbnail', { request: { path, size } }),
   openRecycleBin: () => invoke<void>('fb_open_recycle_bin'),
+  runCommand: (program: string, args: string[], cwd?: string) =>
+    invoke<void>('fb_run_command', {
+      request: { program, args, ...(cwd ? { cwd } : {}) },
+    }),
   recycleList: () => invoke<FbRecycleItem[]>('fb_recycle_list'),
   recycleRestore: (ids: string[]) =>
     invoke<FbRecycleOutcome>('fb_recycle_restore', { request: { ids } }),

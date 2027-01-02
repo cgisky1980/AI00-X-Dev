@@ -7,6 +7,7 @@ import {
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
 import { isArchiveName } from '../api';
+import { useFilesWindowStore } from '../store';
 import type { FbEntry } from '../types';
 
 interface PaneContextMenuProps {
@@ -20,6 +21,15 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
   const multi = selection.length > 1;
   const single = selection.length === 1 ? selection[0] : null;
   const archiveTarget = selection.find((entry) => !entry.isDirectory && isArchiveName(entry.name)) ?? null;
+  const customCommands = useFilesWindowStore((state) => state.settings.customCommands);
+  const availableCommands = target
+    ? customCommands.filter(
+        (command) =>
+          command.scope === 'always' ||
+          (command.scope === 'selection' && selection.length > 0) ||
+          (command.scope === 'folder' && target.isDirectory),
+      )
+    : customCommands.filter((command) => command.scope !== 'selection');
 
   if (!target) {
     return (
@@ -49,6 +59,20 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
         <ContextMenuItem onSelect={() => actions.addFavoriteCurrent()}>
           {t('sidebar.addFavorite')}
         </ContextMenuItem>
+        {availableCommands.length > 0 && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuLabel>{t('toolbar.customCommands')}</ContextMenuLabel>
+            {availableCommands.map((command) => (
+              <ContextMenuItem
+                key={command.id}
+                onSelect={() => void actions.runCustomCommand(command)}
+              >
+                {command.name}
+              </ContextMenuItem>
+            ))}
+          </>
+        )}
       </ContextMenuContent>
     );
   }
@@ -122,6 +146,20 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
       )}
       <ContextMenuItem onSelect={() => actions.compressSelection()}>{t('toolbar.compress')}</ContextMenuItem>
       <ContextMenuItem onSelect={() => actions.quickLookSelection()}>{t('toolbar.quickLook')}</ContextMenuItem>
+      {availableCommands.length > 0 && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuLabel>{t('toolbar.customCommands')}</ContextMenuLabel>
+          {availableCommands.map((command) => (
+            <ContextMenuItem
+              key={command.id}
+              onSelect={() => void actions.runCustomCommand(command)}
+            >
+              {command.name}
+            </ContextMenuItem>
+          ))}
+        </>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => actions.openProperties(single?.path ?? target.path)}>
         {t('toolbar.properties')}

@@ -8,7 +8,7 @@ import { openDesktopFile } from '@ai00-x/shared';
 import { basename, dirname, fbApi, isArchiveName, isSpecialPath, joinPath, RECYCLE_PATH } from './api';
 import { getActivePaneApi, getActiveSide, getPaneApi } from './paneRegistry';
 import { getFolderPrefs, useFilesWindowStore } from './store';
-import type { ConflictAction, FbEntry, InputMode, SortKey, UndoEntry, ViewMode } from './types';
+import type { ConflictAction, CustomCommand, FbEntry, InputMode, SortKey, UndoEntry, ViewMode } from './types';
 
 export function tr(key: string, params?: Record<string, unknown>): string {
   return i18nService.t(`files-window:${key}`, params);
@@ -606,6 +606,42 @@ export async function addSelectionToChat(): Promise<void> {
     toastSuccess(tr('toast.addedToChat', { count: items.length }));
   } catch (error) {
     toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+function quoteArg(value: string): string {
+  return /\s/.test(value) ? `"${value}"` : value;
+}
+
+/** 运行用户自定义命令：展开 `{file} {dir} {sources} {list}` 占位符后启动外部程序。 */
+export async function runCustomCommand(command: CustomCommand): Promise<void> {
+  const pane = getActivePaneApi();
+  const targets = paneTargetEntries();
+  const paths = targets.map((entry) => entry.path);
+  const panePath = pane?.getPath() ?? '';
+  const first = targets[0];
+  const file = first ? first.path : '';
+  const dir = first ? (first.isDirectory ? first.path : dirname(first.path)) : panePath;
+  const quotedSources = paths.map(quoteArg).join(' ');
+  const expand = (template: string): string =>
+    template
+      .replaceAll('{file}', file)
+      .replaceAll('{dir}', dir)
+      .replaceAll('{sources}', quotedSources)
+      .replaceAll('{list}', quotedSources);
+  const args: string[] = [];
+  for (const template of command.args) {
+    if (template === '{sources}') {
+      args.push(...paths);
+    } else {
+      args.push(expand(template));
+    }
+  }
+  try {
+    await fbApi.runCommand(command.program, args, panePath || dir || undefined);
+    toastSuccess(tr('toast.customCommandStarted', { name: command.name }));
+  } catch (error) {
+    toastError(tr('toast.customCommandFailed', { name: command.name, message: errorMessage(error) }));
   }
 }
 

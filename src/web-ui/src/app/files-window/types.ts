@@ -49,6 +49,16 @@ export interface FolderPrefs {
   iconSize?: number;
 }
 
+export type CustomCommandScope = 'selection' | 'folder' | 'always';
+
+export interface CustomCommand {
+  id: string;
+  name: string;
+  program: string;
+  args: string[];
+  scope: CustomCommandScope;
+}
+
 export interface Settings {
   showHidden: boolean;
   showExtensions: boolean;
@@ -65,6 +75,7 @@ export interface Settings {
   showGitStatus: boolean;
   newTabOpensHome: boolean;
   indexExclude: string[];
+  customCommands: CustomCommand[];
   shortcuts: Record<string, string[]>;
 }
 
