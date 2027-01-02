@@ -12,7 +12,8 @@
     "music",
     "workbench",
     "files",
-    "system-manager"
+    "system-manager",
+    "software"
   ],
   "local": true,
   "remote": {
