@@ -41,7 +41,7 @@ fn classify(ext: &str) -> &'static str {
         "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "wma" | "opus" => "audio",
         "pdf" => "pdf",
         "ttf" | "otf" | "woff" | "woff2" => "font",
-        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" => "archive",
+        "zip" | "rar" | "7z" | "tar" | "tgz" | "gz" | "bz2" | "xz" => "archive",
         "rs" | "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "json" | "jsonc" | "toml" | "yaml"
         | "yml" | "html" | "htm" | "css" | "scss" | "less" | "md" | "markdown" | "py" | "sh"
         | "bash" | "ps1" | "bat" | "cmd" | "c" | "cc" | "cpp" | "h" | "hpp" | "java" | "go"

@@ -15,6 +15,7 @@ import { ExternalLink, FileQuestion, FileText, Image as ImageIcon, Maximize2, Mi
 import { useI18n } from '@/infrastructure/i18n'
 import { refreshRegions } from '@/infrastructure/overlay'
 import { openImageInStudio } from '@/tools/image-studio/services/openInStudio'
+import { QuickLookArchivePreview } from './QuickLookArchivePreview'
 import './DesktopQuickLook.scss'
 
 export interface QuickLookProbe {
@@ -239,6 +240,12 @@ export const DesktopQuickLook: React.FC = () => {
                   <div className="desktop-ql__truncated">{t('desktopQuickLook.truncated')}</div>
                 ) : null}
               </div>
+            ) : kind === 'archive' ? (
+              <QuickLookArchivePreview
+                path={target.path}
+                name={name}
+                onOpenDefault={openDefault}
+              />
             ) : (
               <div className="desktop-ql__fallback">
                 <FileQuestion size={40} aria-hidden="true" />

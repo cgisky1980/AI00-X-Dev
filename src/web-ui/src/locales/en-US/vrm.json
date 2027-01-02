@@ -50,7 +50,26 @@
     "loading": "Reading file…",
     "truncated": "Large file — showing the first 256KB only.",
     "unsupported": "No built-in preview for this format. Open it with the default app.",
-    "openInStudio": "Open in Image Studio"
+    "openInStudio": "Open in Image Studio",
+    "archive": {
+      "entryCount": "{{count}} entries",
+      "listLabel": "Archive entries",
+      "columnName": "Name",
+      "columnSize": "Size",
+      "columnCompressed": "Compressed",
+      "extractHere": "Extract Here",
+      "extractToFolder": "Extract to {{name}}/",
+      "extractTo": "Extract to…",
+      "extracting": "Extracting",
+      "cancel": "Cancel",
+      "extractDone": "Extracted {{files}} files ({{size}})",
+      "skipped": "Skipped {{count}} items",
+      "failed": "Extraction failed",
+      "empty": "Archive is empty",
+      "unsupported": "Preview is not supported for this archive format (supports ZIP / TAR / TAR.GZ / GZ).",
+      "truncated": "Showing the first {{shown}} of {{total}} entries.",
+      "pickDestination": "Choose extraction destination folder"
+    }
   },
   "islandTasks": { "active": "{{count}} task tags", "stop": "Stop", "clear": "Remove tag", "openTask": "Click to open in Workbench", "viewTask": "Click to view in island", "unfocus": "Following · click to return to default", "focusing": "Following", "backToDefault": "Back to default", "noteSaved": "Added to the {{title}} task notes.",
     "openInWorkbench": "Open in Workbench",
