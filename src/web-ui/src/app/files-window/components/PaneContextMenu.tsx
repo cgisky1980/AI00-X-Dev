@@ -100,6 +100,9 @@ export function PaneContextMenu({ target, selection, panePath }: PaneContextMenu
       <ContextMenuSeparator />
       {archiveTarget && (
         <>
+          <ContextMenuItem onSelect={() => actions.openArchiveAsFolder(archiveTarget.path)}>
+            {t('toolbar.browseArchive')}
+          </ContextMenuItem>
           <ContextMenuItem onSelect={() => actions.extractSelectionHere()}>
             {t('toolbar.extractHere')}
           </ContextMenuItem>

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { homeDir } from '@tauri-apps/api/path';
 import { toast, toastError, toastSuccess } from '@/component-library';
+import { archiveAPI } from '@/infrastructure/api';
 import { ArchiveCompressDialog, ArchiveTaskDialog, useArchiveJobs } from '@/tools/archive';
 import * as actions from './actions';
 import { registerArchiveBridge, tr, undoJobIds } from './actions';
@@ -48,6 +49,17 @@ export default function FilesWindowApp() {
       compress: (paths, isDirectory) => archive.openCompressDialog({ paths, isDirectory }),
       extractHere: (archivePath) => archive.extractHere(archivePath),
       extractToFolder: (archivePath) => archive.extractToFolder(archivePath),
+      extractEntries: (archivePath, entries, destination) => {
+        void archiveAPI
+          .extract({ archivePath, destination, conflict: 'rename', entries })
+          .then(() => {
+            toastSuccess(tr('archive.startedExtract'));
+            useFilesWindowStore.getState().bumpRefresh();
+          })
+          .catch((error: unknown) => {
+            toastError(tr('toast.opFailed', { message: String(error) }));
+          });
+      },
     });
     return () => registerArchiveBridge(null);
   }, [archive]);

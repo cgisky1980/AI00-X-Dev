@@ -26,6 +26,7 @@ export interface ArchiveBridge {
   compress: (paths: string[], isDirectory: boolean) => void;
   extractHere: (archivePath: string) => void;
   extractToFolder: (archivePath: string) => void;
+  extractEntries: (archivePath: string, entries: string[], destination: string) => void;
 }
 
 let archiveBridge: ArchiveBridge | null = null;
@@ -695,6 +696,23 @@ export function extractSelectionHere(): void {
   const archive = targets.find((entry) => !entry.isDirectory && isArchiveName(entry.name));
   if (!archive || !archiveBridge) return;
   archiveBridge.extractHere(archive.path);
+}
+
+export function extractArchiveHere(archivePath: string): void {
+  archiveBridge?.extractHere(archivePath);
+}
+
+export function extractArchiveToFolder(archivePath: string): void {
+  archiveBridge?.extractToFolder(archivePath);
+}
+
+export function extractArchiveEntries(archivePath: string, entries: string[], destination: string): void {
+  archiveBridge?.extractEntries(archivePath, entries, destination);
+}
+
+/** 以文件夹方式浏览压缩包：通知当前窗格进入压缩包视图。 */
+export function openArchiveAsFolder(archivePath: string): void {
+  window.dispatchEvent(new CustomEvent('fb-open-archive', { detail: { path: archivePath } }));
 }
 
 export function openRecycleBin(): void {

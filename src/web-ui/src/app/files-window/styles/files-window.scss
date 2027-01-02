@@ -2005,6 +2005,125 @@
   color: var(--color-accent-500);
 }
 
+.fb-archive {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--size-gap-2);
+  padding: var(--size-gap-2) var(--size-gap-3);
+}
+
+.fb-archive__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  flex-wrap: wrap;
+}
+
+.fb-archive__crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  flex: 1;
+  min-width: 10rem;
+  min-height: calc(var(--size-gap-6) + var(--size-gap-1));
+  padding: 0 var(--size-gap-2);
+  border: thin solid var(--border-subtle);
+  border-radius: var(--size-radius-base);
+  background: var(--color-bg-sunken);
+  overflow: hidden;
+}
+
+.fb-archive__meta {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.fb-archive__gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-gap-2);
+  padding: var(--size-gap-8);
+}
+
+.fb-archive__password {
+  max-width: 16rem;
+}
+
+.fb-archive__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: var(--size-gap-2);
+}
+
+.fb-archive__list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.fb-archive__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem 10rem auto;
+  align-items: center;
+  gap: var(--size-gap-2);
+  padding: var(--size-gap-1) var(--size-gap-2);
+  border-radius: var(--size-radius-sm);
+  font-size: var(--font-size-sm);
+  cursor: default;
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+  }
+
+  &.is-selected {
+    background: color-mix(in oklab, var(--color-accent-500) 18%, transparent);
+  }
+}
+
+.fb-archive__name {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  min-width: 0;
+
+  span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+.fb-archive__size,
+.fb-archive__date {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.fb-archive__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-2);
+  width: 22rem;
+  max-width: 40%;
+  flex: none;
+  min-height: 0;
+  padding: var(--size-gap-3);
+  border: thin solid var(--border-subtle);
+  border-radius: var(--size-radius-base);
+  background: var(--color-bg-card);
+  overflow: auto;
+}
+
 @media (max-width: 760px) {
   .fb-pane:not(.is-active) {
     display: none;

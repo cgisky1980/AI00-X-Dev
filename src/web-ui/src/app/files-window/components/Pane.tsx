@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
-import { dirname, fbApi, isImageName, joinPath, pathKey } from '../api';
+import { dirname, fbApi, isArchiveName, isImageName, joinPath, pathKey } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { registerPaneApi } from '../paneRegistry';
 import { useFilesWindowStore } from '../store';
@@ -52,6 +52,7 @@ import type {
   ViewMode,
 } from '../types';
 import { useDirectory } from '../useDirectory';
+import { ArchivePanel } from './ArchivePanel';
 import { FileView } from './FileView';
 import { HomePage } from './HomePage';
 import { PaneContextMenu } from './PaneContextMenu';
@@ -112,6 +113,11 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const [contextTarget, setContextTarget] = useState<FbEntry | null>(null);
   const [otherEntries, setOtherEntries] = useState<FbEntry[]>([]);
   const [search, setSearch] = useState<FbSearchState | null>(null);
+  const [archiveNav, setArchiveNav] = useState<{
+    archivePath: string;
+    innerPath: string;
+    history: string[];
+  } | null>(null);
   const [inlineExpanded, setInlineExpanded] = useState<Set<string>>(new Set());
   const [inlineChildren, setInlineChildren] = useState<Record<string, FbEntry[]>>({});
   const [gitMap, setGitMap] = useState<Record<string, GitFileState>>({});
@@ -316,6 +322,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     setCursorPath(null);
     setAnchorPath(null);
     setContextTarget(null);
+    setArchiveNav(null);
     setSearch((previous) => {
       if (previous?.loading && previous.searchId) {
         void fbApi.cancelSearch(previous.searchId).catch(() => {});
@@ -330,6 +337,45 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
   }, [search]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: string }>).detail;
+      if (detail?.path) {
+        setArchiveNav({ archivePath: detail.path, innerPath: '', history: [] });
+      }
+    };
+    window.addEventListener('fb-open-archive', handler);
+    return () => window.removeEventListener('fb-open-archive', handler);
+  }, []);
+
+  const archiveNavigate = useCallback((inner: string) => {
+    setArchiveNav((previous) =>
+      previous
+        ? { ...previous, innerPath: inner, history: [...previous.history, previous.innerPath] }
+        : previous
+    );
+  }, []);
+
+  const archiveBack = useCallback(() => {
+    setArchiveNav((previous) => {
+      if (!previous || previous.history.length === 0) return previous;
+      const history = [...previous.history];
+      const innerPath = history.pop() ?? '';
+      return { ...previous, innerPath, history };
+    });
+  }, []);
+
+  const archiveUp = useCallback(() => {
+    setArchiveNav((previous) => {
+      if (!previous || !previous.innerPath) return previous;
+      const parts = previous.innerPath.split('/').filter(Boolean);
+      parts.pop();
+      return { ...previous, innerPath: parts.join('/'), history: [...previous.history, previous.innerPath] };
+    });
+  }, []);
+
+  const archiveExit = useCallback(() => setArchiveNav(null), []);
 
   const focusSearch = useCallback(() => {
     setSearch((previous) => {
@@ -571,6 +617,8 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     (entry: FbEntry) => {
       if (entry.isDirectory) {
         useFilesWindowStore.getState().navigate(tab.id, entry.path);
+      } else if (isArchiveName(entry.name)) {
+        setArchiveNav({ archivePath: entry.path, innerPath: '', history: [] });
       } else {
         void actions.openEntry(entry);
       }
@@ -1040,7 +1088,17 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
           </button>
         </div>
 
-        {search ? (
+        {archiveNav ? (
+          <ArchivePanel
+            archivePath={archiveNav.archivePath}
+            innerPath={archiveNav.innerPath}
+            history={archiveNav.history}
+            onNavigate={archiveNavigate}
+            onBack={archiveBack}
+            onUp={archiveUp}
+            onExit={archiveExit}
+          />
+        ) : search ? (
           <SearchPanel
             rootPath={path}
             state={search}
