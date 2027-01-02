@@ -1,0 +1,191 @@
+export interface FbEntry {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  isSymlink: boolean;
+  isHidden: boolean;
+  isReadonly: boolean;
+  size: number;
+  modifiedMs: number;
+  createdMs: number;
+  extension: string | null;
+}
+
+export interface FbListDirResponse {
+  path: string;
+  entries: FbEntry[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export interface FbDrive {
+  path: string;
+  label: string;
+  kind: string;
+  totalBytes: number;
+  freeBytes: number;
+  isReady: boolean;
+  fileSystem: string | null;
+}
+
+export type SortKey = 'name' | 'size' | 'modified' | 'type';
+export type SortOrder = 'asc' | 'desc';
+export type ViewMode = 'details' | 'list' | 'icons' | 'large';
+export type Side = 'left' | 'right';
+
+export interface FolderPrefs {
+  view?: ViewMode;
+  sortBy?: SortKey;
+  sortOrder?: SortOrder;
+}
+
+export interface Settings {
+  showHidden: boolean;
+  showExtensions: boolean;
+  showThumbnails: boolean;
+  confirmDelete: boolean;
+  confirmPermanentDelete: boolean;
+  defaultView: ViewMode;
+  previewVisible: boolean;
+  previewWidth: number;
+  sidebarCollapsed: boolean;
+  shortcuts: Record<string, string[]>;
+}
+
+export interface TabState {
+  id: string;
+  path: string;
+  history: string[];
+  index: number;
+  pinned: boolean;
+  title?: string;
+}
+
+export interface Favorite {
+  path: string;
+  name: string;
+}
+
+export interface ClipboardState {
+  paths: string[];
+  cut: boolean;
+}
+
+export interface OpProgress {
+  jobId: string;
+  op: string;
+  totalFiles: number;
+  doneFiles: number;
+  totalBytes: number;
+  doneBytes: number;
+  current: string;
+}
+
+export interface FbUndoEntry {
+  from: string | null;
+  to: string;
+}
+
+export interface FbUndo {
+  kind: 'delete_created' | 'move_back';
+  entries: FbUndoEntry[];
+}
+
+export interface OpDone {
+  jobId: string;
+  op: string;
+  ok: boolean;
+  cancelled: boolean;
+  message: string | null;
+  undo: FbUndo | null;
+  affected: number;
+}
+
+export interface ConflictItem {
+  source: string;
+  target: string;
+  name: string;
+  isDirectory: boolean;
+}
+
+export type ConflictAction = 'replace' | 'skip' | 'rename';
+
+export interface PendingTransfer {
+  op: 'copy' | 'move';
+  sources: string[];
+  targetDir: string;
+  conflicts: ConflictItem[];
+  /** 冲突对话框确认后回调（也可直接由对话框执行） */
+  defaultAction?: ConflictAction;
+}
+
+export interface FbProperties {
+  path: string;
+  name: string;
+  isDirectory: boolean;
+  isSymlink: boolean;
+  size: number;
+  createdMs: number;
+  modifiedMs: number;
+  accessedMs: number;
+  isReadonly: boolean;
+  isHidden: boolean;
+  extension: string | null;
+  linkTarget: string | null;
+  sha256: string | null;
+}
+
+export interface FbFolderSize {
+  bytes: number;
+  files: number;
+  dirs: number;
+}
+
+export interface FbRenamedItem {
+  from: string;
+  to: string;
+}
+
+export interface FbOpErrorItem {
+  path: string;
+  message: string;
+}
+
+export interface FbBatchRenameResponse {
+  renamed: FbRenamedItem[];
+  skipped: string[];
+  errors: FbOpErrorItem[];
+}
+
+export interface QuickLookProbe {
+  path: string;
+  name: string;
+  kind: string;
+  size: number;
+  text?: string | null;
+  truncated: boolean;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface UndoEntry {
+  id: string;
+  labelKey: string;
+  kind: 'transfer' | 'rename' | 'batch_rename' | 'create';
+  undo?: FbUndo;
+  rename?: { from: string; to: string };
+  batchRename?: { from: string; to: string }[];
+  create?: { path: string; isDirectory: boolean };
+}
+
+export type InputMode = 'newFolder' | 'newFile' | 'rename';
+
+export type DialogState =
+  | { type: 'conflict'; pending: PendingTransfer }
+  | { type: 'properties'; path: string }
+  | { type: 'batchRename'; paths: string[] }
+  | { type: 'settings' }
+  | { type: 'palette' }
+  | { type: 'input'; mode: InputMode; parent: string; path?: string; initial: string };

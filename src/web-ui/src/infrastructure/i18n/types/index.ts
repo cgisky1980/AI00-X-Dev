@@ -51,7 +51,8 @@ export type I18nNamespace =
   | 'community'
   | 'translate'
   | 'image-studio'
-  | 'software';
+  | 'software'
+  | 'files-window';
 
  
 export interface I18nConfig {

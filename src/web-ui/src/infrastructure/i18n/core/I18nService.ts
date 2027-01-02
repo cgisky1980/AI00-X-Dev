@@ -74,6 +74,7 @@ import zhCNAcestep from '../../../locales/zh-CN/acestep.json';
 import zhCNTranslate from '../../../locales/zh-CN/translate.json';
 import zhCNImageStudio from '../../../locales/zh-CN/image-studio.json';
 import zhCNSoftware from '../../../locales/zh-CN/software.json';
+import zhCNFilesWindow from '../../../locales/zh-CN/files-window.json';
 
 import enUSCommon from '../../../locales/en-US/common.json';
 import enUSFlowChat from '../../../locales/en-US/flow-chat.json';
@@ -126,6 +127,7 @@ import enUSAcestep from '../../../locales/en-US/acestep.json';
 import enUSTranslate from '../../../locales/en-US/translate.json';
 import enUSImageStudio from '../../../locales/en-US/image-studio.json';
 import enUSSoftware from '../../../locales/en-US/software.json';
+import enUSFilesWindow from '../../../locales/en-US/files-window.json';
 
 import { createLogger } from '@/shared/utils/logger';
 
@@ -185,6 +187,7 @@ const resources = {
     translate: zhCNTranslate,
     'image-studio': zhCNImageStudio,
     software: zhCNSoftware,
+    'files-window': zhCNFilesWindow,
   },
   'en-US': {
     common: enUSCommon,
@@ -238,6 +241,7 @@ const resources = {
     translate: enUSTranslate,
     'image-studio': enUSImageStudio,
     software: enUSSoftware,
+    'files-window': enUSFilesWindow,
   },
 };
 
@@ -310,6 +314,7 @@ export class I18nService {
           'translate',
           'image-studio',
           'software',
+          'files-window',
         ],
         interpolation: {
           escapeValue: false,

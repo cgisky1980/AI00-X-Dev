@@ -65,4 +65,5 @@ export const ALL_NAMESPACES = [
   'errors',
   'notifications',
   'components',
+  'files-window',
 ] as const;

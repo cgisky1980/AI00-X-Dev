@@ -1,0 +1,455 @@
+import { create } from 'zustand';
+import { normalizePath, pathKey } from './api';
+import type {
+  ClipboardState,
+  DialogState,
+  Favorite,
+  FolderPrefs,
+  OpProgress,
+  Settings,
+  Side,
+  TabState,
+  UndoEntry,
+} from './types';
+
+export const STORAGE_KEYS = {
+  settings: 'ai00x.filesWindow.settings',
+  folderPrefs: 'ai00x.filesWindow.folderPrefs',
+  session: 'ai00x.filesWindow.session',
+  closedTabs: 'ai00x.filesWindow.closedTabs',
+  favorites: 'ai00x.filesWindow.favorites',
+  recent: 'ai00x.filesWindow.recent',
+} as const;
+
+export const DEFAULT_SETTINGS: Settings = {
+  showHidden: false,
+  showExtensions: true,
+  showThumbnails: true,
+  confirmDelete: false,
+  confirmPermanentDelete: true,
+  defaultView: 'details',
+  previewVisible: true,
+  previewWidth: 300,
+  sidebarCollapsed: false,
+  shortcuts: {},
+};
+
+interface SessionSnapshot {
+  tabs: TabState[];
+  leftId: string;
+  rightId: string | null;
+  activeSide: Side;
+}
+
+export interface FilesWindowState {
+  tabs: TabState[];
+  leftId: string;
+  rightId: string | null;
+  activeSide: Side;
+  closedTabs: TabState[];
+  settings: Settings;
+  folderPrefs: Record<string, FolderPrefs>;
+  favorites: Favorite[];
+  recent: string[];
+  clipboard: ClipboardState;
+  ops: OpProgress[];
+  undoStack: UndoEntry[];
+  dialog: DialogState | null;
+  refreshTick: number;
+
+  init: (initialPath?: string) => void;
+  addTab: (path: string, opts?: { split?: boolean; activate?: boolean }) => string;
+  closeTab: (id: string) => void;
+  reopenClosedTab: () => void;
+  activateTab: (id: string) => void;
+  navigate: (id: string, path: string) => void;
+  jump: (id: string, delta: number) => void;
+  setTabPinned: (id: string, pinned: boolean) => void;
+  setTabTitle: (id: string, title?: string) => void;
+  setActiveSide: (side: Side) => void;
+  toggleSplit: () => void;
+  swapPanes: () => void;
+  updateSettings: (patch: Partial<Settings>) => void;
+  updateFolderPrefs: (path: string, patch: Partial<FolderPrefs>) => void;
+  addFavorite: (favorite: Favorite) => void;
+  removeFavorite: (path: string) => void;
+  setClipboard: (paths: string[], cut: boolean) => void;
+  clearClipboard: () => void;
+  pushOp: (op: OpProgress) => void;
+  updateOp: (op: OpProgress) => void;
+  removeOp: (jobId: string) => void;
+  pushUndo: (entry: UndoEntry) => void;
+  popUndo: () => UndoEntry | undefined;
+  openDialog: (dialog: DialogState) => void;
+  closeDialog: () => void;
+  bumpRefresh: () => void;
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // 存储不可用时保持内存状态
+  }
+}
+
+let tabSerial = 0;
+
+function newTabId(): string {
+  tabSerial += 1;
+  return `tab-${Date.now().toString(36)}-${tabSerial}`;
+}
+
+function createTab(path: string, id?: string): TabState {
+  const normalized = normalizePath(path);
+  return {
+    id: id ?? newTabId(),
+    path: normalized,
+    history: [normalized],
+    index: 0,
+    pinned: false,
+  };
+}
+
+function saveSession(state: Pick<FilesWindowState, 'tabs' | 'leftId' | 'rightId' | 'activeSide'>): void {
+  const snapshot: SessionSnapshot = {
+    tabs: state.tabs,
+    leftId: state.leftId,
+    rightId: state.rightId,
+    activeSide: state.activeSide,
+  };
+  writeJson(STORAGE_KEYS.session, snapshot);
+}
+
+function pushRecent(recent: string[], path: string): string[] {
+  const key = pathKey(path);
+  const next = [path, ...recent.filter((item) => pathKey(item) !== key)];
+  return next.slice(0, 20);
+}
+
+function loadInitialState(): {
+  tabs: TabState[];
+  leftId: string;
+  rightId: string | null;
+  activeSide: Side;
+  closedTabs: TabState[];
+  settings: Settings;
+  folderPrefs: Record<string, FolderPrefs>;
+  favorites: Favorite[];
+  recent: string[];
+} {
+  const savedSettings = readJson<Partial<Settings>>(STORAGE_KEYS.settings, {});
+  const settings: Settings = {
+    ...DEFAULT_SETTINGS,
+    ...savedSettings,
+    shortcuts: { ...(savedSettings.shortcuts ?? {}) },
+  };
+  const folderPrefs = readJson<Record<string, FolderPrefs>>(STORAGE_KEYS.folderPrefs, {});
+  const favorites = readJson<Favorite[]>(STORAGE_KEYS.favorites, []);
+  const recent = readJson<string[]>(STORAGE_KEYS.recent, []);
+  const closedTabs = readJson<TabState[]>(STORAGE_KEYS.closedTabs, []);
+  const session = readJson<SessionSnapshot | null>(STORAGE_KEYS.session, null);
+  if (session && Array.isArray(session.tabs) && session.tabs.length > 0) {
+    const tabs = session.tabs.filter((tab) => tab && typeof tab.path === 'string');
+    if (tabs.length > 0) {
+      const leftExists = tabs.some((tab) => tab.id === session.leftId);
+      const rightExists = session.rightId != null && tabs.some((tab) => tab.id === session.rightId);
+      return {
+        tabs,
+        leftId: leftExists ? session.leftId : tabs[0].id,
+        rightId: rightExists ? session.rightId : null,
+        activeSide: session.activeSide === 'right' && rightExists ? 'right' : 'left',
+        closedTabs,
+        settings,
+        folderPrefs,
+        favorites,
+        recent,
+      };
+    }
+  }
+  const initial = createTab('');
+  return {
+    tabs: [],
+    leftId: initial.id,
+    rightId: null,
+    activeSide: 'left',
+    closedTabs,
+    settings,
+    folderPrefs,
+    favorites,
+    recent,
+  };
+}
+
+const initial = loadInitialState();
+
+export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
+  tabs: initial.tabs,
+  leftId: initial.leftId,
+  rightId: initial.rightId,
+  activeSide: initial.activeSide,
+  closedTabs: initial.closedTabs,
+  settings: initial.settings,
+  folderPrefs: initial.folderPrefs,
+  favorites: initial.favorites,
+  recent: initial.recent,
+  clipboard: { paths: [], cut: false },
+  ops: [],
+  undoStack: [],
+  dialog: null,
+  refreshTick: 0,
+
+  init: (initialPath) => {
+    const state = get();
+    if (initialPath) {
+      const path = normalizePath(initialPath);
+      if (state.tabs.length === 0) {
+        const tab = createTab(path);
+        set({ tabs: [tab], leftId: tab.id, rightId: null, activeSide: 'left', recent: pushRecent(state.recent, path) });
+        writeJson(STORAGE_KEYS.recent, pushRecent(state.recent, path));
+        saveSession(get());
+      } else {
+        get().addTab(path);
+      }
+      return;
+    }
+    if (state.tabs.length > 0) {
+      return;
+    }
+    const tab = createTab('');
+    set({ tabs: [tab], leftId: tab.id, rightId: null, activeSide: 'left' });
+  },
+
+  addTab: (rawPath, opts) => {
+    const path = normalizePath(rawPath);
+    const tab = createTab(path);
+    const state = get();
+    const recent = pushRecent(state.recent, path);
+    writeJson(STORAGE_KEYS.recent, recent);
+    if (opts?.split) {
+      set({
+        tabs: [...state.tabs, tab],
+        rightId: tab.id,
+        activeSide: 'right',
+        recent,
+      });
+    } else {
+      set({
+        tabs: [...state.tabs, tab],
+        leftId: tab.id,
+        activeSide: 'left',
+        recent,
+      });
+    }
+    saveSession(get());
+    return tab.id;
+  },
+
+  closeTab: (id) => {
+    const state = get();
+    const closing = state.tabs.find((tab) => tab.id === id);
+    if (!closing || state.tabs.length <= 1) return;
+    const rest = state.tabs.filter((tab) => tab.id !== id);
+    const closedTabs = closing.pinned ? state.closedTabs : [closing, ...state.closedTabs].slice(0, 20);
+    writeJson(STORAGE_KEYS.closedTabs, closedTabs);
+    let rightId = state.rightId;
+    let leftId = state.leftId;
+    let activeSide = state.activeSide;
+    if (rightId === id) {
+      rightId = null;
+      activeSide = 'left';
+    }
+    if (leftId === id) {
+      const fallback = rest.find((tab) => tab.id !== rightId) ?? rest[0];
+      leftId = fallback.id;
+    }
+    if (rightId != null && !rest.some((tab) => tab.id === rightId)) {
+      rightId = null;
+      activeSide = 'left';
+    }
+    set({ tabs: rest, leftId, rightId, activeSide, closedTabs });
+    saveSession(get());
+  },
+
+  reopenClosedTab: () => {
+    const state = get();
+    if (state.closedTabs.length === 0) return;
+    const [tab, ...rest] = state.closedTabs;
+    const nextTab: TabState = { ...tab, id: newTabId() };
+    writeJson(STORAGE_KEYS.closedTabs, rest);
+    set({
+      tabs: [...state.tabs, nextTab],
+      leftId: nextTab.id,
+      activeSide: 'left',
+      closedTabs: rest,
+    });
+    saveSession(get());
+  },
+
+  activateTab: (id) => {
+    const state = get();
+    if (!state.tabs.some((tab) => tab.id === id)) return;
+    if (id === state.rightId) {
+      set({ activeSide: 'right' });
+      return;
+    }
+    set({ leftId: id, activeSide: 'left' });
+    saveSession(get());
+  },
+
+  navigate: (id, rawPath) => {
+    const path = normalizePath(rawPath);
+    if (!path) return;
+    const state = get();
+    let changed = false;
+    const tabs = state.tabs.map((tab) => {
+      if (tab.id !== id) return tab;
+      const current = tab.history[tab.index];
+      if (current === path) return tab;
+      changed = true;
+      const history = [...tab.history.slice(0, tab.index + 1), path];
+      return { ...tab, path, history, index: history.length - 1 };
+    });
+    if (!changed) return;
+    const recent = pushRecent(state.recent, path);
+    writeJson(STORAGE_KEYS.recent, recent);
+    set({ tabs, recent });
+    saveSession(get());
+  },
+
+  jump: (id, delta) => {
+    const state = get();
+    let changed = false;
+    const tabs = state.tabs.map((tab) => {
+      if (tab.id !== id) return tab;
+      const index = Math.min(Math.max(tab.index + delta, 0), tab.history.length - 1);
+      if (index === tab.index) return tab;
+      changed = true;
+      return { ...tab, index, path: tab.history[index] };
+    });
+    if (!changed) return;
+    set({ tabs });
+    saveSession(get());
+  },
+
+  setTabPinned: (id, pinned) => {
+    const tabs = get().tabs.map((tab) => (tab.id === id ? { ...tab, pinned } : tab));
+    set({ tabs });
+    saveSession(get());
+  },
+
+  setTabTitle: (id, title) => {
+    const tabs = get().tabs.map((tab) => (tab.id === id ? { ...tab, title } : tab));
+    set({ tabs });
+    saveSession(get());
+  },
+
+  setActiveSide: (side) => {
+    if (get().activeSide === side) return;
+    set({ activeSide: side });
+    saveSession(get());
+  },
+
+  toggleSplit: () => {
+    const state = get();
+    if (state.rightId) {
+      set({ rightId: null, activeSide: 'left' });
+      saveSession(get());
+      return;
+    }
+    const leftTab = state.tabs.find((tab) => tab.id === state.leftId);
+    if (!leftTab) return;
+    const tab = createTab(leftTab.path);
+    set({
+      tabs: [...state.tabs, tab],
+      rightId: tab.id,
+      activeSide: 'right',
+    });
+    saveSession(get());
+  },
+
+  swapPanes: () => {
+    const state = get();
+    if (!state.rightId) return;
+    set({
+      leftId: state.rightId,
+      rightId: state.leftId,
+      activeSide: state.activeSide === 'left' ? 'right' : 'left',
+    });
+    saveSession(get());
+  },
+
+  updateSettings: (patch) => {
+    const settings = { ...get().settings, ...patch };
+    writeJson(STORAGE_KEYS.settings, settings);
+    set({ settings });
+  },
+
+  updateFolderPrefs: (path, patch) => {
+    const key = pathKey(path);
+    const folderPrefs = {
+      ...get().folderPrefs,
+      [key]: { ...(get().folderPrefs[key] ?? {}), ...patch },
+    };
+    writeJson(STORAGE_KEYS.folderPrefs, folderPrefs);
+    set({ folderPrefs });
+  },
+
+  addFavorite: (favorite) => {
+    const state = get();
+    if (state.favorites.some((item) => pathKey(item.path) === pathKey(favorite.path))) return;
+    const favorites = [...state.favorites, favorite];
+    writeJson(STORAGE_KEYS.favorites, favorites);
+    set({ favorites });
+  },
+
+  removeFavorite: (path) => {
+    const key = pathKey(path);
+    const favorites = get().favorites.filter((item) => pathKey(item.path) !== key);
+    writeJson(STORAGE_KEYS.favorites, favorites);
+    set({ favorites });
+  },
+
+  setClipboard: (paths, cut) => set({ clipboard: { paths, cut } }),
+
+  clearClipboard: () => set({ clipboard: { paths: [], cut: false } }),
+
+  pushOp: (op) => set((state) => ({ ops: [...state.ops.filter((item) => item.jobId !== op.jobId), op] })),
+
+  updateOp: (op) =>
+    set((state) => ({
+      ops: state.ops.map((item) => (item.jobId === op.jobId ? op : item)),
+    })),
+
+  removeOp: (jobId) => set((state) => ({ ops: state.ops.filter((item) => item.jobId !== jobId) })),
+
+  pushUndo: (entry) => set((state) => ({ undoStack: [...state.undoStack.slice(-19), entry] })),
+
+  popUndo: () => {
+    const state = get();
+    const entry = state.undoStack[state.undoStack.length - 1];
+    if (!entry) return undefined;
+    set({ undoStack: state.undoStack.slice(0, -1) });
+    return entry;
+  },
+
+  openDialog: (dialog) => set({ dialog }),
+
+  closeDialog: () => set({ dialog: null }),
+
+  bumpRefresh: () => set((state) => ({ refreshTick: state.refreshTick + 1 })),
+}));
+
+export function getFolderPrefs(path: string): FolderPrefs {
+  return useFilesWindowStore.getState().folderPrefs[pathKey(path)] ?? {};
+}

@@ -1,0 +1,614 @@
+import { confirmDialog, toast, toastError, toastSuccess, toastWarning } from '@/component-library';
+import { i18nService } from '@/infrastructure/i18n';
+import { workspaceAPI } from '@/infrastructure/api';
+import { openDesktopFile } from '@ai00-x/shared';
+import { basename, dirname, fbApi, isArchiveName } from './api';
+import { getActivePaneApi, getActiveSide, getPaneApi } from './paneRegistry';
+import { getFolderPrefs, useFilesWindowStore } from './store';
+import type { ConflictAction, FbEntry, InputMode, SortKey, UndoEntry, ViewMode } from './types';
+
+export function tr(key: string, params?: Record<string, unknown>): string {
+  return i18nService.t(`files-window:${key}`, params);
+}
+
+function errorMessage(error: unknown): string {
+  if (typeof error === 'string') return error;
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+function uid(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export interface ArchiveBridge {
+  compress: (paths: string[], isDirectory: boolean) => void;
+  extractHere: (archivePath: string) => void;
+  extractToFolder: (archivePath: string) => void;
+}
+
+let archiveBridge: ArchiveBridge | null = null;
+
+export function registerArchiveBridge(bridge: ArchiveBridge | null): void {
+  archiveBridge = bridge;
+}
+
+/** 撤销操作触发的任务 jobId，避免完成回调重复入撤销栈/重复提示。 */
+export const undoJobIds = new Set<string>();
+
+function activeTabId(): string | undefined {
+  const state = useFilesWindowStore.getState();
+  return state.activeSide === 'right' && state.rightId ? state.rightId : state.leftId;
+}
+
+function otherSide(): 'left' | 'right' {
+  return getActiveSide() === 'left' ? 'right' : 'left';
+}
+
+function paneTargetEntries(): FbEntry[] {
+  const pane = getActivePaneApi();
+  if (!pane) return [];
+  const selected = pane.getSelectedEntries();
+  if (selected.length > 0) return selected;
+  const cursor = pane.getCursorEntry();
+  return cursor ? [cursor] : [];
+}
+
+export async function openEntry(
+  entry: FbEntry,
+  opts?: { newTab?: boolean; otherPane?: boolean }
+): Promise<void> {
+  const store = useFilesWindowStore.getState();
+  if (entry.isDirectory) {
+    if (opts?.newTab) {
+      store.addTab(entry.path);
+      return;
+    }
+    if (opts?.otherPane) {
+      const side = otherSide();
+      if (side === 'right' && store.rightId) {
+        store.navigate(store.rightId, entry.path);
+        store.setActiveSide('right');
+      } else if (side === 'left') {
+        store.navigate(store.leftId, entry.path);
+        store.setActiveSide('left');
+      } else {
+        store.addTab(entry.path, { split: true });
+      }
+      return;
+    }
+    const tabId = activeTabId();
+    if (tabId) store.navigate(tabId, entry.path);
+    return;
+  }
+  try {
+    await openDesktopFile(entry.path);
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+export async function openWithDefault(path: string): Promise<void> {
+  try {
+    await fbApi.openPath(path);
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+export function copySelection(cut = false): void {
+  const pane = getActivePaneApi();
+  if (!pane) return;
+  const entries = paneTargetEntries();
+  if (entries.length === 0) return;
+  useFilesWindowStore.getState().setClipboard(entries.map((entry) => entry.path), cut);
+}
+
+export async function paste(targetDir?: string): Promise<void> {
+  const store = useFilesWindowStore.getState();
+  const pane = getActivePaneApi();
+  let sources = store.clipboard.paths;
+  let cut = store.clipboard.cut;
+  if (sources.length === 0) {
+    try {
+      const clip = await workspaceAPI.getClipboardFiles();
+      if (clip.files.length > 0) {
+        sources = clip.files;
+        cut = clip.isCut;
+      }
+    } catch {
+      // 系统剪贴板不可读时继续走空剪贴板提示
+    }
+  }
+  if (sources.length === 0) {
+    toastWarning(tr('toast.noFiles'));
+    return;
+  }
+  let dir = targetDir;
+  if (!dir && pane) {
+    const selected = pane.getSelectedEntries();
+    dir = selected.length === 1 && selected[0].isDirectory ? selected[0].path : pane.getPath();
+  }
+  if (!dir) return;
+  await startTransfer(cut ? 'move' : 'copy', sources, dir);
+}
+
+export async function startTransfer(
+  op: 'copy' | 'move',
+  sources: string[],
+  targetDir: string
+): Promise<void> {
+  if (sources.length === 0) return;
+  try {
+    const conflicts = await fbApi.checkConflicts(sources, targetDir);
+    if (conflicts.length > 0) {
+      useFilesWindowStore.getState().openDialog({
+        type: 'conflict',
+        pending: { op, sources, targetDir, conflicts },
+      });
+      return;
+    }
+    await executeTransfer(op, sources, targetDir, {}, 'rename');
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+export async function executeTransfer(
+  op: 'copy' | 'move',
+  sources: string[],
+  targetDir: string,
+  decisions: Record<string, ConflictAction>,
+  defaultConflict: ConflictAction
+): Promise<void> {
+  try {
+    const { jobId } = await fbApi.transferStart({
+      op,
+      sources,
+      targetDir,
+      decisions,
+      defaultConflict,
+    });
+    useFilesWindowStore.getState().pushOp({
+      jobId,
+      op,
+      totalFiles: 0,
+      doneFiles: 0,
+      totalBytes: 0,
+      doneBytes: 0,
+      current: '',
+    });
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+export async function deleteSelection(permanent: boolean): Promise<void> {
+  const targets = paneTargetEntries();
+  if (targets.length === 0) return;
+  const settings = useFilesWindowStore.getState().settings;
+  if (permanent && settings.confirmPermanentDelete) {
+    const ok = await confirmDialog({
+      title: tr('commands.deletePermanent'),
+      message: tr('confirm.permanentDelete', { count: targets.length }),
+      type: 'warning',
+      confirmDanger: true,
+      confirmText: tr('commands.deletePermanent'),
+      cancelText: tr('dialog.cancel'),
+    });
+    if (!ok) return;
+  } else if (!permanent && settings.confirmDelete) {
+    const ok = await confirmDialog({
+      title: tr('commands.delete'),
+      message: tr('confirm.deleteToTrash', { count: targets.length }),
+      type: 'warning',
+      confirmText: tr('commands.delete'),
+      cancelText: tr('dialog.cancel'),
+    });
+    if (!ok) return;
+  }
+  try {
+    const { jobId } = await fbApi.deleteStart({
+      paths: targets.map((entry) => entry.path),
+      permanent,
+    });
+    useFilesWindowStore.getState().pushOp({
+      jobId,
+      op: permanent ? 'delete_permanent' : 'delete',
+      totalFiles: targets.length,
+      doneFiles: 0,
+      totalBytes: 0,
+      doneBytes: 0,
+      current: '',
+    });
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+export function beginNewFolder(parent?: string): void {
+  const dir = parent ?? getActivePaneApi()?.getPath();
+  if (!dir) return;
+  useFilesWindowStore.getState().openDialog({
+    type: 'input',
+    mode: 'newFolder',
+    parent: dir,
+    initial: tr('dialog.newFolder.defaultName'),
+  });
+}
+
+export function beginNewFile(parent?: string): void {
+  const dir = parent ?? getActivePaneApi()?.getPath();
+  if (!dir) return;
+  useFilesWindowStore.getState().openDialog({
+    type: 'input',
+    mode: 'newFile',
+    parent: dir,
+    initial: tr('dialog.newFile.defaultName'),
+  });
+}
+
+export function beginRename(): void {
+  const targets = paneTargetEntries();
+  if (targets.length === 0) return;
+  const store = useFilesWindowStore.getState();
+  if (targets.length === 1) {
+    const entry = targets[0];
+    store.openDialog({
+      type: 'input',
+      mode: 'rename',
+      parent: dirname(entry.path),
+      path: entry.path,
+      initial: entry.name,
+    });
+  } else {
+    store.openDialog({ type: 'batchRename', paths: targets.map((entry) => entry.path) });
+  }
+}
+
+export async function confirmInput(
+  mode: InputMode,
+  parent: string,
+  path: string | undefined,
+  rawValue: string
+): Promise<boolean> {
+  const name = rawValue.trim();
+  if (!name) {
+    toastWarning(tr('toast.invalidName'));
+    return false;
+  }
+  const store = useFilesWindowStore.getState();
+  try {
+    if (mode === 'newFolder') {
+      const created = await fbApi.createDir(parent, name);
+      store.pushUndo({
+        id: uid(),
+        labelKey: 'toast.created',
+        kind: 'create',
+        create: { path: created, isDirectory: true },
+      });
+      toastSuccess(tr('toast.created'));
+    } else if (mode === 'newFile') {
+      const created = await fbApi.createFile(parent, name);
+      store.pushUndo({
+        id: uid(),
+        labelKey: 'toast.created',
+        kind: 'create',
+        create: { path: created, isDirectory: false },
+      });
+      toastSuccess(tr('toast.created'));
+    } else if (mode === 'rename' && path) {
+      if (name === basename(path)) {
+        store.closeDialog();
+        return true;
+      }
+      const renamed = await fbApi.rename(path, name);
+      store.pushUndo({
+        id: uid(),
+        labelKey: 'toast.renamed',
+        kind: 'rename',
+        rename: { from: path, to: renamed },
+      });
+      toastSuccess(tr('toast.renamed'));
+    }
+    store.closeDialog();
+    store.bumpRefresh();
+    return true;
+  } catch (error) {
+    const message = errorMessage(error);
+    if (message.startsWith('EXISTS|')) {
+      toastWarning(tr('toast.exists'));
+    } else {
+      toastError(tr('toast.opFailed', { message }));
+    }
+    return false;
+  }
+}
+
+export async function applyBatchRename(
+  items: { from: string; toName: string }[],
+  skipConflicts: boolean
+): Promise<boolean> {
+  if (items.length === 0) return true;
+  try {
+    const result = await fbApi.batchRename(items, skipConflicts);
+    const store = useFilesWindowStore.getState();
+    if (result.renamed.length > 0) {
+      store.pushUndo({
+        id: uid(),
+        labelKey: 'toast.renamed',
+        kind: 'batch_rename',
+        batchRename: result.renamed.map((item) => ({ from: item.from, to: item.to })),
+      });
+      toastSuccess(tr('toast.renamed'));
+    }
+    if (result.errors.length > 0) {
+      toastError(result.errors[0].message);
+    } else if (result.skipped.length > 0) {
+      toastWarning(tr('toast.exists'));
+    }
+    store.bumpRefresh();
+    return true;
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+    return false;
+  }
+}
+
+export async function undoLast(): Promise<void> {
+  const store = useFilesWindowStore.getState();
+  const entry: UndoEntry | undefined = store.popUndo();
+  if (!entry) {
+    toast(tr('ops.noUndo'));
+    return;
+  }
+  try {
+    if (entry.kind === 'rename' && entry.rename) {
+      await fbApi.rename(entry.rename.to, basename(entry.rename.from));
+    } else if (entry.kind === 'batch_rename' && entry.batchRename) {
+      const items = [...entry.batchRename]
+        .reverse()
+        .map((item) => ({ from: item.to, toName: basename(item.from) }));
+      await fbApi.batchRename(items, false);
+    } else if (entry.kind === 'create' && entry.create) {
+      const { jobId } = await fbApi.deleteStart({ paths: [entry.create.path], permanent: true });
+      undoJobIds.add(jobId);
+    } else if (entry.kind === 'transfer' && entry.undo) {
+      if (entry.undo.kind === 'delete_created') {
+        const { jobId } = await fbApi.deleteStart({
+          paths: entry.undo.entries.map((item) => item.to),
+          permanent: true,
+        });
+        undoJobIds.add(jobId);
+      } else {
+        const groups = new Map<string, string[]>();
+        for (const item of entry.undo.entries) {
+          if (!item.from) continue;
+          const parent = dirname(item.from);
+          const list = groups.get(parent) ?? [];
+          list.push(item.to);
+          groups.set(parent, list);
+        }
+        for (const [parent, sources] of groups) {
+          const { jobId } = await fbApi.transferStart({
+            op: 'move',
+            sources,
+            targetDir: parent,
+            defaultConflict: 'rename',
+          });
+          undoJobIds.add(jobId);
+        }
+      }
+    }
+    toastSuccess(tr('ops.undoDone', { label: tr(entry.labelKey) }));
+    store.bumpRefresh();
+  } catch (error) {
+    toastError(tr('ops.undoFailed', { message: errorMessage(error) }));
+  }
+}
+
+export async function copyPaths(mode: 'plain' | 'quoted' | 'slash'): Promise<void> {
+  const pane = getActivePaneApi();
+  if (!pane) return;
+  const entries = pane.getSelectedEntries();
+  const paths = entries.length > 0 ? entries.map((entry) => entry.path) : [pane.getPath()];
+  const text = paths
+    .filter(Boolean)
+    .map((path) => {
+      if (mode === 'slash') return path.replace(/\\/g, '/');
+      if (mode === 'quoted') return `"${path}"`;
+      return path;
+    })
+    .join('\r\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    toastSuccess(tr('toast.copied'));
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+export function openProperties(path?: string): void {
+  const target = path ?? paneTargetEntries()[0]?.path;
+  if (!target) return;
+  useFilesWindowStore.getState().openDialog({ type: 'properties', path: target });
+}
+
+export async function revealInExplorer(path?: string): Promise<void> {
+  const target = path ?? paneTargetEntries()[0]?.path;
+  if (!target) return;
+  try {
+    await fbApi.revealInExplorer(target);
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+export async function openSystemMenu(path?: string): Promise<void> {
+  const target = path ?? paneTargetEntries()[0]?.path;
+  if (!target) return;
+  try {
+    await fbApi.shellMenu(target);
+    useFilesWindowStore.getState().bumpRefresh();
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
+}
+
+export function quickLookSelection(): void {
+  const targets = paneTargetEntries();
+  const file = targets.find((entry) => !entry.isDirectory);
+  if (!file) return;
+  void fbApi.emitQuickLook(file.path).catch(() => {});
+}
+
+export function openDefaultSelection(): void {
+  const targets = paneTargetEntries();
+  const file = targets.find((entry) => !entry.isDirectory);
+  if (!file) return;
+  void openWithDefault(file.path);
+}
+
+export function openSelectionInNewTab(): void {
+  const target = paneTargetEntries()[0];
+  if (!target) return;
+  void openEntry(target, { newTab: true });
+}
+
+export function openSelectionInOtherPane(): void {
+  const target = paneTargetEntries()[0];
+  if (!target) return;
+  void openEntry(target, { otherPane: true });
+}
+
+export function setActiveView(view: ViewMode): void {
+  const pane = getActivePaneApi();
+  if (!pane) return;
+  useFilesWindowStore.getState().updateFolderPrefs(pane.getPath(), { view });
+}
+
+export function cycleSort(key: SortKey): void {
+  const pane = getActivePaneApi();
+  if (!pane) return;
+  const store = useFilesWindowStore.getState();
+  const path = pane.getPath();
+  const current = getFolderPrefs(path);
+  const currentKey = current.sortBy ?? 'name';
+  const currentOrder = current.sortOrder ?? 'asc';
+  const nextOrder = currentKey === key ? (currentOrder === 'asc' ? 'desc' : 'asc') : 'asc';
+  store.updateFolderPrefs(path, { sortBy: key, sortOrder: nextOrder });
+}
+
+export function toggleHidden(): void {
+  const store = useFilesWindowStore.getState();
+  store.updateSettings({ showHidden: !store.settings.showHidden });
+}
+
+export function togglePreview(): void {
+  const store = useFilesWindowStore.getState();
+  store.updateSettings({ previewVisible: !store.settings.previewVisible });
+}
+
+export function toggleSplit(): void {
+  useFilesWindowStore.getState().toggleSplit();
+}
+
+export function newTabHere(): void {
+  const pane = getActivePaneApi();
+  if (!pane) return;
+  useFilesWindowStore.getState().addTab(pane.getPath());
+}
+
+export function closeActiveTab(): void {
+  const tabId = activeTabId();
+  if (tabId) useFilesWindowStore.getState().closeTab(tabId);
+}
+
+export function reopenClosedTab(): void {
+  useFilesWindowStore.getState().reopenClosedTab();
+}
+
+export function navigateActive(path: string): void {
+  const tabId = activeTabId();
+  if (tabId) useFilesWindowStore.getState().navigate(tabId, path);
+}
+
+export function goUp(): void {
+  const pane = getActivePaneApi();
+  if (!pane) return;
+  const current = pane.getPath();
+  const parent = dirname(current);
+  if (!parent || parent === current) return;
+  navigateActive(parent);
+}
+
+export function goBack(): void {
+  const tabId = activeTabId();
+  if (tabId) useFilesWindowStore.getState().jump(tabId, -1);
+}
+
+export function goForward(): void {
+  const tabId = activeTabId();
+  if (tabId) useFilesWindowStore.getState().jump(tabId, 1);
+}
+
+export function refreshActive(): void {
+  useFilesWindowStore.getState().bumpRefresh();
+}
+
+export function openSettings(): void {
+  useFilesWindowStore.getState().openDialog({ type: 'settings' });
+}
+
+export function openPalette(): void {
+  useFilesWindowStore.getState().openDialog({ type: 'palette' });
+}
+
+export function toggleSidebar(): void {
+  const store = useFilesWindowStore.getState();
+  store.updateSettings({ sidebarCollapsed: !store.settings.sidebarCollapsed });
+}
+
+export function addFavoriteCurrent(): void {
+  const pane = getActivePaneApi();
+  if (!pane) return;
+  const path = pane.getPath();
+  if (!path) return;
+  useFilesWindowStore.getState().addFavorite({ path, name: basename(path) || path });
+  toastSuccess(tr('sidebar.addFavorite'));
+}
+
+export function compressSelection(): void {
+  const targets = paneTargetEntries();
+  if (targets.length === 0 || !archiveBridge) return;
+  const isDirectory = targets.length === 1 && targets[0].isDirectory;
+  archiveBridge.compress(
+    targets.map((entry) => entry.path),
+    isDirectory
+  );
+}
+
+export function extractSelectionToFolder(): void {
+  const targets = paneTargetEntries();
+  const archive = targets.find((entry) => !entry.isDirectory && isArchiveName(entry.name));
+  if (!archive || !archiveBridge) return;
+  archiveBridge.extractToFolder(archive.path);
+}
+
+export function extractSelectionHere(): void {
+  const targets = paneTargetEntries();
+  const archive = targets.find((entry) => !entry.isDirectory && isArchiveName(entry.name));
+  if (!archive || !archiveBridge) return;
+  archiveBridge.extractHere(archive.path);
+}
+
+export function openRecycleBin(): void {
+  void fbApi.openRecycleBin().catch((error: unknown) => {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  });
+}
+
+export function selectOtherPanePath(): string | undefined {
+  const side = otherSide();
+  return getPaneApi(side)?.getPath();
+}
