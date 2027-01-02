@@ -147,7 +147,7 @@ pub(crate) fn parse_msi_guid(raw: &str) -> Option<String> {
         && guid.chars().enumerate().all(|(idx, ch)| match idx {
             0 => ch == '{',
             37 => ch == '}',
-            8 | 13 | 18 | 23 => ch == '-',
+            9 | 14 | 19 | 24 => ch == '-',
             _ => ch.is_ascii_hexdigit(),
         });
     valid.then(|| guid.to_string())

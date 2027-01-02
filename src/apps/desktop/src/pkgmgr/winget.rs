@@ -103,7 +103,7 @@ pub(crate) async fn list_installed(exe: &Path) -> Result<Vec<WingetRow>, String>
     Ok(parse_list(&decode_output(&output.stdout)))
 }
 
-/// 解码命令行输出：优先 UTF-8，兼容 UTF-16LE（BOM 或大量奇数字节为 0）。
+/// 解码命令行输出：winget 实测输出 UTF-8（中文表头为 UTF-8 字节）；兼容带 BOM 的 UTF-16LE。
 pub(crate) fn decode_output(bytes: &[u8]) -> String {
     if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
         let units: Vec<u16> = bytes[2..]
@@ -111,23 +111,6 @@ pub(crate) fn decode_output(bytes: &[u8]) -> String {
             .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
             .collect();
         return String::from_utf16_lossy(&units);
-    }
-    let sample = &bytes[..bytes.len().min(512)];
-    if sample.len() >= 4 {
-        let odd_nuls = sample
-            .iter()
-            .skip(1)
-            .step_by(2)
-            .filter(|&&b| b == 0)
-            .count();
-        let even_nuls = sample.iter().step_by(2).filter(|&&b| b == 0).count();
-        if odd_nuls > sample.len() / 4 && even_nuls == 0 {
-            let units: Vec<u16> = bytes
-                .chunks_exact(2)
-                .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
-                .collect();
-            return String::from_utf16_lossy(&units);
-        }
     }
     String::from_utf8_lossy(bytes).to_string()
 }
@@ -278,11 +261,9 @@ Some App           Some.App        1.0.0
     }
 
     #[test]
-    fn decodes_utf16_and_utf8() {
-        let utf16: Vec<u8> = "名称"
-            .encode_utf16()
-            .flat_map(|unit| unit.to_le_bytes())
-            .collect();
+    fn decodes_utf16_bom_and_utf8() {
+        let mut utf16 = vec![0xFF, 0xFE];
+        utf16.extend("名称".encode_utf16().flat_map(|unit| unit.to_le_bytes()));
         assert_eq!(decode_output(&utf16), "名称");
         assert_eq!(decode_output("名称".as_bytes()), "名称");
     }

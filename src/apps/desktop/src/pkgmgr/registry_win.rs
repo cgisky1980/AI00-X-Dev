@@ -367,6 +367,16 @@ mod tests {
     }
 
     #[test]
+    fn enumerates_installed_apps_on_this_machine() {
+        let apps = enumerate();
+        assert!(
+            !apps.is_empty(),
+            "expected at least one installed app in the Uninstall registry keys"
+        );
+        assert!(apps.iter().all(|app| !app.name.trim().is_empty()));
+    }
+
+    #[test]
     fn expands_percent_env_vars() {
         let expanded = expand_env_vars(r"%SystemRoot%\System32\shell32.dll");
         assert!(!expanded.contains("%SystemRoot%"));
