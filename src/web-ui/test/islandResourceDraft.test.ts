@@ -114,4 +114,60 @@ describe('F→D 加入草稿（冻结契约）', () => {
     expect(parseIslandResourceDrop(() => 'not-json')).toEqual([])
     expect(parseIslandResourceDrop(() => JSON.stringify({ ids: ['a'] }))).toEqual([])
   })
+
+  it('话题切换后重放旧请求 r1 仍按 wrong-target 拒绝，不返回旧成功回执', async () => {
+    const topic = { id: 's1' }
+    const request = { requestId: 'r-replay-switch', target: { topicId: 's1' }, resourceIds: ['a'] }
+    const first = await addResourcesToDraft(request, options(topic))
+    expect(first.ok).toBe(true)
+    topic.id = 's2'
+    const replay = await addResourcesToDraft(request, options(topic))
+    expect(replay.ok).toBe(false)
+    expect(replay.failed).toEqual([{ resourceId: 'a', reason: 'wrong-target' }])
+    expect(useIslandMaterials.getState().entries.s1).toHaveLength(1)
+    expect(useIslandMaterials.getState().entries.s2).toBeUndefined()
+  })
+
+  it('解析器抛错时全部按 unavailable 处理且不写草稿，可换新请求重试', async () => {
+    const topic = { id: 's1' }
+    const failing = await addResourcesToDraft({
+      requestId: 'r-throw', target: { topicId: 's1' }, resourceIds: ['a', 'b'],
+    }, { currentTopicId: () => topic.id, resolver: async () => { throw new Error('store down') } })
+    expect(failing.ok).toBe(false)
+    expect(failing.failed).toEqual([
+      { resourceId: 'a', reason: 'unavailable' },
+      { resourceId: 'b', reason: 'unavailable' },
+    ])
+    expect(useIslandMaterials.getState().entries.s1).toBeUndefined()
+    const retry = await addResourcesToDraft({
+      requestId: 'r-throw-retry', target: { topicId: 's1' }, resourceIds: ['a', 'b'],
+    }, options(topic))
+    expect(retry.ok).toBe(true)
+    expect(retry.added.map(item => item.resourceId)).toEqual(['a', 'b'])
+  })
+
+  it('非法 resourceId 记为 invalid；失败项用新请求单独重试只补失败项', async () => {
+    const topic = { id: 's1' }
+    const first = await addResourcesToDraft({
+      requestId: 'r-invalid', target: { topicId: 's1' }, resourceIds: ['a', '', 'off', 'missing'],
+    }, options(topic))
+    expect(first.ok).toBe(false)
+    expect(first.added.map(item => item.resourceId)).toEqual(['a'])
+    expect(first.failed).toEqual([
+      { resourceId: '', reason: 'invalid' },
+      { resourceId: 'off', reason: 'unavailable' },
+      { resourceId: 'missing', reason: 'unavailable' },
+    ])
+    const retry = await addResourcesToDraft({
+      requestId: 'r-invalid-retry', target: { topicId: 's1' }, resourceIds: ['missing', 'b'],
+    }, options(topic))
+    expect(retry.ok).toBe(false)
+    expect(retry.added.map(item => item.resourceId)).toEqual(['b'])
+    expect(retry.failed).toEqual([{ resourceId: 'missing', reason: 'unavailable' }])
+    const replay = await addResourcesToDraft({
+      requestId: 'r-invalid-retry', target: { topicId: 's1' }, resourceIds: ['missing', 'b'],
+    }, options(topic))
+    expect(replay).toEqual(retry)
+    expect(useIslandMaterials.getState().entries.s1?.map(item => item.resourceId)).toEqual(['a', 'b'])
+  })
 })

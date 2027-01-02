@@ -72,6 +72,7 @@ import {
 import { useDisplayRegion, useLayoutPreferenceState, type LayoutPreference } from '../desktopLayout'
 import {
   buildSystemBarsRequest,
+  createSerialQueue,
   foregroundState,
   isPointerAtRevealEdge,
   isSidebarAutoHidden,
@@ -466,6 +467,9 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const [active, setActive] = useState(0)
   const [message, setMessage] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
+  const startButtonRef = useRef<HTMLButtonElement>(null)
+  const searchButtonRef = useRef<HTMLButtonElement>(null)
+  const lastTriggerRef = useRef<'start' | 'search'>('search')
   const searchBox = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
   const [fieldWidth, setFieldWidth] = useState<number>()
@@ -731,18 +735,14 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   }, [supported, enabled, refreshMonitor])
 
   // --- 系统栏变更串行队列：side 释放 / side 应用 / legacy 接管严格按提交顺序串行完成 ---
-  const barsQueueRef = useRef<Promise<unknown>>(Promise.resolve())
   const barsSeqRef = useRef(0)
-  const enqueueBars = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
-    const next = barsQueueRef.current.catch(() => {}).then(task)
-    barsQueueRef.current = next.catch(() => {})
-    return next
-  }, [])
+  const enqueueBars = useMemo(() => createSerialQueue(), [])
 
   // --- side 布局系统栏：单点应用接管 + 常驻预留（legacy 走下方旧命令） ---
   const foreground = foregroundState(screenState)
   const sideActive = supported && enabled && isSide && layoutReady
   const hasRegion = displayRegion !== null
+  const primaryMonitor = displayRegion?.primary ?? false
   const releaseSystemBars = useCallback(() => {
     if (!sideAppliedRef.current) return
     sideAppliedRef.current = false
@@ -764,6 +764,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
       takeover: hideTaskbar,
       foreground,
       hasRegion,
+      primary: primaryMonitor,
     })
     sideAppliedRef.current = true
     const seq = ++barsSeqRef.current
@@ -778,7 +779,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
         setBarsFailure('apply-failed')
         log.debug('apply system bars failed', { error: String(error) })
       })
-  }, [supported, sideActive, releaseSystemBars, enqueueBars, hideTaskbar, layoutPref, foreground, hasRegion])
+  }, [supported, sideActive, releaseSystemBars, enqueueBars, hideTaskbar, layoutPref, foreground, hasRegion, primaryMonitor])
 
   useEffect(() => () => releaseSystemBars(), [releaseSystemBars])
 
@@ -1129,6 +1130,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     setMessage('')
     setActive(0)
     fromStart.current = next === 'start'
+    if (next) lastTriggerRef.current = next
     if (next) setSection('首页')
     setPanel(next)
     if (next) requestAnimationFrame(() => searchRef.current?.focus())
@@ -1597,6 +1599,12 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   )
 
   // ---- side 布局：竖向侧栏（规范 §10.0） ----
+  // Esc / 点击外部关闭启动器后，把焦点归还到打开它的触发按钮（规范 §10.7 / T11）
+  const restoreTriggerFocus = () => {
+    const target = lastTriggerRef.current === 'start' ? startButtonRef.current : searchButtonRef.current
+    target?.focus()
+  }
+
   if (isSide) {
     const edge = layoutPref.edge
     const rect = sidebarRectFromRegion(displayRegion, edge, {
@@ -1636,13 +1644,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
             <div className={`ai-dock-side__section ai-dock-side__top${sideDropHit}`}>
               <Popover open={panelOpen} onOpenChange={open => { if (!open) changePanel(null) }}>
                 <div className="ai-dock-launcher ai-dock-launcher--side" ref={searchBox} data-panel={panel}>
-                  <button type="button" className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始"
+                  <button type="button" ref={startButtonRef} className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始"
                     aria-expanded={panel === 'start'} onClick={() => changePanel(panel === 'start' ? null : 'start')}>
                     <DockAvatar />
                   </button>
                   <PopoverAnchor asChild>
                     <div className="ai-dock-anchor" ref={anchorRef}>
-                      <button type="button" className="ai-dock__search" aria-expanded={panel === 'search'}
+                      <button type="button" ref={searchButtonRef} className="ai-dock__search" aria-expanded={panel === 'search'}
                         aria-label={t('dock.search')} onClick={() => changePanel('search')}>
                         <Search aria-hidden="true" />
                         <span className="ai-dock__search-label">{t('dock.search')}</span>
@@ -1653,7 +1661,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                 <PopoverContent side={popSide} align="start" sideOffset={12} collisionPadding={12}
                   style={panel === 'search' ? { width: 'min(34rem, calc(100vw - 5rem))' } : undefined}
                   onOpenAutoFocus={event => { event.preventDefault(); searchRef.current?.focus() }}
-                  onCloseAutoFocus={event => event.preventDefault()}
+                  onCloseAutoFocus={event => { event.preventDefault(); restoreTriggerFocus() }}
                   onInteractOutside={event => {
                     if (searchBox.current?.contains(event.target as Node)) event.preventDefault()
                   }}
@@ -1737,13 +1745,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
             <span className="ai-dock-shell" aria-hidden="true" />
             <Popover open={panelOpen} onOpenChange={open => { if (!open) changePanel(null) }}>
               <div className="ai-dock-launcher" ref={searchBox} data-panel={panel}>
-                <button type="button" className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始"
+                <button type="button" ref={startButtonRef} className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始"
                   aria-expanded={panel === 'start'} onClick={() => changePanel(panel === 'start' ? null : 'start')}>
                   <DockAvatar />
                 </button>
                 <PopoverAnchor asChild>
                   <div className="ai-dock-anchor" ref={anchorRef}>
-                    <button type="button" className="ai-dock__search" aria-expanded={panel === 'search'}
+                    <button type="button" ref={searchButtonRef} className="ai-dock__search" aria-expanded={panel === 'search'}
                       aria-label={t('dock.search')} onClick={() => changePanel('search')}>
                       <Search aria-hidden="true" />
                       <span className="ai-dock__search-label">{t('dock.search')}</span>
@@ -1759,7 +1767,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                 alignOffset={panel === 'start' ? -(anchorRef.current?.offsetLeft ?? 0) : 0}
                 style={{ width: panel === 'search' ? fieldWidth : undefined }}
                 onOpenAutoFocus={event => { event.preventDefault(); searchRef.current?.focus() }}
-                onCloseAutoFocus={event => event.preventDefault()}
+                onCloseAutoFocus={event => { event.preventDefault(); restoreTriggerFocus() }}
                 onInteractOutside={event => {
                   if (searchBox.current?.contains(event.target as Node)) event.preventDefault()
                 }}

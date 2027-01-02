@@ -728,7 +728,7 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
   const [capturing, setCapturing] = useState(false)
   const sideLayout = useLayoutPreference().layout === 'side'
   const displayRegion = useDisplayRegion()
-  const [historyBox, setHistoryBox] = useState<CSSProperties | undefined>(undefined)
+  const [historyBox, setHistoryBox] = useState<{ style: CSSProperties; placement: 'left' | 'above' } | undefined>(undefined)
   // side 布局：历史卡优先岛左侧底对齐，窄屏改到岛上方限高滚动（相对 shell 绝对定位，跟随岛移动/缩放/换屏）。
   useEffect(() => {
     if (!historyOpen || !sideLayout || !anchor) {
@@ -751,7 +751,7 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
         content,
       })
       const height = Math.max(0, Math.min(384, placed.maxHeight))
-      const next: CSSProperties = {
+      const style: CSSProperties = {
         position: 'absolute',
         left: Math.round(placed.left - shellRect.left),
         top: Math.round(placed.top - shellRect.top),
@@ -763,9 +763,10 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
         transform: 'none',
       }
       setHistoryBox(previous => {
-        if (previous && previous.left === next.left && previous.top === next.top
-          && previous.width === next.width && previous.height === next.height) return previous
-        return next
+        if (previous && previous.placement === placed.placement
+          && previous.style.left === style.left && previous.style.top === style.top
+          && previous.style.width === style.width && previous.style.height === style.height) return previous
+        return { style, placement: placed.placement }
       })
     }
     place()
@@ -3538,8 +3539,8 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
     {character && tabs.length > 0 && createPortal(taskTabs, character)}
     {shell && !region && !capturing && historyOpen && !(sideLayout && openAskKey) && createPortal(
       <aside className="island-sidecar island-history-panel no-penetrate" aria-label="对话记录"
-        style={sideLayout ? historyBox : undefined}
-        data-history-placement={sideLayout ? (historyBox && Number(historyBox.left) < 0 ? 'left' : 'above') : undefined}
+        style={sideLayout ? historyBox?.style : undefined}
+        data-history-placement={sideLayout ? historyBox?.placement : undefined}
         onPointerDown={event => event.stopPropagation()} onPointerMove={event => event.stopPropagation()}
         onPointerUp={event => event.stopPropagation()} onPointerCancel={event => event.stopPropagation()}>
         {history}

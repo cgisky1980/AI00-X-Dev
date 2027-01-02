@@ -118,4 +118,68 @@ describe('显示区域回退', () => {
     } as never
     expect(islandContentRect(region, { width: 1280, height: 720 })).toEqual({ x: 56, y: 0, width: 744, height: 600 })
   })
+
+  it('contentLocal 缺失或为 0 时退回 usableLocal', () => {
+    const region = {
+      contentLocal: { x: 0, y: 0, width: 0, height: 0 },
+      usableLocal: { x: 0, y: 0, width: 800, height: 600 },
+    } as never
+    expect(islandContentRect(region, { width: 1280, height: 720 })).toEqual({ x: 0, y: 0, width: 800, height: 600 })
+  })
+})
+
+describe('T04 边界：窄屏/极矮可用区/拔屏', () => {
+  it('可用区比岛还窄时左缘夹紧 content.x，不越出可用区左边界', () => {
+    const rect = anchorIslandBottom({
+      content: { x: 56, y: 0, width: 200, height: 600 },
+      islandWidth: L3.width, islandHeight: L3.height,
+    })
+    expect(rect.x).toBe(56)
+    expect(rect.y).toBe(266)
+  })
+
+  it('极矮可用区（320 高）时岛顶夹紧 content.y，Ask 向上后夹紧顶部安全边', () => {
+    const content = { x: 0, y: 0, width: 800, height: 320 }
+    const island = anchorIslandBottom({ content, islandWidth: L3.width, islandHeight: L3.height })
+    expect(island.y).toBe(0)
+    const ask = placeIslandBubble({ anchor: island, width: 320, height: 160, content })
+    expect(ask.side).toBe('above')
+    expect(ask.top).toBe(8)
+  })
+
+  it('Ask 右侧恰好贴边（right+width === content.right-edge）时仍选右侧', () => {
+    const content = { x: 0, y: 0, width: 1000, height: 600 }
+    const anchor = { x: 100, y: 200, width: 112, height: 48 }
+    const placed = placeIslandBubble({ anchor, width: 320, height: 160, content })
+    expect(placed.side).toBe('right')
+    expect(placed.left).toBe(220)
+    const tight = { ...content, width: 220 + 320 + 8 }
+    expect(placeIslandBubble({ anchor, width: 320, height: 160, content: tight }).side).toBe('right')
+    expect(placeIslandBubble({ anchor, width: 320, height: 160, content: { ...tight, width: tight.width - 1 } }).side).toBe('above')
+  })
+
+  it('历史卡左侧恰好贴边时选 left；岛贴顶时上方限高为 0', () => {
+    const content = { x: 0, y: 0, width: 1200, height: 600 }
+    const anchor = { x: 8 + 384 + 8, y: 300, width: 112, height: 48 }
+    expect(placeIslandHistory({ anchor, panelWidth: 384, panelHeight: 384, content }).placement).toBe('left')
+    const topIsland = { x: 100, y: 0, width: 112, height: 48 }
+    const above = placeIslandHistory({ anchor: topIsland, panelWidth: 384, panelHeight: 384, content })
+    expect(above.placement).toBe('above')
+    expect(above.maxHeight).toBe(0)
+  })
+
+  it('歌词恰好放下时不隐藏，少 1px 即隐藏', () => {
+    const content = { x: 0, y: 0, width: 1200, height: 900 }
+    const island = anchorIslandBottom({ content, islandWidth: L3.width, islandHeight: L3.height })
+    const exact = island.y - 8 - 8
+    expect(lyricsAboveIsland({ island, lyricsHeight: exact, content })).not.toBeNull()
+    expect(lyricsAboveIsland({ island, lyricsHeight: exact + 1, content })).toBeNull()
+  })
+
+  it('拔屏前后同分辨率/不同 content 重新锚定结果不同，不缓存旧几何', () => {
+    const before = anchorIslandBottom({ content: { x: 56, y: 0, width: 1864, height: 1152 }, islandWidth: L1.width, islandHeight: L1.height })
+    const after = anchorIslandBottom({ content: { x: 56, y: 0, width: 2504, height: 1440 }, islandWidth: L1.width, islandHeight: L1.height })
+    expect(before).toMatchObject({ x: 932, y: 1090 })
+    expect(after).toMatchObject({ x: 1252, y: 1378 })
+  })
 })

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LayoutPreference } from '../src/tools/desktopLayout'
 import {
   buildSystemBarsRequest,
+  createSerialQueue,
   foregroundState,
   isPointerAtRevealEdge,
   isSidebarAutoHidden,
@@ -105,30 +106,123 @@ describe('visibility and system bars request', () => {
     expect(resolveSidebarVisible({ mode: 'always', foreground: 'normal', revealed: false, held: false })).toBe(true)
   })
 
-  it('requests a reservation only for always mode with a known region', () => {
+  it('requests a reservation only for always mode on primary with takeover and known region', () => {
     expect(buildSystemBarsRequest({
       layout: { ...sideLayout, mode: 'always', edge: 'right' },
-      enabled: true, takeover: true, foreground: 'normal', hasRegion: true,
+      enabled: true, takeover: true, foreground: 'normal', hasRegion: true, primary: true,
     })).toEqual({
       takeover: true, reserve: { edge: 'right', widthLogical: 56 }, monitorId: null, foreground: 'normal',
     })
     expect(buildSystemBarsRequest({
       layout: { ...sideLayout, mode: 'smart' },
-      enabled: true, takeover: true, foreground: 'maximized', hasRegion: true,
+      enabled: true, takeover: true, foreground: 'maximized', hasRegion: true, primary: true,
     })).toEqual({
       takeover: true, reserve: null, monitorId: null, foreground: 'maximized',
     })
     expect(buildSystemBarsRequest({
       layout: { ...sideLayout, mode: 'always' },
-      enabled: true, takeover: true, foreground: 'normal', hasRegion: false,
+      enabled: true, takeover: true, foreground: 'normal', hasRegion: false, primary: true,
     })).toEqual({
       takeover: true, reserve: null, monitorId: null, foreground: 'normal',
     })
     expect(buildSystemBarsRequest({
       layout: { ...sideLayout, mode: 'always' },
-      enabled: false, takeover: true, foreground: 'normal', hasRegion: true,
+      enabled: false, takeover: true, foreground: 'normal', hasRegion: true, primary: true,
     })).toEqual({
       takeover: false, reserve: null, monitorId: null, foreground: 'normal',
     })
+  })
+
+  it('never reserves when takeover is off or the overlay is on a secondary monitor (v1.1)', () => {
+    // 未接管（保留系统任务栏）：不改系统工作区
+    expect(buildSystemBarsRequest({
+      layout: { ...sideLayout, mode: 'always' },
+      enabled: true, takeover: false, foreground: 'normal', hasRegion: true, primary: true,
+    })).toEqual({
+      takeover: false, reserve: null, monitorId: null, foreground: 'normal',
+    })
+    // 副屏：不改系统工作区，侧栏按 overlay 所在屏 usableLocal 浮动
+    expect(buildSystemBarsRequest({
+      layout: { ...sideLayout, mode: 'always' },
+      enabled: true, takeover: true, foreground: 'normal', hasRegion: true, primary: false,
+    })).toEqual({
+      takeover: true, reserve: null, monitorId: null, foreground: 'normal',
+    })
+  })
+
+  it('degrades to usableLocal placement when reservation is not honored (failure / secondary)', () => {
+    const usable = { x: 0, y: 0, width: 2560, height: 1392 }
+    // 接管失败/未预留时 dockReservationLocal=null，侧栏仍贴 usableLocal 边缘，不压任务栏
+    expect(resolveSidebarRect('left', usable, 56)).toEqual({ x: 0, y: 0, width: 56, height: 1392 })
+    expect(resolveSidebarRect('right', usable, 56)).toEqual({ x: 2504, y: 0, width: 56, height: 1392 })
+  })
+})
+
+describe('serial system bars queue', () => {
+  const tick = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+  it('runs tasks strictly in enqueue order and continues after a rejection', async () => {
+    const queue = createSerialQueue()
+    const events: string[] = []
+    const failing = queue(async () => {
+      await tick(15)
+      events.push('side-apply')
+      throw new Error('boom')
+    })
+    const released = queue(async () => {
+      await tick(1)
+      events.push('side-release')
+      return 'released'
+    })
+    const legacy = queue(async () => {
+      events.push('legacy-takeover')
+      return true
+    })
+    await expect(failing).rejects.toThrow('boom')
+    await expect(released).resolves.toBe('released')
+    await expect(legacy).resolves.toBe(true)
+    expect(events).toEqual(['side-apply', 'side-release', 'legacy-takeover'])
+  })
+
+  it('keeps the final state consistent across rapid side→legacy→side switches', async () => {
+    type Bars = { takeover: boolean; reserve: { edge: 'left' | 'right'; width: number } | null }
+    const queue = createSerialQueue()
+    let state: Bars = { takeover: false, reserve: null }
+    const applySide = (mode: 'always' | 'smart') => queue(async () => {
+      await tick(2)
+      state = { takeover: true, reserve: mode === 'always' ? { edge: 'left', width: 56 } : null }
+      return state
+    })
+    const releaseSide = () => queue(async () => {
+      await tick(1)
+      state = { takeover: false, reserve: null }
+      return state
+    })
+    const legacy = (hidden: boolean) => queue(async () => {
+      state = { takeover: hidden, reserve: null }
+      return state
+    })
+
+    // side(always) → 释放 → legacy 接管 → 释放 → side(smart)
+    void applySide('always')
+    void releaseSide()
+    void legacy(true)
+    void releaseSide()
+    void applySide('smart')
+    await queue(async () => undefined)
+    expect(state).toEqual({ takeover: true, reserve: null })
+
+    // side(always) → legacy 接管：最终必须是 legacy 接管生效（不被晚完成的 side 释放覆盖）
+    void applySide('always')
+    void releaseSide()
+    void legacy(true)
+    await queue(async () => undefined)
+    expect(state).toEqual({ takeover: true, reserve: null })
+
+    // 接管失败（apply 拒绝）后队列仍能执行释放与 legacy 还原
+    const failingApply = queue(async () => { throw new Error('apply-failed') })
+    const fallbackRelease = releaseSide()
+    await expect(failingApply).rejects.toThrow('apply-failed')
+    await expect(fallbackRelease).resolves.toEqual({ takeover: false, reserve: null })
   })
 })

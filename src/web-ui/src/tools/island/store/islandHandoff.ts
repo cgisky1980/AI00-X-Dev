@@ -67,21 +67,23 @@ export function runIslandHandoff(request: IslandHandoffRequest, deps: IslandHand
   const invalid = validate(request)
   if (invalid) return Promise.resolve({ ok: false, reason: 'invalid', message: invalid })
   const key = request.requestId.trim()
-  const cached = receipts.get(key)
-  if (cached) return Promise.resolve({ ...cached })
+  // existing 只定位：每次点击都可重新聚焦既有任务，不写建卡回执；并发同 requestId 仍共享同一 Promise。
+  if (request.target.kind === 'new') {
+    const cached = receipts.get(key)
+    if (cached) return Promise.resolve({ ...cached })
+  }
   const running = inFlight.get(key)
   if (running) return running
 
   // 同步落锁：在第一个 await 之前占位，连续双击只执行一次。
+  let settled = false
   const task = (async (): Promise<IslandHandoffResult> => {
     try {
       if (request.target.kind === 'existing') {
         const taskId = request.target.taskId.trim()
         if (!deps.isTaskLive(taskId)) return { ok: false, reason: 'unavailable', message: '目标任务已不可用' }
         await deps.focusExisting(taskId)
-        const result = { ok: true as const, taskId, created: false }
-        remember(key, result)
-        return result
+        return { ok: true as const, taskId, created: false }
       }
       const created = await deps.createNew({
         requestId: key,
@@ -97,10 +99,12 @@ export function runIslandHandoff(request: IslandHandoffRequest, deps: IslandHand
     } catch (error) {
       return { ok: false, reason: 'failed', message: String(error) }
     } finally {
+      settled = true
       inFlight.delete(key)
     }
   })()
-  inFlight.set(key, task)
+  // 同步抛错时 IIFE 已在 finally 落定，不能把已结束的 Promise 留在锁表里。
+  if (!settled) inFlight.set(key, task)
   return task
 }
 

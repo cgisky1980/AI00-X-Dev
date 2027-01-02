@@ -115,4 +115,65 @@ describe('轻聊转工作台交接（T05）', () => {
     }), d)
     expect(otherWorkbench).toMatchObject({ ok: false, reason: 'invalid' })
   })
+
+  it('已有任务：并发双击只聚焦一次，完成后再次点击仍可重新定位，不新建任务', async () => {
+    let release!: () => void
+    let calls = 0
+    const focused: string[] = []
+    const d = deps({
+      focusExisting: (taskId: string) => {
+        focused.push(taskId)
+        calls++
+        if (calls === 1) return new Promise<void>(resolve => { release = resolve })
+        return undefined
+      },
+    })
+    const req = request({ requestId: 'h-existing-2', target: { kind: 'existing', taskId: 'task-9' } })
+    const first = runIslandHandoff(req, d)
+    const second = runIslandHandoff(req, d)
+    expect(focused).toEqual(['task-9'])
+    release()
+    expect(await Promise.all([first, second])).toEqual([
+      { ok: true, taskId: 'task-9', created: false },
+      { ok: true, taskId: 'task-9', created: false },
+    ])
+    const again = await runIslandHandoff(req, d)
+    expect(again).toEqual({ ok: true, taskId: 'task-9', created: false })
+    expect(focused).toEqual(['task-9', 'task-9'])
+    expect(d.created).toHaveLength(0)
+  })
+
+  it('定位既有任务抛错时失败不缓存，可重试', async () => {
+    let attempts = 0
+    const d = deps({
+      focusExisting: () => {
+        attempts++
+        if (attempts === 1) throw new Error('window unavailable')
+        return undefined
+      },
+    })
+    const req = request({ requestId: 'h-existing-fail', target: { kind: 'existing', taskId: 'task-3' } })
+    expect(await runIslandHandoff(req, d)).toMatchObject({ ok: false, reason: 'failed' })
+    expect(await runIslandHandoff(req, d)).toEqual({ ok: true, taskId: 'task-3', created: false })
+    expect(attempts).toBe(2)
+  })
+
+  it('requestId 前后空白归一：同键重放不重复建卡', async () => {
+    const d = deps()
+    const first = await runIslandHandoff(request({ requestId: '  h-space  ' }), d)
+    const second = await runIslandHandoff(request({ requestId: 'h-space' }), d)
+    expect(first).toEqual(second)
+    expect(d.created).toHaveLength(1)
+  })
+
+  it('缺少目标任务、缺少来源会话或空文本时拒绝', async () => {
+    const d = deps()
+    expect(await runIslandHandoff(request({ requestId: 'h-no-task', target: { kind: 'existing', taskId: ' ' } }), d))
+      .toMatchObject({ ok: false, reason: 'invalid' })
+    expect(await runIslandHandoff(request({ requestId: 'h-no-topic', sourceTopicId: '' }), d))
+      .toMatchObject({ ok: false, reason: 'invalid' })
+    expect(await runIslandHandoff(request({ requestId: 'h-bad-msg', messageIds: [''] }), d))
+      .toMatchObject({ ok: false, reason: 'invalid' })
+    expect(d.created).toHaveLength(0)
+  })
 })

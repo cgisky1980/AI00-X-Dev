@@ -118,22 +118,40 @@ export interface SystemBarsRequestInput {
   takeover: boolean
   foreground: ForegroundState
   hasRegion: boolean
+  /** 目标显示器是否主屏（v1.1：仅主屏且接管成功才允许预留，副屏/未接管/失败不改系统工作区）。 */
+  primary: boolean
 }
 
 /**
- * side 布局系统栏请求：常驻才申请预留；无显示区域（null）时禁用占位。
- * takeover 仅在 side 且启用时请求。
+ * side 布局系统栏请求：仅常驻 + 主屏 + 请求接管且显示区域已知时申请预留；
+ * 无显示区域（null）或未接管时禁用占位（实际以 dockReservationLocal 为准）。
  */
 export function buildSystemBarsRequest(input: SystemBarsRequestInput): SystemBarsRequest {
   const side = input.enabled && input.layout.layout === 'side'
+  const takeover = side && input.takeover
   const reserve =
-    side && input.layout.mode === 'always' && input.hasRegion
+    side && takeover && input.layout.mode === 'always' && input.hasRegion && input.primary
       ? { edge: input.layout.edge, widthLogical: SIDEBAR_WIDTH_LOGICAL }
       : null
   return {
-    takeover: side && input.takeover,
+    takeover,
     reserve,
     monitorId: input.layout.monitorId,
     foreground: input.foreground,
+  }
+}
+
+export type SerialQueue = <T>(task: () => Promise<T>) => Promise<T>
+
+/**
+ * 串行队列：系统栏变更按提交顺序依次执行，前序失败不阻断后续任务。
+ * 用于 side 释放/应用与 legacy 接管/还原，避免独立异步 invoke 完成顺序颠倒。
+ */
+export function createSerialQueue(): SerialQueue {
+  let tail: Promise<unknown> = Promise.resolve()
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const next = tail.catch(() => {}).then(task)
+    tail = next.catch(() => {})
+    return next
   }
 }
