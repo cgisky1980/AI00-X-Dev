@@ -1,9 +1,13 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { refreshRegions } from '../../../infrastructure/overlay'
+import { useDisplayRegion, useLayoutPreference } from '@/tools/desktopLayout'
+import { islandContentRect, placeIslandBubble } from '../store/islandAnchor'
 
 export function IslandSidecar({ anchor, children }: { anchor: HTMLElement; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null)
+  const sideLayout = useLayoutPreference().layout === 'side'
+  const displayRegion = useDisplayRegion()
   useEffect(() => {
     const panel = ref.current
     const island = anchor.closest('.dynamic-island')
@@ -11,9 +15,25 @@ export function IslandSidecar({ anchor, children }: { anchor: HTMLElement; child
     function place() {
       if (!panel || !island) return
       const rect = island.getBoundingClientRect()
-      const gap = 16
       const width = panel.offsetWidth
       const height = panel.offsetHeight
+      if (sideLayout) {
+        const content = islandContentRect(displayRegion, { width: innerWidth, height: innerHeight })
+        const placed = placeIslandBubble({
+          anchor: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+          width,
+          height,
+          content,
+        })
+        const left = Math.round(placed.left) + 'px'
+        const top = Math.round(placed.top) + 'px'
+        if (panel.style.left === left && panel.style.top === top) return
+        panel.style.left = left
+        panel.style.top = top
+        refreshRegions()
+        return
+      }
+      const gap = 16
       const side = rect.left >= width + gap * 2 ? rect.left - width - gap
         : rect.right + width + gap * 2 <= innerWidth ? rect.right + gap : undefined
       const x = side ?? Math.max(gap, Math.min(innerWidth - width - gap, rect.left))
@@ -31,7 +51,7 @@ export function IslandSidecar({ anchor, children }: { anchor: HTMLElement; child
     observer.observe(panel)
     const timer = window.setInterval(place, 80)
     return () => { observer.disconnect(); clearInterval(timer); requestAnimationFrame(refreshRegions) }
-  }, [anchor])
+  }, [anchor, sideLayout, displayRegion])
   return createPortal(<aside ref={ref} className="island-sidecar no-penetrate" aria-label="灵动岛附加内容">{children}</aside>, document.body)
 }
 export function IslandCaption({ text, className }: { text: string; className: string }) {

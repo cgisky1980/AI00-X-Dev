@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { useI18n } from '@/infrastructure/i18n'
 import { refreshRegions } from '@/infrastructure/overlay'
+import { useLayoutPreference } from '@/tools/desktopLayout'
 import './ControlCenter.scss'
 
 export interface ControlCenterWifiNetwork {
@@ -76,6 +77,8 @@ export interface SystemMediaState {
 
 export const ControlCenter: React.FC = () => {
   const { t } = useI18n('vrm')
+  const layout = useLayoutPreference()
+  const dockEdge = layout.layout === 'side' ? layout.edge : undefined
   const [open, setOpen] = useState(false)
   const [snapshot, setSnapshot] = useState<ControlCenterSnapshot | null>(null)
   const [volumeDraft, setVolumeDraft] = useState(50)
@@ -187,6 +190,11 @@ export const ControlCenter: React.FC = () => {
     return () => window.clearTimeout(timer)
   }, [open, snapshot?.wifiNetworks.length, section, mixer])
 
+  // 告知 Dock：控制中心打开期间保持侧栏可见
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('ai00-control-center-state', { detail: open }))
+  }, [open])
+
   const setVolume = useCallback((value: number) => {
     const clamped = Math.max(0, Math.min(100, value))
     setVolumeDraft(clamped)
@@ -236,7 +244,8 @@ export const ControlCenter: React.FC = () => {
   const muted = snapshot?.muted ?? false
 
   return createPortal(
-    <div className="control-center no-penetrate" role="dialog" aria-modal="false" aria-label={t('desktopControlCenter.title')}>
+    <div className={`control-center no-penetrate${dockEdge ? ' control-center--side' : ''}`}
+      data-dock-edge={dockEdge} role="dialog" aria-modal="false" aria-label={t('desktopControlCenter.title')}>
       <div className="control-center__backdrop" onClick={() => setOpen(false)} />
       <section className="control-center__panel" onClick={(event) => event.stopPropagation()}
         onPointerDown={event => { draggingRef.current = (event.target as HTMLElement).matches('input[type=range]') }}>

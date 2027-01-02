@@ -14,6 +14,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { Paintbrush } from 'lucide-react';
 import { EMBEDDED_SERVER_PORT, LOCAL_HOST } from '@/infrastructure/config/constants';
+import { LAYOUT_PREF_KEY, parseLayoutPreference, type LayoutPreference } from '@/tools/desktopLayout';
 import './SmartDesktopConfig.scss';
 
 type BgSlot =
@@ -93,6 +94,8 @@ const SmartDesktopConfig: React.FC = () => {
   const [dockAppearance, setDockAppearance] = useState<DockAppearancePref>(DEFAULT_DOCK_APPEARANCE);
   const [dockPinnedCount, setDockPinnedCount] = useState(0);
   const [dockHideTaskbar, setDockHideTaskbar] = useState(true);
+  /** 桌面布局偏好（desktop.dock.layout，v1）：原布局 legacy / 侧栏 side。 */
+  const [layoutPref, setLayoutPref] = useState<LayoutPreference>(() => parseLayoutPreference(null));
 
   // Single / default background state
   const [bgMode, setBgMode] = useState<'single' | 'per-monitor'>('single');
@@ -233,7 +236,22 @@ const SmartDesktopConfig: React.FC = () => {
         }
       })
       .catch(() => {});
+    invoke<string | null>('pref_get', { key: LAYOUT_PREF_KEY })
+      .then((raw) => setLayoutPref(parseLayoutPreference(raw)))
+      .catch(() => {});
   }, []);
+
+  const saveLayoutPref = useCallback(async (patch: Partial<LayoutPreference>) => {
+    const previous = layoutPref;
+    const next: LayoutPreference = { ...layoutPref, ...patch, version: 1 };
+    setLayoutPref(next);
+    try {
+      await invoke('pref_set', { key: LAYOUT_PREF_KEY, value: JSON.stringify(next) });
+    } catch (err) {
+      console.error('Failed to save dock layout:', err);
+      setLayoutPref(previous);
+    }
+  }, [layoutPref]);
 
   const handleDockToggle = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const enabled = e.target.checked;
@@ -438,6 +456,56 @@ const SmartDesktopConfig: React.FC = () => {
             </ConfigPageRow>
             {dockEnabled && (
               <>
+                <ConfigPageRow
+                  label={t('smartDesktop.dock.layout', { defaultValue: '桌面布局' })}
+                  description={t('smartDesktop.dock.layoutHint', { defaultValue: '原布局为底部横栏；侧栏布局把开始、搜索、应用与系统区移到屏幕侧边，可随时一键回退' })}
+                  align="center"
+                >
+                  <select
+                    value={layoutPref.layout}
+                    onChange={e => void saveLayoutPref({ layout: e.target.value as LayoutPreference['layout'] })}
+                    disabled={isLoading}
+                    style={selectStyle}
+                  >
+                    <option value="legacy">{t('smartDesktop.dock.layoutLegacy', { defaultValue: '原布局（底部横栏）' })}</option>
+                    <option value="side">{t('smartDesktop.dock.layoutSide', { defaultValue: '侧栏布局' })}</option>
+                  </select>
+                </ConfigPageRow>
+                {layoutPref.layout === 'side' && (
+                  <>
+                    <ConfigPageRow
+                      label={t('smartDesktop.dock.sideEdge', { defaultValue: '侧栏位置' })}
+                      description={t('smartDesktop.dock.sideEdgeHint', { defaultValue: '默认左侧，可切换右侧；浮层与控制中心向屏内展开' })}
+                      align="center"
+                    >
+                      <select
+                        value={layoutPref.edge}
+                        onChange={e => void saveLayoutPref({ edge: e.target.value as LayoutPreference['edge'] })}
+                        disabled={isLoading}
+                        style={selectStyle}
+                      >
+                        <option value="left">{t('smartDesktop.dock.sideLeft', { defaultValue: '左侧' })}</option>
+                        <option value="right">{t('smartDesktop.dock.sideRight', { defaultValue: '右侧' })}</option>
+                      </select>
+                    </ConfigPageRow>
+                    <ConfigPageRow
+                      label={t('smartDesktop.dock.sideMode', { defaultValue: '显示模式' })}
+                      description={t('smartDesktop.dock.sideModeHint', { defaultValue: '常驻会预留侧栏条带；智能在最大化/全屏时隐藏；贴边隐藏仅贴边唤出。三者全屏时均让位' })}
+                      align="center"
+                    >
+                      <select
+                        value={layoutPref.mode}
+                        onChange={e => void saveLayoutPref({ mode: e.target.value as LayoutPreference['mode'] })}
+                        disabled={isLoading}
+                        style={selectStyle}
+                      >
+                        <option value="always">{t('smartDesktop.dock.sideModeAlways', { defaultValue: '常驻' })}</option>
+                        <option value="smart">{t('smartDesktop.dock.sideModeSmart', { defaultValue: '智能隐藏' })}</option>
+                        <option value="edge">{t('smartDesktop.dock.sideModeEdge', { defaultValue: '贴边隐藏' })}</option>
+                      </select>
+                    </ConfigPageRow>
+                  </>
+                )}
                 <ConfigPageRow label={t('smartDesktop.dock.hideTaskbar')} description={t('smartDesktop.dock.hideTaskbarHint')} align="center">
                   <Switch checked={dockHideTaskbar} onChange={handleDockHideTaskbarToggle} disabled={isLoading} />
                 </ConfigPageRow>

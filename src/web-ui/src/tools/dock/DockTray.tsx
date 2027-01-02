@@ -164,13 +164,14 @@ export const DockClock: React.FC<DockClockProps> = ({ open, onOpenChange }) => {
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1)
   )
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const clockButtonRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000)
     return () => window.clearInterval(timer)
   }, [])
 
-  // 点击组件外任意位置关闭日历面板
+  // 点击组件外任意位置关闭日历面板；Esc 关闭并把焦点归还时钟按钮
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: MouseEvent) => {
@@ -179,8 +180,18 @@ export const DockClock: React.FC<DockClockProps> = ({ open, onOpenChange }) => {
         onOpenChange(false)
       }
     }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      onOpenChange(false)
+      clockButtonRef.current?.focus()
+    }
     document.addEventListener('mousedown', onPointerDown)
-    return () => document.removeEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
   }, [open, onOpenChange])
 
   const cells = useMemo(() => {
@@ -212,6 +223,7 @@ export const DockClock: React.FC<DockClockProps> = ({ open, onOpenChange }) => {
   return (
     <div className="ai-dock__clock-wrap" ref={wrapRef}>
       <button
+        ref={clockButtonRef}
         type="button"
         className={`ai-dock__clock${open ? ' ai-dock__clock--active' : ''}`}
         title={fullText}

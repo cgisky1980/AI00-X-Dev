@@ -1188,3 +1188,272 @@ html[data-motion='reduced'] .ai-dock {
     animation: none;
   }
 }
+
+// ---- side 布局：竖向侧栏（规范 §10.0，几何由 DisplayRegion.usableLocal 提供） ----
+// 结构：开始与搜索 → 固定与运行应用（仅此区滚动）→ 工具与系统区（固定）。
+// 浮层（启动器/预览/日历/菜单/控制中心）一律向屏内展开。
+
+.ai-dock.ai-dock--side {
+  --dock-side-bg: color-mix(in oklab, var(--color-bg-overlay) 94%, transparent);
+
+  position: fixed;
+  left: auto;
+  top: 0;
+  transform: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: var(--size-gap-1);
+  width: var(--size-gap-14);
+  height: auto;
+  box-sizing: border-box;
+  padding: var(--size-gap-2) var(--size-gap-1);
+  border: thin solid var(--border-subtle);
+  border-radius: var(--size-radius-lg);
+  background: var(--dock-side-bg);
+  box-shadow: var(--shadow-xl);
+  backdrop-filter: blur(var(--size-gap-6)) saturate(1.2);
+  transition:
+    transform var(--motion-base) var(--easing-standard),
+    opacity var(--motion-base) var(--easing-standard);
+
+  &.ai-dock--side-hidden {
+    opacity: 0;
+    pointer-events: none;
+
+    &.ai-dock--left { transform: translateX(-100%); }
+    &.ai-dock--right { transform: translateX(100%); }
+  }
+}
+
+.ai-dock-side__section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-gap-1);
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.ai-dock-side__system {
+  gap: var(--size-gap-0-5);
+  padding-top: var(--size-gap-1);
+  border-top: thin solid var(--border-subtle);
+
+  .ai-dock__tools {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+
+  .ai-dock__tools .tools-activity__dock {
+    flex-direction: column;
+    overflow: visible;
+    mask-image: none;
+    cursor: default;
+  }
+
+  .ai-dock__tools .tools-activity__dock-inner {
+    flex-direction: column;
+    gap: var(--size-gap-1);
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.ai-dock-launcher--side {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-gap-1);
+  width: 100%;
+
+  .ai-dock__start {
+    width: 100%;
+  }
+
+  .ai-dock-anchor {
+    width: 100%;
+  }
+
+  .ai-dock__search {
+    width: 100%;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .ai-dock__search-label {
+    display: none;
+  }
+}
+
+// 仅应用区纵向滚动
+.ai-dock--side .ai-dock__items {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--size-gap-1);
+  padding: var(--size-gap-1) 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.ai-dock--side .ai-dock__tray {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--size-gap-0-5);
+  justify-items: center;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: calc(var(--size-gap-8) * 4);
+  margin-inline-end: 0;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.ai-dock--side .ai-dock__status-sep {
+  width: 100%;
+  height: 1px;
+  margin: var(--size-gap-1) 0;
+}
+
+.ai-dock--side .ai-dock__ime {
+  width: var(--size-gap-10);
+}
+
+.ai-dock--side .ai-dock__clock {
+  width: 100%;
+}
+
+.ai-dock--side .ai-dock__battery {
+  max-width: 100%;
+}
+
+.ai-dock--side .ai-dock__battery-percent {
+  display: none;
+}
+
+.ai-dock--side .ai-dock__showdesktop {
+  width: 100%;
+  height: var(--size-gap-4);
+
+  &::after {
+    top: auto;
+    bottom: 0;
+    left: 50%;
+    right: auto;
+    width: var(--size-gap-7);
+    height: var(--size-gap-1);
+    transform: translateX(-50%);
+  }
+
+  &:hover::after,
+  &:focus-visible::after {
+    width: var(--size-gap-10);
+    height: var(--size-gap-1);
+  }
+}
+
+.ai-dock-side__hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-gap-8);
+  height: var(--size-gap-6);
+  color: var(--color-warning);
+
+  svg {
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+  }
+}
+
+// 启动器浮层（Popover）向屏内展开；搜索输入位于面板首行
+.ai-dock-panel--side {
+  width: min(38rem, calc(100vw - var(--size-gap-16)));
+}
+
+.ai-dock-side-search {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  height: var(--size-gap-10);
+  padding: 0 var(--size-gap-3);
+  border: thin solid var(--color-accent-500);
+  border-radius: var(--size-radius-lg);
+  background: var(--color-bg-sunken);
+  color: var(--color-accent-500);
+
+  svg {
+    flex: none;
+    width: var(--size-gap-4);
+    height: var(--size-gap-4);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+  }
+}
+
+// 预览浮层：向屏内展开（左栏→右，右栏→左）
+.ai-dock--side .ai-dock__preview {
+  bottom: auto;
+  left: auto;
+  right: auto;
+  transform: none;
+  max-width: min(460px, calc(100vw - var(--size-gap-16)));
+}
+
+.ai-dock--side.ai-dock--left .ai-dock__preview {
+  left: calc(100% + var(--size-gap-3));
+}
+
+.ai-dock--side.ai-dock--right .ai-dock__preview {
+  right: calc(100% + var(--size-gap-3));
+}
+
+// 日历浮层：向屏内展开并对齐时钟底边
+.ai-dock--side .ai-dock__calendar {
+  bottom: 0;
+  right: auto;
+}
+
+.ai-dock--side.ai-dock--left .ai-dock__calendar {
+  left: calc(100% + var(--size-gap-3));
+  right: auto;
+}
+
+.ai-dock--side.ai-dock--right .ai-dock__calendar {
+  right: calc(100% + var(--size-gap-3));
+  left: auto;
+}
+
+html[data-motion='reduced'] .ai-dock--side {
+  &,
+  *,
+  *::after {
+    transition: none;
+    animation: none;
+  }
+}

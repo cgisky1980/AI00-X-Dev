@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Bell, Briefcase, Check, Lightbulb, LightbulbOff, CalendarPlus, Clipboard, Crop, ExternalLink, FilePlus, FileText, Keyboard, Link2, Mic, Monitor, Paperclip, Pencil, Play, Square, Trash2, X } from 'lucide-react'
 import { IslandCaption, IslandSidecar } from './IslandSidecar'
 import { emotionPrompt, plainIslandText, speechLines, stripIslandToolCalls, type IslandEmotion } from '../store/islandEmotion'
@@ -42,6 +42,7 @@ import { chatLanguageLabel, groundedSearchReply, messageLinks, readChatSearch, r
 import { recordIslandIntent } from '../store/islandDiagnostics'
 import { stateArm } from '../store/islandStateExperiment'
 import { createIslandTask, followWorkbench, islandTicketKind, liveIslandTickets, type IslandTicketKind } from '../store/conciergeWorkbench'
+import { runIslandHandoff } from '../store/islandHandoff'
 import { useWorkbenches } from '@/infrastructure/plugins/workbenchRegistry'
 import { runIslandNotice, useIslandNoticeStore } from '../store/islandNoticeStore'
 import { allowChatSearch, clarificationSlot, classifyIslandFacets, classifyIslandText, cuaHeadsHint, cuaRouteDecision, decideIslandRequest, emptyFacets, extractWebPage, fetchQuote, fetchWeather, isAnsweringPending, islandComplete, islandModel, navigationTarget, noteDecisionLatency, resolveJevDecision, windowAttachmentKind, navigationUrl, refineSearchKeywords, runIslandTurn, searchKeywords, searchWeb, stockQuery, suggestLinkTask, wantsSearch, type CuaHeadsHint, type Decision, type IslandFacets, type PendingAction, type SearchOutcome, type WebSearchResult } from '../store/islandDispatch'
@@ -64,6 +65,8 @@ import { matchIslandAsk } from '../store/islandAskMatcher'
 import { mentionedAppLabel } from '../store/islandDispatchRules'
 import { inferWindowCliIntent, isWindowCliControlInstruction } from '../store/windowCliCatalog'
 import { getIslandAskQueue, type IslandAsk } from './IslandQuestion'
+import { useDisplayRegion, useLayoutPreference } from '@/tools/desktopLayout'
+import { islandContentRect, placeIslandHistory } from '../store/islandAnchor'
 import {
   answerIslandCua,
   isCuaStopCommand,
@@ -723,6 +726,59 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
   const regionStart = useRef<{ x: number; y: number } | undefined>(undefined)
   const [regionBox, setRegionBox] = useState<IslandScreenRect>()
   const [capturing, setCapturing] = useState(false)
+  const sideLayout = useLayoutPreference().layout === 'side'
+  const displayRegion = useDisplayRegion()
+  const [historyBox, setHistoryBox] = useState<CSSProperties | undefined>(undefined)
+  // side 布局：历史卡优先岛左侧底对齐，窄屏改到岛上方限高滚动（相对 shell 绝对定位，跟随岛移动/缩放/换屏）。
+  useEffect(() => {
+    if (!historyOpen || !sideLayout || !anchor) {
+      setHistoryBox(undefined)
+      return
+    }
+    let frame = 0
+    const place = () => {
+      const island = anchor.closest('.dynamic-island') as HTMLElement | null
+      const shell = anchor.closest('.island-shell') as HTMLElement | null
+      const panel = shell?.querySelector(':scope > .island-history-panel') as HTMLElement | null
+      if (!island || !shell || !panel) return
+      const rect = island.getBoundingClientRect()
+      const shellRect = shell.getBoundingClientRect()
+      const content = islandContentRect(displayRegion, { width: window.innerWidth, height: window.innerHeight })
+      const placed = placeIslandHistory({
+        anchor: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+        panelWidth: 384,
+        panelHeight: 384,
+        content,
+      })
+      const height = Math.max(0, Math.min(384, placed.maxHeight))
+      const next: CSSProperties = {
+        position: 'absolute',
+        left: Math.round(placed.left - shellRect.left),
+        top: Math.round(placed.top - shellRect.top),
+        width: Math.round(placed.width),
+        height: Math.round(height),
+        maxHeight: Math.round(placed.maxHeight),
+        insetInlineEnd: 'auto',
+        insetBlockStart: 'auto',
+        transform: 'none',
+      }
+      setHistoryBox(previous => {
+        if (previous && previous.left === next.left && previous.top === next.top
+          && previous.width === next.width && previous.height === next.height) return previous
+        return next
+      })
+    }
+    place()
+    frame = requestAnimationFrame(() => { place(); refreshRegions() })
+    const timer = window.setInterval(place, 120)
+    window.addEventListener('resize', place)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearInterval(timer)
+      window.removeEventListener('resize', place)
+      requestAnimationFrame(refreshRegions)
+    }
+  }, [historyOpen, sideLayout, displayRegion, anchor])
 
   const [error, setError] = useState('')
   const [forgetPlan, setForgetPlan] = useState<ForgetPlan>()
@@ -3010,23 +3066,39 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
       '参考链接：',
       ...message.links.map(link => `- ${link.title}：${link.url}`),
     ].filter(Boolean).join('\n')
-    const item = newTicket(title, notes)
-    item.workbenchId = 'tasks'
-    update(d => ({ ...d, tickets: [item, ...d.tickets.filter(other => other.id !== item.id)] }))
-    try {
-      const taskId = await createIslandTask(item)
-      if (!taskId) return
-      item.taskId = taskId
-      updateTicket(item.id, current => ({ ...current, taskId }))
-      useIslandTopicStore.getState().linkTask(topicId, taskId)
-      setPlannedJobs(prev => ({ ...prev, [message.id]: taskId }))
-      appendTopic(topicId, {
-        role: 'assistant', source: '系统', kind: 'action',
-        text: `已把「${title}」建成${kind}，在工作台计划卡里开始执行。`,
-      })
-      requestWorkbenchTaskFocus(taskId)
-      void WindowAPI.open('workbench').catch(() => undefined)
-    } catch (error) { setError(String(error)) }
+    const result = await runIslandHandoff({
+      // 同一话题+消息的 requestId 固定：连续点击命中同步锁/回执，只建一次。
+      requestId: `island-handoff:${topicId}:${message.id}`,
+      sourceTopicId: topicId,
+      messageIds: [message.id],
+      text: request,
+      target: { kind: 'new', workbenchId: 'tasks' },
+    }, {
+      isTaskLive: () => true,
+      focusExisting: () => {},
+      createNew: async () => {
+        const item = newTicket(title, notes)
+        item.workbenchId = 'tasks'
+        update(d => ({ ...d, tickets: [item, ...d.tickets.filter(other => other.id !== item.id)] }))
+        const taskId = await createIslandTask(item)
+        if (!taskId) return undefined
+        item.taskId = taskId
+        updateTicket(item.id, current => ({ ...current, taskId }))
+        useIslandTopicStore.getState().linkTask(topicId, taskId)
+        appendTopic(topicId, {
+          role: 'assistant', source: '系统', kind: 'action',
+          text: `已把「${title}」建成${kind}，在工作台计划卡里开始执行。`,
+        })
+        requestWorkbenchTaskFocus(taskId)
+        void WindowAPI.open('workbench').catch(() => undefined)
+        return { taskId }
+      },
+    })
+    if (!result.ok) {
+      if (result.reason !== 'invalid') setError(result.message || '工作台建卡失败，请重试')
+      return
+    }
+    setPlannedJobs(prev => ({ ...prev, [message.id]: result.taskId }))
   }
 
   const focusPlanEditable = Boolean(focusedTask && focusPlanFileBacked && !focusedTask.completedAt && !focusedTask.agentCompletedAt)
@@ -3464,8 +3536,10 @@ export function IslandChat({ visible, target, select, asks, onOpenAsk, onVoiceMo
 
     </IslandSidecar>}
     {character && tabs.length > 0 && createPortal(taskTabs, character)}
-    {shell && !region && !capturing && historyOpen && createPortal(
+    {shell && !region && !capturing && historyOpen && !(sideLayout && openAskKey) && createPortal(
       <aside className="island-sidecar island-history-panel no-penetrate" aria-label="对话记录"
+        style={sideLayout ? historyBox : undefined}
+        data-history-placement={sideLayout ? (historyBox && Number(historyBox.left) < 0 ? 'left' : 'above') : undefined}
         onPointerDown={event => event.stopPropagation()} onPointerMove={event => event.stopPropagation()}
         onPointerUp={event => event.stopPropagation()} onPointerCancel={event => event.stopPropagation()}>
         {history}

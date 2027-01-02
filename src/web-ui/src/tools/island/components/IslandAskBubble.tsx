@@ -11,6 +11,8 @@ import {
 } from '../store/islandAskApi'
 import { useIslandQuestions, type IslandAsk } from './IslandQuestion'
 import { useIslandTopicStore } from '../store/islandTopicStore'
+import { useDisplayRegion, useLayoutPreference } from '@/tools/desktopLayout'
+import { islandContentRect, placeIslandBubble } from '../store/islandAnchor'
 import './IslandAskBubble.scss'
 
 const EDGE = 8
@@ -50,7 +52,9 @@ export function IslandAskBubble({ anchor, onClosed }: {
   const [notice, setNotice] = useState('')
   const [gone, setGone] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
-  const [pos, setPos] = useState<{ left: number; top: number; side: 'right' | 'left' | 'below' } | null>(null)
+  const [pos, setPos] = useState<{ left: number; top: number; side: 'right' | 'left' | 'below' | 'above' } | null>(null)
+  const sideLayout = useLayoutPreference().layout === 'side'
+  const displayRegion = useDisplayRegion()
 
   const bubbleRef = useRef<HTMLDivElement>(null)
   const questionRef = useRef<HTMLDivElement>(null)
@@ -119,13 +123,28 @@ export function IslandAskBubble({ anchor, onClosed }: {
     return () => window.clearTimeout(timer)
   }, [receipt, closeBubble])
 
-  // 定位：贴右 → 不足翻左 → 两侧不足落岛下方；窗口尺寸变化重算。
+  // 定位：legacy 贴右 → 翻左 → 落岛下方；side 底锚依次右 → 左 → 上，夹紧 contentLocal；窗口尺寸变化重算。
   const place = useCallback(() => {
     const bubble = bubbleRef.current
     const rect = anchor?.getBoundingClientRect()
     if (!bubble || !rect) return
     const width = bubble.offsetWidth
     const height = bubble.offsetHeight
+    if (sideLayout) {
+      const content = islandContentRect(displayRegion, { width: window.innerWidth, height: window.innerHeight })
+      const placedPos = placeIslandBubble({
+        anchor: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+        width,
+        height,
+        content,
+      })
+      const key = `${placedPos.left}:${placedPos.top}:${placedPos.side}`
+      if (placed.current === key) return
+      placed.current = key
+      setPos({ left: placedPos.left, top: placedPos.top, side: placedPos.side })
+      requestAnimationFrame(refreshRegions)
+      return
+    }
     const vw = window.innerWidth
     const vh = window.innerHeight
     let side: 'right' | 'left' | 'below' = 'right'
@@ -150,7 +169,7 @@ export function IslandAskBubble({ anchor, onClosed }: {
     placed.current = key
     setPos({ left, top, side })
     requestAnimationFrame(refreshRegions)
-  }, [anchor])
+  }, [anchor, sideLayout, displayRegion])
 
   useEffect(() => {
     if (!openKey) return

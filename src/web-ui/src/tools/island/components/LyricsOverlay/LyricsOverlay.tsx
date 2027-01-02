@@ -19,6 +19,9 @@ import {
 } from '../../../acestep/utils/lrcParser';
 import { useBgmPlayerStore } from '../../store/bgmPlayer';
 import { LyricParticles } from '../../../music-window/LyricParticles';
+import { useDisplayRegion, useLayoutPreference } from '@/tools/desktopLayout';
+import { islandContentRect } from '../../store/islandAnchor';
+import { useIslandStore } from '../../store/islandStore';
 import './LyricsOverlay.scss';
 
 // ---- Event schema (mirrored from PlayerBridge.ts) ----
@@ -236,6 +239,41 @@ export const LyricsOverlay: React.FC = () => {
   // overlay's control buttons don't conflict with the MusicWindow footer
   // which controls the radio.
   const showOverlay = lyricsState?.showLyrics === true && bgmActiveSource === 'acestep';
+  // side 布局：歌词抬到底岛上方，空间不足时隐藏（legacy 保持原 bottom:80px）。
+  const sideLayout = useLayoutPreference().layout === 'side';
+  const displayRegion = useDisplayRegion();
+  const islandState = useIslandStore((s) => s.state);
+  const [sideBottom, setSideBottom] = useState<number | null | 'hidden'>(null);
+  useEffect(() => {
+    if (!sideLayout) {
+      setSideBottom(null);
+      return;
+    }
+    if (!showOverlay) return;
+    const measure = () => {
+      const island = document.querySelector('.dynamic-island') as HTMLElement | null;
+      if (!island) {
+        setSideBottom(null);
+        return;
+      }
+      const content = islandContentRect(displayRegion, { width: window.innerWidth, height: window.innerHeight });
+      const height = Math.round(OVERLAY_BASE_SIZE.height * overlayScale);
+      const rect = island.getBoundingClientRect();
+      const edge = rect.top - 8;
+      if (edge - height < content.y + 8) {
+        setSideBottom('hidden');
+        return;
+      }
+      setSideBottom(Math.max(0, Math.round(window.innerHeight - edge)));
+    };
+    measure();
+    const timer = window.setInterval(measure, 120);
+    window.addEventListener('resize', measure);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('resize', measure);
+    };
+  }, [sideLayout, showOverlay, displayRegion, overlayScale, islandState]);
 
   // ---- ESC to close ----
   useEffect(() => {
@@ -310,6 +348,8 @@ export const LyricsOverlay: React.FC = () => {
     : -1;
 
   if (!showOverlay) return null;
+  if (sideLayout && sideBottom === 'hidden') return null;
+  const liftedBottom = sideLayout && typeof sideBottom === 'number' ? sideBottom : null;
 
   const style = {
     width: Math.round(OVERLAY_BASE_SIZE.width * overlayScale),
@@ -321,8 +361,10 @@ export const LyricsOverlay: React.FC = () => {
     '--overlay-base-h': `${OVERLAY_BASE_SIZE.height}px`,
     ...(position
       ? { left: position.x, top: position.y, bottom: 'auto', right: 'auto', transform: 'none' }
-      : {}),
-  } as React.CSSProperties;
+      : liftedBottom !== null
+        ? { bottom: liftedBottom }
+        : {}),
+  } as unknown as React.CSSProperties;
 
   const isPlaying = playerState?.isPlaying ?? false;
 

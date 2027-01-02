@@ -38,7 +38,8 @@
   }
   &[data-side='right']::before { left: calc(var(--size-gap-3) * -0.5); top: 46%; }
   &[data-side='left']::before { right: calc(var(--size-gap-3) * -0.5); top: 46%; }
-  &[data-side='below']::before { display: none; }
+  &[data-side='below']::before,
+  &[data-side='above']::before { display: none; }
 
   button {
     border: 0;

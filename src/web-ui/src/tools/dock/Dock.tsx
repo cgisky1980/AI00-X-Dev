@@ -29,6 +29,7 @@ import {
   Settings,
   UserRound,
   SlidersHorizontal,
+  TriangleAlert,
   Volume2,
   VolumeX,
   Wifi,
@@ -68,6 +69,14 @@ import {
   type DockStatusSnapshot,
   type DockWindowItem,
 } from './dockApi'
+import { LAYOUT_PREF_KEY, parseLayoutPreference, useDisplayRegion, useLayoutPreference, type LayoutPreference } from '../desktopLayout'
+import {
+  buildSystemBarsRequest,
+  foregroundState,
+  isPointerAtRevealEdge,
+  isSidebarAutoHidden,
+  sidebarRectFromRegion,
+} from './dockSidebar'
 import './Dock.scss'
 
 const log = createLogger('Dock')
@@ -105,8 +114,6 @@ const POLL_WINDOWS_MS = 1500
 const POLL_STATE_MS = 2000
 const POLL_STATUS_MS = 10000
 const PREVIEW_CLOSE_DELAY_MS = 320
-/** 鼠标贴屏幕底边多少物理像素视为「唤出 Dock」。 */
-const REVEAL_TAIL_PX = 10
 const THUMB_MAX_WIDTH = 320
 const THUMB_MAX_HEIGHT = 180
 const THUMB_TTL_MS = 2000
@@ -390,6 +397,32 @@ const IME_LABELS: Record<string, string> = {
 export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = ({ onEnabledChange }) => {
   const { t } = useI18n('tools')
   const [supported, setSupported] = useState(false)
+  const hookLayout = useLayoutPreference()
+  const displayRegion = useDisplayRegion()
+  // 首帧读取偏好：避免 side 用户启动瞬间先走 legacy 接管/渲染（钩子无 ready 标志，这里用同源读取补齐）
+  const [initialLayout, setInitialLayout] = useState<LayoutPreference | null>(null)
+  const lastHookLayoutRef = useRef(hookLayout)
+  useEffect(() => {
+    if (!supported) return
+    let active = true
+    void dockApi
+      .getPref(LAYOUT_PREF_KEY)
+      .then(raw => { if (active) setInitialLayout(parseLayoutPreference(raw)) })
+      .catch(() => { if (active) setInitialLayout(parseLayoutPreference(null)) })
+    return () => { active = false }
+  }, [supported])
+  useEffect(() => {
+    if (hookLayout === lastHookLayoutRef.current) return
+    lastHookLayoutRef.current = hookLayout
+    setInitialLayout(hookLayout)
+  }, [hookLayout])
+  const layoutPref = initialLayout ?? hookLayout
+  const layoutReady = initialLayout !== null
+  const isSide = layoutPref.layout === 'side'
+  const layoutRef = useRef(layoutPref)
+  layoutRef.current = layoutPref
+  const regionRef = useRef(displayRegion)
+  regionRef.current = displayRegion
   const [shellMode, setShellMode] = useState(false)
   const [dockEnabled, setEnabled] = useState(false)
   const enabled = shellMode || dockEnabled
@@ -428,9 +461,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const [resolvedPaths, setResolvedPaths] = useState<Record<string, string | null>>({})
   const [windows, setWindows] = useState<DockWindowItem[]>([])
   const [screenState, setScreenState] = useState<DockScreenState>({ fullscreen: false, maximized: false })
-  const [nearBottom, setNearBottom] = useState(false)
+  const [nearEdge, setNearEdge] = useState(false)
   const [hoveringDock, setHoveringDock] = useState(false)
   const [peek, setPeek] = useState(false)
+  const [sidePeek, setSidePeek] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [controlCenterOpen, setControlCenterOpen] = useState(false)
+  const [barsFailure, setBarsFailure] = useState('')
   const [previewKey, setPreviewKey] = useState<string | null>(null)
   const [previewAnchor, setPreviewAnchor] = useState<number | null>(null)
   const dockRef = useRef<HTMLDivElement | null>(null)
@@ -510,6 +547,12 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   const searching = panel === 'search' && !!query.trim()
   const hits = useMemo(() => resultGroup ? results.filter(item => item.group === resultGroup) : results,
     [results, resultGroup])
+  // 侧栏布局：搜索输入位于 Popover 内，打开搜索后聚焦
+  useEffect(() => {
+    if (!isSide || panel !== 'search') return
+    const frame = requestAnimationFrame(() => searchRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [isSide, panel])
   useEffect(() => {
     if (panel !== 'search' || !query.trim()) return
     let cancelled = false
@@ -531,7 +574,8 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   }, [panel, active, hits, message, section])
   const [status, setStatus] = useState<DockStatusSnapshot | null>(null)
   const [monitor, setMonitor] = useState<DockOverlayMonitor | null>(null)
-  const monitorBottomRef = useRef(0)
+  const monitorRef = useRef<DockOverlayMonitor | null>(null)
+  const sideAppliedRef = useRef(false)
   const closeTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -685,8 +729,8 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
       .overlayMonitor()
       .then((next: DockOverlayMonitor | null) => {
         if (!next) return
+        monitorRef.current = next
         setMonitor(next)
-        monitorBottomRef.current = next.y + next.height
       })
       .catch(() => {})
   }, [])
@@ -698,9 +742,49 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     return () => window.removeEventListener('resize', refreshMonitor)
   }, [supported, enabled, refreshMonitor])
 
-  // --- 系统任务栏接管 / 还原：Dock 贴底替代任务栏（保存原状态，退出/关闭/崩溃兜底恢复） ---
+  // --- side 布局系统栏：单点应用接管 + 常驻预留（legacy 走下方旧命令） ---
+  const foreground = foregroundState(screenState)
+  const sideActive = supported && enabled && isSide && layoutReady
+  const hasRegion = displayRegion !== null
+  const releaseSystemBars = useCallback(() => {
+    if (!sideAppliedRef.current) return
+    sideAppliedRef.current = false
+    void dockApi
+      .applySystemBars({ takeover: false, reserve: null, monitorId: null, foreground: 'normal' })
+      .catch((error) => log.debug('release system bars failed', { error: String(error) }))
+  }, [])
+
   useEffect(() => {
     if (!supported) return
+    if (!sideActive) {
+      releaseSystemBars()
+      return
+    }
+    const request = buildSystemBarsRequest({
+      layout: layoutRef.current,
+      enabled: true,
+      takeover: hideTaskbar,
+      foreground,
+      hasRegion,
+    })
+    sideAppliedRef.current = true
+    void dockApi
+      .applySystemBars(request)
+      .then((state) => {
+        setBarsFailure(state.failure ?? '')
+        if (state.failure) log.warn('system bars apply failed', { failure: state.failure })
+      })
+      .catch((error) => {
+        setBarsFailure('apply-failed')
+        log.debug('apply system bars failed', { error: String(error) })
+      })
+  }, [supported, sideActive, releaseSystemBars, hideTaskbar, layoutPref, foreground, hasRegion])
+
+  useEffect(() => () => releaseSystemBars(), [releaseSystemBars])
+
+  // --- 系统任务栏接管 / 还原（legacy）：Dock 贴底替代任务栏（保存原状态，退出/关闭/崩溃兜底恢复） ---
+  useEffect(() => {
+    if (!supported || isSide || !layoutReady) return
     const shouldHide = enabled && hideTaskbar
     void dockApi
       .setTaskbarHidden(shouldHide)
@@ -722,9 +806,9 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           .catch(() => {})
       }
     }
-  }, [supported, enabled, hideTaskbar, refreshMonitor])
+  }, [supported, isSide, layoutReady, enabled, hideTaskbar, refreshMonitor])
 
-  // --- 全局鼠标位置（overlay 线程 30Hz 广播）：贴底唤出判定 ---
+  // --- 全局鼠标位置（overlay 线程 30Hz 广播）：触边唤出判定（含另一轴与实际屏幕校验） ---
   useEffect(() => {
     if (!supported || !enabled) return
     let disposed = false
@@ -732,12 +816,18 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     let unlisten: (() => void) | null = null
     listen<{ x: number; y: number }>('global_pointer', (event) => {
       if (disposed) return
-      const bottom = monitorBottomRef.current
-      if (!bottom) return
-      const near = event.payload.y >= bottom - REVEAL_TAIL_PX
+      const pref = layoutRef.current
+      let near = false
+      if (pref.layout === 'side') {
+        const region = regionRef.current
+        if (region) near = isPointerAtRevealEdge(event.payload, region.bounds, region.scaleFactor, pref.edge)
+      } else {
+        const current = monitorRef.current
+        if (current) near = isPointerAtRevealEdge(event.payload, current, current.scaleFactor || 1, 'bottom')
+      }
       if (near !== lastNear) {
         lastNear = near
-        setNearBottom(near)
+        setNearEdge(near)
       }
     })
       .then((fn) => {
@@ -751,13 +841,25 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     }
   }, [supported, enabled])
 
-  const autoHide = screenState.fullscreen || (appearance.autoHide && screenState.maximized)
-  const visible =
-    supported &&
-    enabled &&
-    (!autoHide || peek || hoveringDock || previewKey !== null || clockOpen || panel !== null)
+  // 控制中心开关状态：打开时保持侧栏可见
+  useEffect(() => {
+    const onState = (event: Event) => {
+      setControlCenterOpen(Boolean((event as CustomEvent<boolean>).detail))
+    }
+    window.addEventListener('ai00-control-center-state', onState)
+    return () => window.removeEventListener('ai00-control-center-state', onState)
+  }, [])
 
-  // Dock 距屏幕底边的距离：
+  // side 布局：仅应用区滚动；开始/搜索与系统区固定，隐藏时 inert
+  const autoHide = screenState.fullscreen || (appearance.autoHide && screenState.maximized)
+  const sideAutoHidden = isSide && isSidebarAutoHidden(layoutPref.mode, foreground)
+  const sideHeld = hoveringDock || previewKey !== null || clockOpen || panelOpen || menuOpen || controlCenterOpen
+  const sideVisible = supported && enabled && (!sideAutoHidden || sidePeek)
+  const visible = isSide
+    ? sideVisible
+    : supported && enabled && (!autoHide || peek || hoveringDock || previewKey !== null || clockOpen || panel !== null)
+
+  // Dock 距屏幕底边的距离（legacy）：
   // - 隐藏系统任务栏时底梁直接贴底；
   // - 保留系统任务栏时按工作区底边避让。
   const dockBottom = useMemo(() => {
@@ -767,19 +869,35 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
     return Math.round(taskbarPhysical / scale)
   }, [monitor, enabled, hideTaskbar, taskbarActive])
 
-  // 自动隐身时：贴底 / 悬停 Dock 才探出；离开后延迟收回
+  // 自动隐身（legacy）：贴底 / 悬停 Dock 才探出；离开后延迟收回
   useEffect(() => {
+    if (isSide) return
     if (!autoHide) {
       setPeek(false)
       return
     }
-    if (nearBottom || hoveringDock || previewKey !== null || clockOpen) {
+    if (nearEdge || hoveringDock || previewKey !== null || clockOpen) {
       setPeek(true)
       return
     }
     const timer = window.setTimeout(() => setPeek(false), 350)
     return () => window.clearTimeout(timer)
-  }, [autoHide, nearBottom, hoveringDock, previewKey, clockOpen])
+  }, [isSide, autoHide, nearEdge, hoveringDock, previewKey, clockOpen])
+
+  // 自动隐身（side）：贴边 / 悬停 / 浮层打开时探出；离开后延迟收回
+  useEffect(() => {
+    if (!isSide) return
+    if (!sideAutoHidden) {
+      setSidePeek(false)
+      return
+    }
+    if (nearEdge || sideHeld) {
+      setSidePeek(true)
+      return
+    }
+    const timer = window.setTimeout(() => setSidePeek(false), 350)
+    return () => window.clearTimeout(timer)
+  }, [isSide, sideAutoHidden, nearEdge, sideHeld])
 
   // 隐藏时收起浮层
   useEffect(() => {
@@ -794,7 +912,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
   useEffect(() => {
     if (!supported) return
     refreshRegions()
-  }, [supported, visible, previewKey, clockOpen, windows, pinnedApps, panel, appState, query])
+  }, [supported, visible, previewKey, clockOpen, windows, pinnedApps, panel, appState, query, isSide, layoutPref.edge, displayRegion?.revision])
 
   useEffect(() => {
     return () => {
@@ -817,6 +935,14 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
       if (dock && anchorEl) {
         const iconRect = anchorEl.getBoundingClientRect()
         const dockRect = dock.getBoundingClientRect()
+        if (layoutRef.current.layout === 'side') {
+          // 侧栏布局：预览向屏内展开，纵向对齐悬停图标并夹在侧栏高度内
+          const assumed = 240
+          const centered = iconRect.top - dockRect.top + iconRect.height / 2 - assumed / 2
+          const maxTop = Math.max(0, dockRect.height - assumed)
+          setPreviewAnchor(Math.max(0, Math.min(Math.round(centered), maxTop)))
+          return
+        }
         // 预览浮层锚定在悬停图标正上方（窗口坐标换算到 Dock 容器内），并收拢到视口内
         const viewportCenter = iconRect.left + iconRect.width / 2
         const halfWidth = 230
@@ -1075,7 +1201,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
       .catch((error) => log.debug('open task manager failed', { error: String(error) }))
   }, [])
 
-  if (!supported || !enabled) return null
+  if (!supported || !enabled || !layoutReady) return null
 
   const ime = status?.ime || 'en'
   const imeLabel = IME_LABELS[ime] ?? Array.from(ime.replace(/^(微软|Microsoft\s*)/i, '') || ime).slice(0, 2).join('')
@@ -1087,8 +1213,490 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
       : t('dock.volume', { defaultValue: 'Volume' })
   const dropHit = visible ? ' no-penetrate' : ''
 
+  const renderSearchInput = () => (
+    <input ref={searchRef} value={query} aria-label="搜索应用、文件和设置"
+      placeholder="搜索应用、文件和设置" autoComplete="off"
+      role="combobox" aria-expanded={searching} aria-controls={searching ? 'dock-hits' : undefined}
+      aria-activedescendant={panel === 'search' && hits[active] ? 'dock-hit-' + active : undefined}
+      onChange={event => {
+        const value = event.target.value
+        setQuery(value)
+        setResultGroup('')
+        setResults([])
+        setMessage(value.trim() ? '正在搜索…' : '')
+        setActive(0)
+        setPanel(!value && fromStart.current ? 'start' : 'search')
+      }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || panel !== 'search') return
+        if (event.key === 'Enter' && hits[active]) {
+          event.preventDefault()
+          void runHit(hits[active])
+        } else if (hits.length && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+          event.preventDefault()
+          setActive(index => (index + (event.key === 'ArrowUp' ? 1 : -1) + hits.length) % hits.length)
+        }
+      }} />
+  )
+
+  const renderLauncherContent = () => (!searching ? <>
+    <nav>
+      <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong></header>
+      {['首页', '已固定', '所有应用', '常用'].map((name, index) => {
+        const Icon = [AppWindow, Pin, Layers, Activity][index]
+        return <button key={name} aria-pressed={section === name} onClick={() => {
+          setSection(name)
+          searchRef.current?.focus()
+        }}><Icon size={16} />{name}</button>
+      })}
+      <button onClick={() => { changePanel(null); void WindowAPI.open('files').catch(error => log.warn('open files failed', error)) }}>文件</button>
+      <button onClick={openSystemManager}>任务管理器</button>
+      <button onClick={openSoftware}>软件管理</button>
+      <button onClick={() => { changePanel(null); void WindowAPI.open('workbench').catch(error => log.debug('open workbench failed', error)) }}>工作台</button>
+      <button onClick={() => { changePanel(null); handleOpenControlCenter() }}>控制中心</button>
+      <button onClick={() => { changePanel(null); void dockApi.openStart().catch(error => log.debug('open start failed', error)) }}>Windows 开始</button>
+    </nav>
+    <section>
+      <header><strong>{section === '首页' ? '快捷启动' : section}</strong>
+        {panel === 'start' && <button onClick={() => changePanel('search')}><Search size={16} />直接输入搜索</button>}
+      </header>
+      <div className="ai-dock-grid" key={section}>
+        {matches.map(app => {
+          const pinned = pinnedApps.some(item => item.id === app.id)
+          return <div key={app.id}>
+            <button title={app.label} onClick={() => { handleLaunch(app); changePanel(null) }}>
+              <AppIconView name={app.label} path={app.path} className="ai-dock__icon" />
+              <span>{app.label}</span>
+            </button>
+            <button aria-label={(pinned ? '取消固定 ' : '固定到任务栏 ') + app.label}
+              onClick={() => persistPinned(pinned ? pinnedApps.filter(item => item.id !== app.id) : [...pinnedApps, app])}>
+              {pinned ? <PinOff size={14} /> : <Pin size={14} />}
+            </button>
+          </div>
+        })}
+      </div>
+      {!matches.length && (appState === 'loading' ? '正在读取应用…' : appState === 'error' ? '应用列表读取失败，请重新打开' : '暂无应用')}
+      {section === '首页' && recent.length > 0 && <>
+        <header>最近打开</header>
+        {recent.map(item => <button key={item.id} className="ai-dock-recent" onClick={() => void runHit(item)}>
+          <ItemIcon item={item} /><span>{item.title}</span>
+        </button>)}
+      </>}
+    </section>
+  </> : <>
+    <nav aria-label="搜索分类">
+      <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong></header>
+      {Object.entries({ '': '全部', app: '应用', file: '文件', window: '窗口', setting: '设置', calc: '计算', web: '网页' })
+        .map(([group, label]) => <button key={group} aria-pressed={resultGroup === group}
+          disabled={!!group && !results.some(item => item.group === group)}
+          onClick={() => {
+            setResultGroup(group)
+            setActive(0)
+            searchRef.current?.focus()
+          }}>{label}</button>)}
+    </nav>
+    <section className="ai-dock-results">
+      <header>搜索结果<small>↑ ↓ 选择{'　'}↵ 打开</small></header>
+      {message && <span role="status">{message}</span>}
+      <div role="listbox" id="dock-hits">
+        {hits.map((item, index) => (
+          <button key={item.id} id={'dock-hit-' + index} role="option" aria-selected={active === index}
+            title={item.subtitle} onMouseDown={event => event.preventDefault()} onClick={() => void runHit(item)}>
+            <ItemIcon item={item} /><span>{item.title}</span>
+            <small>{index === 0 ? '最佳匹配' : item.subtitle}</small>
+          </button>
+        ))}
+      </div>
+    </section>
+  </>)
+
+  const renderAppGroups = () => (<>
+    {groups.map((group) => (
+      <ContextMenu
+        key={group.key}
+        onOpenChange={(open) => {
+          if (open) window.setTimeout(refreshRegions, 80)
+        }}
+      >
+        <ContextMenuTrigger asChild>
+          <button
+            type="button"
+            className={`ai-dock__item${group.hasForeground ? ' ai-dock__item--active' : ''}${
+              group.hasMinimized && !group.hasForeground ? ' ai-dock__item--minimized' : ''
+            }${previewKey === group.key ? ' ai-dock__item--hovered' : ''}${
+              group.windows.length === 0 ? ' ai-dock__item--pinned-only' : ''
+            }`}
+            title={group.displayName}
+            onMouseEnter={(event) => openPreview(group.key, event.currentTarget)}
+            onFocus={(event) => openPreview(group.key, event.currentTarget)}
+            onMouseLeave={() => {
+              if (previewKey === group.key) scheduleClosePreview()
+            }}
+            onClick={() => handleIconClick(group)}
+          >
+            <AppIconView name={group.displayName} path={group.exePath} className="ai-dock__icon" />
+            {group.windows.length > 1 && <span className="ai-dock__count">{group.windows.length}</span>}
+            {group.windows.length > 0 && <span className="ai-dock__indicator" aria-hidden="true" />}
+          </button>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="ai-dock__menu no-penetrate" collisionPadding={12}>
+          {group.pinned ? (
+            <ContextMenuItem onSelect={() => unpinGroup(group)}>
+              <PinOff aria-hidden="true" className="ai-dock__menu-icon" />
+              {t('dock.unpin', { defaultValue: 'Remove from Dock' })}
+            </ContextMenuItem>
+          ) : (
+            <ContextMenuItem disabled={!group.exePath} onSelect={() => pinGroup(group)}>
+              <Pin aria-hidden="true" className="ai-dock__menu-icon" />
+              {t('dock.pin', { defaultValue: 'Pin to Dock' })}
+            </ContextMenuItem>
+          )}
+          {group.windows.length > 0 && (
+            <>
+              <ContextMenuSeparator />
+              {group.windows.length > 1 && (
+                <ContextMenuItem onSelect={() => minimizeGroup(group)}>
+                  <Minus aria-hidden="true" className="ai-dock__menu-icon" />
+                  {t('dock.minimizeAll', { defaultValue: 'Minimize all' })}
+                </ContextMenuItem>
+              )}
+              <ContextMenuItem onSelect={() => closeGroup(group)}>
+                <X aria-hidden="true" className="ai-dock__menu-icon" />
+                {t('dock.closeAll', { defaultValue: 'Close all' })}
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+    ))}
+    {groups.length === 0 && (
+      <span className="ai-dock__empty">
+        {t('dock.empty', { defaultValue: 'No running apps' })}
+      </span>
+    )}
+  </>)
+
+  const renderToolButtons = () => (<>
+    <button
+      type="button"
+      className="ai-dock__btn"
+      title={t('dock.desktopSettings')}
+      aria-label={t('dock.desktopSettings')}
+      onClick={() => { changePanel(null); void openDesktopSettings().catch(error => log.warn('Open desktop settings failed', error)) }}
+    >
+      <Settings aria-hidden="true" />
+    </button>
+    <div className="ai-dock__tools" role="group" aria-label="Ai00-X 工具">
+      <ToolsActivity placement="dock" />
+    </div>
+    <button
+      type="button"
+      className="ai-dock__btn ai-dock__taskview"
+      title={t('dock.taskView', { defaultValue: 'Task view' })}
+      aria-label={t('dock.taskView', { defaultValue: 'Task view' })}
+      onClick={handleTaskView}
+    >
+      <Layers aria-hidden="true" />
+    </button>
+  </>)
+
+  const renderStatusItems = (active: boolean) => (<>
+    <TrayIcons key={String(nativeTray)} native={nativeTray} active={active} />
+    <button
+      type="button"
+      className="ai-dock__btn ai-dock__ime"
+      title={imeTitle}
+      aria-label={imeTitle}
+      onMouseDown={event => event.preventDefault()}
+      onClick={handleToggleIme}
+    >
+      {imeLabel}
+    </button>
+    {status?.wifiSupported !== false && (
+      <button
+        type="button"
+        className={`ai-dock__btn ai-dock__status-icon${status?.wifiConnected === false ? ' is-off' : ''}`}
+        title={t('dock.wifi', { defaultValue: 'Network' })}
+        aria-label={t('dock.wifi', { defaultValue: 'Network' })}
+        onClick={() => window.dispatchEvent(new CustomEvent('ai00-control-center', { detail: 'wifi' }))}
+      >
+        <Wifi aria-hidden="true" />
+      </button>
+    )}
+    <button
+      type="button"
+      className="ai-dock__btn ai-dock__status-icon"
+      title={volumeTitle}
+      aria-label={volumeTitle}
+      onClick={handleOpenControlCenter}
+      onWheel={event => {
+        if (!event.deltaY || status?.volume == null) return
+        const level = Math.max(0, Math.min(1, status.volume - Math.sign(event.deltaY) * 0.02))
+        setStatus({ ...status, volume: level, muted: level > 0 ? false : status.muted })
+        void invoke('control_center_set_volume', { level }).catch(refreshStatus)
+      }}
+      onContextMenu={event => {
+        event.preventDefault()
+        event.stopPropagation()
+        void invoke('control_center_set_mute', { muted: !status?.muted }).then(refreshStatus).catch(refreshStatus)
+      }}
+    >
+      {status?.muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+    </button>
+    {batteryPercent !== null && (
+      <span
+        className="ai-dock__battery"
+        title={`${t('dock.battery', { defaultValue: 'Battery' })} ${batteryPercent}%`}
+      >
+        {status?.batteryCharging ? (
+          <BatteryCharging aria-hidden="true" />
+        ) : (
+          <Battery aria-hidden="true" />
+        )}
+        <span className="ai-dock__battery-percent">{batteryPercent}%</span>
+      </span>
+    )}
+    <span className="ai-dock__status-sep" aria-hidden="true" />
+    <DockClock open={clockOpen} onOpenChange={setClockOpen} />
+    <button
+      type="button"
+      className="ai-dock__btn ai-dock__status-icon"
+      title={t('dock.notifications', { defaultValue: 'Notifications' })}
+      aria-label={t('dock.notifications', { defaultValue: 'Notifications' })}
+      onClick={handleNotifications}
+    >
+      <Bell aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      className="ai-dock__showdesktop"
+      title={t('dock.showDesktop', { defaultValue: 'Show desktop' })}
+      aria-label={t('dock.showDesktop', { defaultValue: 'Show desktop' })}
+      onClick={handleShowDesktop}
+    />
+  </>)
+
+  const renderPreview = (className = 'ai-dock__preview no-penetrate', style?: React.CSSProperties) => {
+    if (!previewGroup || !visible) return null
+    return (
+      <div
+        className={className}
+        style={style ?? (previewAnchor !== null ? { left: previewAnchor } : undefined)}
+        onMouseEnter={clearCloseTimer}
+        onMouseLeave={scheduleClosePreview}
+      >
+        <div className="ai-dock__preview-head">
+          <AppIconView
+            name={previewGroup.displayName}
+            path={previewGroup.exePath}
+            className="ai-dock__preview-icon"
+          />
+          <span className="ai-dock__preview-title">{previewGroup.displayName}</span>
+        </div>
+        <ul className="ai-dock__preview-list">
+          {previewGroup.windows.map((win) => (
+            <li
+              key={win.hwnd}
+              className={`ai-dock__preview-row${win.isForeground ? ' ai-dock__preview-row--active' : ''}`}
+            >
+              <button
+                type="button"
+                className="ai-dock__preview-thumb-btn"
+                title={win.title}
+                onClick={() => {
+                  handleActivate(win.hwnd, false)
+                  setPreviewKey(null)
+                }}
+              >
+                <WindowThumbnail hwnd={win.hwnd} minimized={win.isMinimized} />
+              </button>
+              <div className="ai-dock__preview-meta">
+                <button
+                  type="button"
+                  className="ai-dock__preview-name-btn"
+                  title={win.title}
+                  onClick={() => {
+                    handleActivate(win.hwnd, false)
+                    setPreviewKey(null)
+                  }}
+                >
+                  <span className="ai-dock__preview-name">
+                    {win.title || previewGroup.displayName}
+                  </span>
+                  {win.isMinimized && (
+                    <span className="ai-dock__preview-tag">
+                      {t('dock.minimized', { defaultValue: 'Minimized' })}
+                    </span>
+                  )}
+                </button>
+                <div className="ai-dock__preview-actions">
+                  <button
+                    type="button"
+                    className="ai-dock__preview-btn"
+                    title={t('dock.minimize', { defaultValue: 'Minimize' })}
+                    onClick={() => handleMinimize(win.hwnd)}
+                  >
+                    <Minus aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="ai-dock__preview-btn ai-dock__preview-btn--close"
+                    title={t('dock.close', { defaultValue: 'Close' })}
+                    onClick={() => handleClose(win.hwnd)}
+                  >
+                    <X aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  const renderRootMenuContent = () => (
+    <ContextMenuContent className="ai-dock__menu no-penetrate" collisionPadding={12}>
+      <ContextMenuItem onSelect={openSystemManager}>
+        <Activity aria-hidden="true" className="ai-dock__menu-icon" />
+        Ai00-X 任务管理器
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={openSoftware}>
+        <Package aria-hidden="true" className="ai-dock__menu-icon" />
+        软件管理
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={handleOpenTaskManager}>
+        <Activity aria-hidden="true" className="ai-dock__menu-icon" />
+        Windows {t('dock.taskManager', { defaultValue: 'Task Manager' })}
+      </ContextMenuItem>
+      <ContextMenuItem
+        onSelect={() => {
+          void openDesktopSettings('taskbar').catch(error => log.warn('Open taskbar settings failed', error))
+        }}
+      >
+        <SlidersHorizontal aria-hidden="true" className="ai-dock__menu-icon" />
+        {t('dock.taskbarSettings', { defaultValue: 'Taskbar settings' })}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      {taskbarActive && !shellMode && (
+        <ContextMenuItem onSelect={() => {
+          setTrayError('')
+          void trayApi.setNative(!nativeTray).then(() => setNativeTray(!nativeTray))
+            .catch(error => setTrayError(String(error)))
+        }}>
+          {nativeTray ? '切回兼容托盘' : '启用原生托盘（试用）'}
+        </ContextMenuItem>
+      )}
+      {trayError && <ContextMenuItem disabled>{trayError}</ContextMenuItem>}
+      {!shellMode && <ContextMenuItem onSelect={handleRestoreTaskbar}>
+        <PinOff aria-hidden="true" className="ai-dock__menu-icon" />
+        {t('dock.restoreTaskbar', { defaultValue: 'Restore Windows taskbar' })}
+      </ContextMenuItem>}
+    </ContextMenuContent>
+  )
+
+  // ---- side 布局：竖向侧栏（规范 §10.0） ----
+  if (isSide) {
+    const edge = layoutPref.edge
+    const rect = sidebarRectFromRegion(displayRegion, edge, {
+      width: typeof window === 'undefined' ? 0 : window.innerWidth,
+      height: typeof window === 'undefined' ? 0 : window.innerHeight,
+    })
+    const sideDropHit = visible ? ' no-penetrate' : ''
+    const popSide = edge === 'left' ? 'right' : 'left'
+    const previewTop = previewAnchor ?? 0
+    const previewMaxHeight = Math.max(120, rect.height - previewTop)
+    return (
+      <ContextMenu onOpenChange={setMenuOpen}>
+        <ContextMenuTrigger asChild>
+          <div
+            ref={dockRef}
+            className={`ai-dock ai-dock--side ai-dock--${edge}${visible ? '' : ' ai-dock--side-hidden'}`}
+            style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
+            role="toolbar"
+            aria-orientation="vertical"
+            aria-label={t('dock.label', { defaultValue: 'Dock' })}
+            data-edge={edge}
+            data-icon-scale={appearance.iconScale}
+            inert={!visible}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && previewKey !== null) {
+                event.stopPropagation()
+                setPreviewKey(null)
+              }
+            }}
+            onMouseEnter={() => setHoveringDock(true)}
+            onMouseLeave={() => {
+              setHoveringDock(false)
+              if (previewKey !== null) scheduleClosePreview()
+            }}
+          >
+            {/* 1 开始与搜索 */}
+            <div className={`ai-dock-side__section ai-dock-side__top${sideDropHit}`}>
+              <Popover open={panelOpen} onOpenChange={open => { if (!open) changePanel(null) }}>
+                <div className="ai-dock-launcher ai-dock-launcher--side" ref={searchBox} data-panel={panel}>
+                  <button type="button" className="ai-dock__btn ai-dock__start" title="Ai00-X 开始" aria-label="Ai00-X 开始"
+                    aria-expanded={panel === 'start'} onClick={() => changePanel(panel === 'start' ? null : 'start')}>
+                    <DockAvatar />
+                  </button>
+                  <PopoverAnchor asChild>
+                    <div className="ai-dock-anchor" ref={anchorRef}>
+                      <button type="button" className="ai-dock__search" aria-expanded={panel === 'search'}
+                        aria-label={t('dock.search')} onClick={() => changePanel('search')}>
+                        <Search aria-hidden="true" />
+                        <span className="ai-dock__search-label">{t('dock.search')}</span>
+                      </button>
+                    </div>
+                  </PopoverAnchor>
+                </div>
+                <PopoverContent side={popSide} align="start" sideOffset={12} collisionPadding={12}
+                  style={panel === 'search' ? { width: 'min(34rem, calc(100vw - 5rem))' } : undefined}
+                  onOpenAutoFocus={event => { event.preventDefault(); searchRef.current?.focus() }}
+                  onCloseAutoFocus={event => event.preventDefault()}
+                  onInteractOutside={event => {
+                    if (searchBox.current?.contains(event.target as Node)) event.preventDefault()
+                  }}
+                  className="ai-dock-panel ai-dock-panel--side no-penetrate" data-panel={panel} aria-label="Ai00-X 启动器">
+                  {panel === 'search' && (
+                    <div className="ai-dock-side-search">
+                      <Search size={18} />
+                      {renderSearchInput()}
+                    </div>
+                  )}
+                  {renderLauncherContent()}
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            {/* 2 固定与运行应用：仅此区纵向滚动 */}
+            <div className={`ai-dock__items ai-dock-side__apps${sideDropHit}`} onScroll={() => setPreviewKey(null)}>
+              {renderAppGroups()}
+            </div>
+
+            {/* 3 工具与系统区：固定不滚动 */}
+            <div className={`ai-dock-side__section ai-dock-side__system${sideDropHit}`}>
+              {renderToolButtons()}
+              {renderStatusItems(visible)}
+              {barsFailure && (
+                <span className="ai-dock-side__hint" role="status" title={barsFailure} aria-label={barsFailure}>
+                  <TriangleAlert aria-hidden="true" />
+                </span>
+              )}
+            </div>
+
+            {renderPreview(
+              'ai-dock__preview ai-dock__preview--side no-penetrate',
+              { top: previewTop, maxHeight: previewMaxHeight }
+            )}
+          </div>
+        </ContextMenuTrigger>
+        {renderRootMenuContent()}
+      </ContextMenu>
+    )
+  }
+
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild>
         <div
           ref={dockRef}
@@ -1097,6 +1705,12 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           role="toolbar"
           aria-label={t('dock.label', { defaultValue: 'Dock' })}
           data-icon-scale={appearance.iconScale}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && previewKey !== null) {
+              event.stopPropagation()
+              setPreviewKey(null)
+            }
+          }}
           onWheel={(event) => {
             if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return
             const strip = (event.target as Element).closest<HTMLElement>('.ai-dock__items, .ai-dock__tray')
@@ -1135,29 +1749,7 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                     </button>
                     <div className="ai-dock-field" style={{ width: fieldWidth }} inert={!panelOpen}>
                       <Search size={18} />
-                      <input ref={searchRef} value={query} aria-label="搜索应用、文件和设置"
-                        placeholder="搜索应用、文件和设置" autoComplete="off"
-                        role="combobox" aria-expanded={searching} aria-controls={searching ? 'dock-hits' : undefined}
-                        aria-activedescendant={panel === 'search' && hits[active] ? 'dock-hit-' + active : undefined}
-                        onChange={event => {
-                          const value = event.target.value
-                          setQuery(value)
-                          setResultGroup('')
-                          setResults([])
-                          setMessage(value.trim() ? '正在搜索…' : '')
-                          setActive(0)
-                          setPanel(!value && fromStart.current ? 'start' : 'search')
-                        }}
-                        onKeyDown={event => {
-                          if (event.nativeEvent.isComposing || panel !== 'search') return
-                          if (event.key === 'Enter' && hits[active]) {
-                            event.preventDefault()
-                            void runHit(hits[active])
-                          } else if (hits.length && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-                            event.preventDefault()
-                            setActive(index => (index + (event.key === 'ArrowUp' ? 1 : -1) + hits.length) % hits.length)
-                          }
-                        }} />
+                      {renderSearchInput()}
                     </div>
                   </div>
                 </PopoverAnchor>
@@ -1171,168 +1763,17 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
                   if (searchBox.current?.contains(event.target as Node)) event.preventDefault()
                 }}
                 className="ai-dock-panel no-penetrate" data-panel={panel} aria-label="Ai00-X 启动器">
-                {!searching ? <>
-                  <nav>
-                    <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong></header>
-                    {['首页', '已固定', '所有应用', '常用'].map((name, index) => {
-                      const Icon = [AppWindow, Pin, Layers, Activity][index]
-                      return <button key={name} aria-pressed={section === name} onClick={() => {
-                        setSection(name)
-                        searchRef.current?.focus()
-                      }}><Icon size={16} />{name}</button>
-                    })}
-                    <button onClick={() => { changePanel(null); void WindowAPI.open('files').catch(error => log.warn('open files failed', error)) }}>文件</button>
-                    <button onClick={openSystemManager}>任务管理器</button>
-                    <button onClick={openSoftware}>软件管理</button>
-                    <button onClick={() => { changePanel(null); void WindowAPI.open('workbench').catch(error => log.debug('open workbench failed', error)) }}>工作台</button>
-                    <button onClick={() => { changePanel(null); handleOpenControlCenter() }}>控制中心</button>
-                    <button onClick={() => { changePanel(null); void dockApi.openStart().catch(error => log.debug('open start failed', error)) }}>Windows 开始</button>
-                  </nav>
-                  <section>
-                    <header><strong>{section === '首页' ? '快捷启动' : section}</strong>
-                      {panel === 'start' && <button onClick={() => changePanel('search')}><Search size={16} />直接输入搜索</button>}
-                    </header>
-                    <div className="ai-dock-grid" key={section}>
-                      {matches.map(app => {
-                        const pinned = pinnedApps.some(item => item.id === app.id)
-                        return <div key={app.id}>
-                          <button title={app.label} onClick={() => { handleLaunch(app); changePanel(null) }}>
-                            <AppIconView name={app.label} path={app.path} className="ai-dock__icon" />
-                            <span>{app.label}</span>
-                          </button>
-                          <button aria-label={(pinned ? '取消固定 ' : '固定到任务栏 ') + app.label}
-                            onClick={() => persistPinned(pinned ? pinnedApps.filter(item => item.id !== app.id) : [...pinnedApps, app])}>
-                            {pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                          </button>
-                        </div>
-                      })}
-                    </div>
-                    {!matches.length && (appState === 'loading' ? '正在读取应用…' : appState === 'error' ? '应用列表读取失败，请重新打开' : '暂无应用')}
-                    {section === '首页' && recent.length > 0 && <>
-                      <header>最近打开</header>
-                      {recent.map(item => <button key={item.id} className="ai-dock-recent" onClick={() => void runHit(item)}>
-                        <ItemIcon item={item} /><span>{item.title}</span>
-                      </button>)}
-                    </>}
-                  </section>
-                </> : <>
-                  <nav aria-label="搜索分类">
-                    <header><BrandMark variant="seal" size={22} /><strong>Ai00-X</strong></header>
-                    {Object.entries({ '': '全部', app: '应用', file: '文件', window: '窗口', setting: '设置', calc: '计算', web: '网页' })
-                      .map(([group, label]) => <button key={group} aria-pressed={resultGroup === group}
-                        disabled={!!group && !results.some(item => item.group === group)}
-                        onClick={() => {
-                          setResultGroup(group)
-                          setActive(0)
-                          searchRef.current?.focus()
-                        }}>{label}</button>)}
-                  </nav>
-                  <section className="ai-dock-results">
-                  <header>搜索结果<small>↑ ↓ 选择　↵ 打开</small></header>
-                  {message && <span role="status">{message}</span>}
-                  <div role="listbox" id="dock-hits">
-                    {hits.map((item, index) => (
-                      <button key={item.id} id={'dock-hit-' + index} role="option" aria-selected={active === index}
-                        title={item.subtitle} onMouseDown={event => event.preventDefault()} onClick={() => void runHit(item)}>
-                        <ItemIcon item={item} /><span>{item.title}</span>
-                        <small>{index === 0 ? '最佳匹配' : item.subtitle}</small>
-                      </button>
-                    ))}
-                  </div>
-                  </section>
-                </>}
+                {renderLauncherContent()}
               </PopoverContent>
             </Popover>
-            <button
-              type="button"
-              className="ai-dock__btn"
-              title={t('dock.desktopSettings')}
-              aria-label={t('dock.desktopSettings')}
-              onClick={() => { changePanel(null); void openDesktopSettings().catch(error => log.warn('Open desktop settings failed', error)) }}
-            >
-              <Settings aria-hidden="true" />
-            </button>
-            <div className="ai-dock__tools" role="group" aria-label="Ai00-X 工具">
-              <ToolsActivity placement="dock" />
-            </div>
-            <button
-              type="button"
-              className="ai-dock__btn ai-dock__taskview"
-              title={t('dock.taskView', { defaultValue: 'Task view' })}
-              aria-label={t('dock.taskView', { defaultValue: 'Task view' })}
-              onClick={handleTaskView}
-            >
-              <Layers aria-hidden="true" />
-            </button>
+            {renderToolButtons()}
           </div>
 
           {/* 2 固定与运行窗口 */}
           <div className={`ai-dock-drop ai-dock-drop--apps${dropHit}`}>
             <span className="ai-dock-shell" aria-hidden="true" />
             <div className="ai-dock__items" onScroll={() => setPreviewKey(null)}>
-              {groups.map((group) => (
-                <ContextMenu
-                  key={group.key}
-                  onOpenChange={(open) => {
-                    if (open) window.setTimeout(refreshRegions, 80)
-                  }}
-                >
-                  <ContextMenuTrigger asChild>
-                    <button
-                      type="button"
-                      className={`ai-dock__item${group.hasForeground ? ' ai-dock__item--active' : ''}${
-                        group.hasMinimized && !group.hasForeground ? ' ai-dock__item--minimized' : ''
-                      }${previewKey === group.key ? ' ai-dock__item--hovered' : ''}${
-                        group.windows.length === 0 ? ' ai-dock__item--pinned-only' : ''
-                      }`}
-                      title={group.displayName}
-                      onMouseEnter={(event) => openPreview(group.key, event.currentTarget)}
-                      onFocus={(event) => openPreview(group.key, event.currentTarget)}
-                      onMouseLeave={() => {
-                        if (previewKey === group.key) scheduleClosePreview()
-                      }}
-                      onClick={() => handleIconClick(group)}
-                    >
-                      <AppIconView name={group.displayName} path={group.exePath} className="ai-dock__icon" />
-                      {group.windows.length > 1 && <span className="ai-dock__count">{group.windows.length}</span>}
-                      {group.windows.length > 0 && <span className="ai-dock__indicator" aria-hidden="true" />}
-                    </button>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent className="ai-dock__menu no-penetrate">
-                    {group.pinned ? (
-                      <ContextMenuItem onSelect={() => unpinGroup(group)}>
-                        <PinOff aria-hidden="true" className="ai-dock__menu-icon" />
-                        {t('dock.unpin', { defaultValue: 'Remove from Dock' })}
-                      </ContextMenuItem>
-                    ) : (
-                      <ContextMenuItem disabled={!group.exePath} onSelect={() => pinGroup(group)}>
-                        <Pin aria-hidden="true" className="ai-dock__menu-icon" />
-                        {t('dock.pin', { defaultValue: 'Pin to Dock' })}
-                      </ContextMenuItem>
-                    )}
-                    {group.windows.length > 0 && (
-                      <>
-                        <ContextMenuSeparator />
-                        {group.windows.length > 1 && (
-                          <ContextMenuItem onSelect={() => minimizeGroup(group)}>
-                            <Minus aria-hidden="true" className="ai-dock__menu-icon" />
-                            {t('dock.minimizeAll', { defaultValue: 'Minimize all' })}
-                          </ContextMenuItem>
-                        )}
-                        <ContextMenuItem onSelect={() => closeGroup(group)}>
-                          <X aria-hidden="true" className="ai-dock__menu-icon" />
-                          {t('dock.closeAll', { defaultValue: 'Close all' })}
-                        </ContextMenuItem>
-                      </>
-                    )}
-                  </ContextMenuContent>
-                </ContextMenu>
-              ))}
-              {groups.length === 0 && (
-                <span className="ai-dock__empty">
-                  {t('dock.empty', { defaultValue: 'No running apps' })}
-                </span>
-              )}
+              {renderAppGroups()}
             </div>
           </div>
 
@@ -1340,195 +1781,13 @@ export const Dock: React.FC<{ onEnabledChange?: (enabled: boolean) => void }> = 
           <div className={`ai-dock-drop ai-dock-drop--status${overlap?.menu ? '' : dropHit}`}
             data-covered={overlap ? (overlap.menu ? 'menu' : 'hover') : undefined}>
             <span className="ai-dock-shell" aria-hidden="true" />
-            <TrayIcons key={String(nativeTray)} native={nativeTray} active={visible} />
-            <button
-              type="button"
-              className="ai-dock__btn ai-dock__ime"
-              title={imeTitle}
-              aria-label={imeTitle}
-              onMouseDown={event => event.preventDefault()}
-              onClick={handleToggleIme}
-            >
-              {imeLabel}
-            </button>
-            {status?.wifiSupported !== false && (
-              <button
-                type="button"
-                className={`ai-dock__btn ai-dock__status-icon${status?.wifiConnected === false ? ' is-off' : ''}`}
-                title={t('dock.wifi', { defaultValue: 'Network' })}
-                aria-label={t('dock.wifi', { defaultValue: 'Network' })}
-                onClick={() => window.dispatchEvent(new CustomEvent('ai00-control-center', { detail: 'wifi' }))}
-              >
-                <Wifi aria-hidden="true" />
-              </button>
-            )}
-            <button
-              type="button"
-              className="ai-dock__btn ai-dock__status-icon"
-              title={volumeTitle}
-              aria-label={volumeTitle}
-              onClick={handleOpenControlCenter}
-              onWheel={event => {
-                if (!event.deltaY || status?.volume == null) return
-                const level = Math.max(0, Math.min(1, status.volume - Math.sign(event.deltaY) * 0.02))
-                setStatus({ ...status, volume: level, muted: level > 0 ? false : status.muted })
-                void invoke('control_center_set_volume', { level }).catch(refreshStatus)
-              }}
-              onContextMenu={event => {
-                event.preventDefault()
-                event.stopPropagation()
-                void invoke('control_center_set_mute', { muted: !status?.muted }).then(refreshStatus).catch(refreshStatus)
-              }}
-            >
-              {status?.muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-            </button>
-            {batteryPercent !== null && (
-              <span
-                className="ai-dock__battery"
-                title={`${t('dock.battery', { defaultValue: 'Battery' })} ${batteryPercent}%`}
-              >
-                {status?.batteryCharging ? (
-                  <BatteryCharging aria-hidden="true" />
-                ) : (
-                  <Battery aria-hidden="true" />
-                )}
-                <span className="ai-dock__battery-percent">{batteryPercent}%</span>
-              </span>
-            )}
-            <span className="ai-dock__status-sep" aria-hidden="true" />
-            <DockClock open={clockOpen} onOpenChange={setClockOpen} />
-            <button
-              type="button"
-              className="ai-dock__btn ai-dock__status-icon"
-              title={t('dock.notifications', { defaultValue: 'Notifications' })}
-              aria-label={t('dock.notifications', { defaultValue: 'Notifications' })}
-              onClick={handleNotifications}
-            >
-              <Bell aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="ai-dock__showdesktop"
-              title={t('dock.showDesktop', { defaultValue: 'Show desktop' })}
-              aria-label={t('dock.showDesktop', { defaultValue: 'Show desktop' })}
-              onClick={handleShowDesktop}
-            />
+            {renderStatusItems(visible)}
           </div>
 
-          {previewGroup && visible && (
-            <div
-              className="ai-dock__preview no-penetrate"
-              style={previewAnchor !== null ? { left: previewAnchor } : undefined}
-              onMouseEnter={clearCloseTimer}
-              onMouseLeave={scheduleClosePreview}
-            >
-              <div className="ai-dock__preview-head">
-                <AppIconView
-                  name={previewGroup.displayName}
-                  path={previewGroup.exePath}
-                  className="ai-dock__preview-icon"
-                />
-                <span className="ai-dock__preview-title">{previewGroup.displayName}</span>
-              </div>
-              <ul className="ai-dock__preview-list">
-                {previewGroup.windows.map((win) => (
-                  <li
-                    key={win.hwnd}
-                    className={`ai-dock__preview-row${win.isForeground ? ' ai-dock__preview-row--active' : ''}`}
-                  >
-                    <button
-                      type="button"
-                      className="ai-dock__preview-thumb-btn"
-                      title={win.title}
-                      onClick={() => {
-                        handleActivate(win.hwnd, false)
-                        setPreviewKey(null)
-                      }}
-                    >
-                      <WindowThumbnail hwnd={win.hwnd} minimized={win.isMinimized} />
-                    </button>
-                    <div className="ai-dock__preview-meta">
-                      <button
-                        type="button"
-                        className="ai-dock__preview-name-btn"
-                        title={win.title}
-                        onClick={() => {
-                          handleActivate(win.hwnd, false)
-                          setPreviewKey(null)
-                        }}
-                      >
-                        <span className="ai-dock__preview-name">
-                          {win.title || previewGroup.displayName}
-                        </span>
-                        {win.isMinimized && (
-                          <span className="ai-dock__preview-tag">
-                            {t('dock.minimized', { defaultValue: 'Minimized' })}
-                          </span>
-                        )}
-                      </button>
-                      <div className="ai-dock__preview-actions">
-                        <button
-                          type="button"
-                          className="ai-dock__preview-btn"
-                          title={t('dock.minimize', { defaultValue: 'Minimize' })}
-                          onClick={() => handleMinimize(win.hwnd)}
-                        >
-                          <Minus aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="ai-dock__preview-btn ai-dock__preview-btn--close"
-                          title={t('dock.close', { defaultValue: 'Close' })}
-                          onClick={() => handleClose(win.hwnd)}
-                        >
-                          <X aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {renderPreview()}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="ai-dock__menu no-penetrate">
-        <ContextMenuItem onSelect={openSystemManager}>
-          <Activity aria-hidden="true" className="ai-dock__menu-icon" />
-          Ai00-X 任务管理器
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={openSoftware}>
-          <Package aria-hidden="true" className="ai-dock__menu-icon" />
-          软件管理
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={handleOpenTaskManager}>
-          <Activity aria-hidden="true" className="ai-dock__menu-icon" />
-          Windows {t('dock.taskManager', { defaultValue: 'Task Manager' })}
-        </ContextMenuItem>
-        <ContextMenuItem
-          onSelect={() => {
-            void openDesktopSettings('taskbar').catch(error => log.warn('Open taskbar settings failed', error))
-          }}
-        >
-          <SlidersHorizontal aria-hidden="true" className="ai-dock__menu-icon" />
-          {t('dock.taskbarSettings', { defaultValue: 'Taskbar settings' })}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        {taskbarActive && !shellMode && (
-          <ContextMenuItem onSelect={() => {
-            setTrayError('')
-            void trayApi.setNative(!nativeTray).then(() => setNativeTray(!nativeTray))
-              .catch(error => setTrayError(String(error)))
-          }}>
-            {nativeTray ? '切回兼容托盘' : '启用原生托盘（试用）'}
-          </ContextMenuItem>
-        )}
-        {trayError && <ContextMenuItem disabled>{trayError}</ContextMenuItem>}
-        {!shellMode && <ContextMenuItem onSelect={handleRestoreTaskbar}>
-          <PinOff aria-hidden="true" className="ai-dock__menu-icon" />
-          {t('dock.restoreTaskbar', { defaultValue: 'Restore Windows taskbar' })}
-        </ContextMenuItem>}
-      </ContextMenuContent>
+      {renderRootMenuContent()}
     </ContextMenu>
   )
 }

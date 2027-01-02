@@ -28,9 +28,12 @@ import { useIslandGesture } from '../hooks/useIslandGesture'
 import { useIslandQuestions, type IslandAsk } from './IslandQuestion'
 import { askKeyOf, useIslandAskStore } from '../store/islandAskStore'
 import { useIslandEnabled } from '../store/islandSettings'
-import { dismissIslandNotice, runIslandNotice, useIslandNoticeStore } from '../store/islandNoticeStore'
+import { dismissIslandNotice, pushIslandNotice, runIslandNotice, useIslandNoticeStore } from '../store/islandNoticeStore'
 import { useIslandTopicStore } from '../store/islandTopicStore'
 import { summonMaterial, useIslandMaterials, type IslandSummon } from '../store/islandMaterials'
+import { addResourcesToDraft, parseIslandResourceDrop, ISLAND_RESOURCE_MIME, type IslandDraftFailureReason } from '../resourceDraft'
+import { useDisplayRegion, useLayoutPreference } from '@/tools/desktopLayout'
+import { ISLAND_FOOT_CLEARANCE, anchorIslandBottom, islandContentRect } from '../store/islandAnchor'
 import './DynamicIsland.scss'
 
 function truncate(text: string, max: number) {
@@ -116,6 +119,7 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
   )
   const [panel, setPanel] = React.useState<'sounds' | 'radio' | 'tools' | null>(null)
   const [soundsTouched, setSoundsTouched] = React.useState(false)
+  const [dragOver, setDragOver] = React.useState(false)
   const level: 1 | 2 | 3 = state === 'compact' ? 1 : state === 'voice' || panel ? 3 : 2
   const gestures = useIslandGesture(level, enabled, pendingAttention, state === 'voice' ? voiceMode : 'idle', voiceEmotion)
   const animation = gestures.active
@@ -125,6 +129,11 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
   const shellRef = useRef<HTMLDivElement>(null)
   const islandRef = useRef<HTMLDivElement>(null)
   const centerRef = useRef(0.5)
+  const sideCenter = useRef<number | null>(null)
+  const positionRef = useRef<() => void>(() => {})
+  const layoutPref = useLayoutPreference()
+  const sideLayout = layoutPref.layout === 'side'
+  const displayRegion = useDisplayRegion()
   const floating = useRef<{ x: number; y: number } | null>(null)
   const flight = useRef(0)
   const dragRef = useRef<{ id: number; startX: number; startY: number; top: number; center: number; moved: boolean } | null>(null)
@@ -137,12 +146,39 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
     // shell 负责屏幕定位与居中；岛本体只负责形态与内容。
     const position = () => {
       const half = island.offsetWidth / 2
+      if (sideLayout) {
+        // side 布局：底岛在 contentLocal 底部居中，L2/L3 向上展开（底边固定）；L3 拖动受可用范围限制。
+        const content = islandContentRect(displayRegion, { width: window.innerWidth, height: window.innerHeight })
+        const point = floating.current
+        if (point) {
+          const minX = content.x + half
+          const maxX = content.x + content.width - half
+          const left = Math.max(minX, Math.min(Math.max(minX, maxX), point.x))
+          const maxTop = content.y + content.height - ISLAND_FOOT_CLEARANCE - island.offsetHeight
+          const top = Math.max(content.y, Math.min(Math.max(content.y, maxTop), point.y))
+          shell.style.left = `${left}px`
+          shell.style.top = `${top}px`
+          shell.style.bottom = 'auto'
+        } else {
+          const rect = anchorIslandBottom({ content, islandWidth: island.offsetWidth, islandHeight: island.offsetHeight })
+          const minX = content.x + half
+          const maxX = content.x + content.width - half
+          const left = Math.max(minX, Math.min(Math.max(minX, maxX), sideCenter.current ?? rect.centerX))
+          shell.style.left = `${left}px`
+          shell.style.top = 'auto'
+          shell.style.bottom = `${window.innerHeight - rect.bottom}px`
+        }
+        refreshRegions()
+        return
+      }
       const point = floating.current
       const left = Math.max(half, Math.min(window.innerWidth - half, point?.x ?? centerRef.current * window.innerWidth))
       shell.style.left = `${left}px`
       shell.style.top = point ? Math.max(8, Math.min(innerHeight - island.offsetHeight - 20, point.y)) + 'px' : ''
+      shell.style.bottom = ''
       refreshRegions()
     }
+    positionRef.current = position
     const observer = new ResizeObserver(position)
     observer.observe(island)
     window.addEventListener('resize', position)
@@ -150,7 +186,14 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
       observer.disconnect()
       window.removeEventListener('resize', position)
     }
-  }, [enabled])
+  }, [enabled, sideLayout, displayRegion])
+
+  // 切换布局/显示区域：旧拖动坐标不跨布局继承，side 收起回到底中并重算命中区。
+  useEffect(() => {
+    floating.current = null
+    sideCenter.current = null
+    positionRef.current()
+  }, [sideLayout, displayRegion?.revision])
 
   useEffect(() => {
     if (!enabled) return
@@ -179,19 +222,25 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
         const t = reduced ? 1 : Math.min(1, (now - began) / 480)
         const ease = 1 - (1 - t) ** 3
         const half = island.offsetWidth / 2
-        const endX = Math.max(half, Math.min(innerWidth - half, x))
-        const endY = Math.max(8, Math.min(innerHeight - island.offsetHeight - 20, y - island.offsetHeight / 2))
+        const content = islandContentRect(displayRegion, { width: innerWidth, height: innerHeight })
+        const endX = sideLayout
+          ? Math.max(content.x + half, Math.min(Math.max(content.x + half, content.x + content.width - half), x))
+          : Math.max(half, Math.min(innerWidth - half, x))
+        const endY = sideLayout
+          ? Math.max(content.y, Math.min(Math.max(content.y, content.y + content.height - ISLAND_FOOT_CLEARANCE - island.offsetHeight), y - island.offsetHeight / 2))
+          : Math.max(8, Math.min(innerHeight - island.offsetHeight - 20, y - island.offsetHeight / 2))
         const point = { x: start.x + (endX - start.x) * ease, y: Math.max(8, start.y + (endY - start.y) * ease - Math.sin(Math.PI * t) * 22) }
-        floating.current = t < 1 ? point : { x, y: endY }
+        floating.current = t < 1 ? point : { x: sideLayout ? endX : x, y: endY }
         shell.style.left = point.x + 'px'
         shell.style.top = point.y + 'px'
+        shell.style.bottom = sideLayout ? 'auto' : ''
         refreshRegions()
         if (t < 1) flight.current = requestAnimationFrame(move)
       }
       flight.current = requestAnimationFrame(move)
     })
     return () => { disposed = true; cancelAnimationFrame(flight.current); void subscription.then(stop => stop()).catch(() => {}) }
-  }, [enabled, setState])
+  }, [enabled, setState, sideLayout, displayRegion])
 
   function startDrag(event: React.PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || !event.isPrimary || !islandRef.current) return
@@ -217,6 +266,22 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
     drag.moved = true
     suppressClick.current = true
     const half = island.offsetWidth / 2
+    if (sideLayout) {
+      const content = islandContentRect(displayRegion, { width: window.innerWidth, height: window.innerHeight })
+      const minX = content.x + half
+      const maxX = content.x + content.width - half
+      const center = Math.max(minX, Math.min(Math.max(minX, maxX), drag.center + dx))
+      if (state === 'voice') {
+        const maxTop = content.y + content.height - ISLAND_FOOT_CLEARANCE - island.offsetHeight
+        const y = Math.max(content.y, Math.min(Math.max(content.y, maxTop), drag.top + dy))
+        floating.current = { x: center, y }
+        shell.style.top = y + 'px'
+        shell.style.bottom = 'auto'
+      } else sideCenter.current = center
+      shell.style.left = `${center}px`
+      refreshRegions()
+      return
+    }
     const center = Math.max(half, Math.min(window.innerWidth - half, drag.center + dx))
     if (state === 'voice') {
       const y = Math.max(8, Math.min(innerHeight - island.offsetHeight - 20, drag.top + dy))
@@ -299,6 +364,46 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
     return () => clearTimeout(timer)
   }, [state, panel])
 
+  /** F 资源面板拖入 / 键盘加入都走 resourceDraft.addResourcesToDraft；这里只接收拖放并回执。 */
+  async function dropResources(resourceIds: string[], topicId?: string) {
+    const topic = useIslandTopicStore.getState()
+    const targetTopicId = topicId ?? topic.getTopic()?.id ?? topic.timeline.id
+    if (!targetTopicId || !resourceIds.length) return
+    const result = await addResourcesToDraft({
+      requestId: `island-drop-${crypto.randomUUID()}`,
+      target: { topicId: targetTopicId },
+      resourceIds,
+    })
+    if (result.added.length) {
+      pushIslandNotice({
+        title: '已加入草稿',
+        message: `已加入 ${result.added.length} 项资源到本次对话草稿，发送前可随时移除。`,
+        tone: 'info',
+        duration: 3000,
+      })
+    }
+    const retryable = result.failed.filter(item => item.reason !== 'duplicate' && item.reason !== 'wrong-target')
+    if (result.failed.length) {
+      const labels: Record<IslandDraftFailureReason, string> = {
+        invalid: '无效', unavailable: '不可用', duplicate: '已在草稿', unsupported: '不支持', 'wrong-target': '会话已切换',
+      }
+      const detail = result.failed.map(item => `${item.resourceId}（${labels[item.reason]}）`).join('、')
+      pushIslandNotice({
+        title: result.added.length ? '部分资源未加入' : '资源未加入',
+        message: `${detail}。${result.added.length ? '已加入项保留在草稿中。' : ''}`,
+        tone: 'warning',
+        duration: 6000,
+        ...(retryable.length ? {
+          actions: [{
+            label: '重试失败项',
+            variant: 'primary',
+            onClick: () => { void dropResources(retryable.map(item => item.resourceId), targetTopicId) },
+          }],
+        } : {}),
+      })
+    }
+  }
+
   function openAsk(ask: IslandAsk) {
     const key = askKeyOf(ask.sessionId, ask.rpcId)
     useIslandAskStore.getState().setOpen(key)
@@ -339,16 +444,29 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
     useIslandAskStore.getState().setOpen(undefined)
     useIslandAskStore.getState().setFocus(undefined)
     floating.current = null
+    sideCenter.current = null
     if (shellRef.current) {
-      shellRef.current.style.left = centerRef.current * 100 + '%'
-      shellRef.current.style.top = ''
+      if (sideLayout) {
+        shellRef.current.style.left = ''
+        shellRef.current.style.top = ''
+        shellRef.current.style.bottom = ''
+      } else {
+        shellRef.current.style.left = centerRef.current * 100 + '%'
+        shellRef.current.style.top = ''
+        shellRef.current.style.bottom = ''
+      }
     }
     setState('compact')
+    if (sideLayout) {
+      positionRef.current()
+      requestAnimationFrame(() => positionRef.current())
+    }
   }
 
   const stateClass = `dynamic-island--${state}`
   const playingClass = isPlaying ? ' dynamic-island--playing' : ''
   const attentionClass = pendingAttention ? ' dynamic-island--attention' : ''
+  const dropClass = dragOver ? ' dynamic-island--drop' : ''
   const listAsks = currentAsk ? asks.slice(1) : []
   const listNotices = currentAsk ? sortedNotices : sortedNotices.slice(1)
   const extraPending = listAsks.length + listNotices.length
@@ -357,15 +475,32 @@ export const DynamicIsland: React.FC<{ dockEnabled?: boolean }> = ({ dockEnabled
 
   return createPortal(
     <>
-      <div ref={shellRef} className="island-shell" data-level={level}>
+      <div ref={shellRef} className="island-shell" data-level={level} data-layout={sideLayout ? 'side' : 'legacy'}>
         <div className="island-character">
         <div
           ref={islandRef}
-          className={`dynamic-island no-penetrate ${stateClass}${playingClass}${attentionClass}`}
+          className={`dynamic-island no-penetrate ${stateClass}${playingClass}${attentionClass}${dropClass}`}
           data-sounds-open={state === 'expanded' && panel !== null}
           data-sounds-touched={soundsTouched}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
+          onDragOver={event => {
+            if (!event.dataTransfer.types.includes(ISLAND_RESOURCE_MIME)) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'copy'
+            if (!dragOver) setDragOver(true)
+          }}
+          onDragLeave={event => {
+            if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+            setDragOver(false)
+          }}
+          onDrop={event => {
+            if (!event.dataTransfer.types.includes(ISLAND_RESOURCE_MIME)) return
+            event.preventDefault()
+            setDragOver(false)
+            const ids = parseIslandResourceDrop(type => event.dataTransfer.getData(type))
+            if (ids.length) void dropResources(ids)
+          }}
           onFocus={() => { if (state === 'compact') setState('expanded') }}
           data-level={level}
           onPointerDown={e => {

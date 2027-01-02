@@ -74,6 +74,10 @@ html[data-theme-type='light'] {
   transform: translateX(-50%);
   z-index: var(--z-chrome-top);
   pointer-events: none;
+  &[data-layout='side'] {
+    top: auto;
+    bottom: 8px;
+  }
 }
 
 .dynamic-island {
@@ -132,6 +136,12 @@ html[data-theme-type='light'] {
       0 0 24px color-mix(in oklch, var(--color-primary) 20%, transparent),
       inset 0 1px 0 color-mix(in oklch, var(--color-text-primary) 10%, transparent),
       inset 0 0 16px color-mix(in oklch, var(--color-primary) 8%, transparent);
+  }
+
+  // 资源拖入草稿时的落点提示（只用皮肤交互色 token）
+  &--drop {
+    box-shadow: 0 0 0 var(--style-stroke-width, 2px) var(--island-accent),
+      0 4px 24px var(--color-overlay);
   }
 
   // === Parent-driven layer visibility (iOS "liquid" continuity) ===

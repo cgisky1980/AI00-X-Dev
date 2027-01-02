@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { SystemBarsRequest, SystemBarsState } from '../desktopLayout'
 
 /** 运行中顶层窗口（与 Rust `DockWindowItem` 对应）。 */
 export interface DockWindowItem {
@@ -97,6 +98,9 @@ export const dockApi = {
   resolveShortcut: (path: string) => invoke<string | null>('dock_resolve_shortcut', { path }),
   /** 接管/还原系统任务栏；返回操作后是否处于本进程接管（任务栏已隐藏）状态。 */
   setTaskbarHidden: (hidden: boolean) => invoke<boolean>('dock_set_taskbar_hidden', { hidden }),
+  /** side 布局单点应用系统栏（接管 + 侧栏常驻预留）；legacy 仍走 setTaskbarHidden。 */
+  applySystemBars: (request: SystemBarsRequest) =>
+    invoke<SystemBarsState>('dock_apply_system_bars', { request }),
   launchTarget: (target: DockAppTarget) =>
     invoke<{ status: string; message: string }>('island_launch_target', {
       request: {

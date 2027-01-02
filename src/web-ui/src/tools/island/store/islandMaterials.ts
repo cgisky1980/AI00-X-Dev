@@ -13,6 +13,8 @@ export interface IslandSummon {
 export interface IslandMaterial {
   id: string
   label: string
+  /** 来自资源面板/草稿投放时的资源稳定 ID，用于按资源去重与回执。 */
+  resourceId?: string
   window?: IslandSummon['window']
   files?: string[]
   folder?: string | null
