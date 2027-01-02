@@ -127,6 +127,40 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.garden-widget--monitor .garden-widget-network {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: var(--spacing-1);
+}
+
+.garden-widget-net-row {
+  min-width: 0;
+}
+
+.garden-widget .garden-widget-net-row svg.garden-widget-net-chart {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: var(--spacing-3);
+}
+
+.garden-widget-net-line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.garden-widget-net-line--up {
+  stroke: var(--garden-widget-secondary);
+}
+
+.garden-widget-net-line--down {
+  stroke: var(--garden-leaf);
+}
+
 .garden-widget--focus {
   box-sizing: border-box;
   justify-content: space-between;
