@@ -27,9 +27,10 @@ pub use terminal_core as terminal;
 pub use ai_memory::{AIMemory, AIMemoryManager, MemoryType};
 pub use ai_rules::AIRulesService;
 pub use archive::{
-    ArchiveEntry, ArchiveError, ArchiveFormat, ArchiveJob, ArchiveLimits, ArchiveListing,
-    ArchiveService, CancelFlag, ConflictPolicy, CreateOutcome, CreateRequest, ExtractOutcome,
-    ExtractRequest,
+    list_archive_with_password, read_archive_entry, ArchiveEntry, ArchiveEntryData, ArchiveError,
+    ArchiveFormat, ArchiveJob, ArchiveLimits, ArchiveListing, ArchiveService, CancelFlag,
+    ConflictPolicy, CreateOutcome, CreateRequest, ExtractOutcome, ExtractRequest,
+    DEFAULT_ENTRY_PREVIEW_BYTES,
 };
 pub use config::{ConfigManager, ConfigProvider, ConfigService};
 pub use diff::{

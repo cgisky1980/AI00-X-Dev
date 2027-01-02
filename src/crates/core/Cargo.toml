@@ -56,6 +56,11 @@ filetime = { workspace = true }
 zip = { workspace = true }
 flate2 = { workspace = true }
 tar = { workspace = true }
+bzip2 = { workspace = true }
+lzma-rust2 = { workspace = true }
+zstd = { workspace = true }
+sevenz-rust2 = { workspace = true }
+unrar = { workspace = true }
 include_dir = { workspace = true }
 
 ai00-x-git = { path = "../git" }

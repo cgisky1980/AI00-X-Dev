@@ -6,6 +6,10 @@ use std::path::Path;
 
 use chrono::{NaiveDate, NaiveTime};
 
+use super::codecs::{
+    map_sevenz_error, map_unrar_error, normalize_password, sevenz_password,
+    single_file_output_name, single_file_suffix,
+};
 use super::detect::detect_format;
 use super::error::{ArchiveError, ArchiveResult};
 use super::safety::normalize_entry_path;
@@ -13,6 +17,14 @@ use super::types::{ArchiveEntry, ArchiveFormat, ArchiveListing};
 
 /// List entries of an existing archive.
 pub fn list_archive(path: &Path) -> ArchiveResult<ArchiveListing> {
+    list_archive_with_password(path, None)
+}
+
+/// List entries of an existing archive, unlocking encrypted headers with `password`.
+pub fn list_archive_with_password(
+    path: &Path,
+    password: Option<&str>,
+) -> ArchiveResult<ArchiveListing> {
     let metadata = fs::metadata(path)?;
     if !metadata.is_file() {
         return Err(ArchiveError::InvalidArchive(format!(
@@ -23,16 +35,32 @@ pub fn list_archive(path: &Path) -> ArchiveResult<ArchiveListing> {
     let format = detect_format(path)?;
     match format {
         ArchiveFormat::Zip => list_zip(path, format),
+        ArchiveFormat::SevenZ => list_sevenz(path, format, password),
         ArchiveFormat::Tar => {
             let file = File::open(path)?;
             list_tar(file, format, path)
         }
         ArchiveFormat::TarGz => {
             let file = File::open(path)?;
-            let decoder = flate2::read::GzDecoder::new(file);
+            list_tar(flate2::read::GzDecoder::new(file), format, path)
+        }
+        ArchiveFormat::TarBz2 => {
+            let file = File::open(path)?;
+            list_tar(bzip2::read::BzDecoder::new(file), format, path)
+        }
+        ArchiveFormat::TarXz => {
+            let file = File::open(path)?;
+            list_tar(lzma_rust2::XzReader::new(file, true), format, path)
+        }
+        ArchiveFormat::TarZst => {
+            let file = File::open(path)?;
+            let decoder = zstd::stream::read::Decoder::new(file)?;
             list_tar(decoder, format, path)
         }
-        ArchiveFormat::Gz => list_gz(path, format, &metadata),
+        ArchiveFormat::Gz | ArchiveFormat::Bz2 | ArchiveFormat::Xz | ArchiveFormat::Zst => {
+            list_single_file(path, format, &metadata)
+        }
+        ArchiveFormat::Rar => list_rar(path, format, password),
     }
 }
 
@@ -43,7 +71,8 @@ fn list_zip(path: &Path, format: ArchiveFormat) -> ArchiveResult<ArchiveListing>
     let mut total_size = 0u64;
     let mut total_compressed = 0u64;
     for index in 0..archive.len() {
-        let entry = archive.by_index(index)?;
+        // Raw probe reads metadata only, so encrypted entries stay listable without a password.
+        let entry = archive.by_index_raw(index)?;
         let is_directory = entry.is_dir();
         let size = if is_directory { 0 } else { entry.size() };
         let compressed = entry.compressed_size();
@@ -65,6 +94,85 @@ fn list_zip(path: &Path, format: ArchiveFormat) -> ArchiveResult<ArchiveListing>
         entries,
         total_size,
         total_compressed_size: Some(total_compressed),
+    })
+}
+
+fn list_sevenz(
+    path: &Path,
+    format: ArchiveFormat,
+    password: Option<&str>,
+) -> ArchiveResult<ArchiveListing> {
+    let mut reader = sevenz_rust2::ArchiveReader::open(path, sevenz_password(password))
+        .map_err(map_sevenz_error)?;
+    let mut entries = Vec::new();
+    let mut total_size = 0u64;
+    let mut total_compressed = 0u64;
+    reader
+        .for_each_entries(|entry, _data| {
+            let is_directory = entry.is_directory;
+            let size = if is_directory { 0 } else { entry.size };
+            let compressed = entry.compressed_size;
+            entries.push(ArchiveEntry {
+                path: normalize_entry_path(&entry.name),
+                is_directory,
+                size,
+                compressed_size: Some(compressed),
+                modified: None,
+                encrypted: false,
+                is_symlink: false,
+            });
+            total_size = total_size.saturating_add(size);
+            total_compressed = total_compressed.saturating_add(compressed);
+            Ok(true)
+        })
+        .map_err(map_sevenz_error)?;
+    Ok(ArchiveListing {
+        path: path.to_string_lossy().to_string(),
+        format,
+        entries,
+        total_size,
+        total_compressed_size: Some(total_compressed),
+    })
+}
+
+fn list_rar(
+    path: &Path,
+    format: ArchiveFormat,
+    password: Option<&str>,
+) -> ArchiveResult<ArchiveListing> {
+    let path_buf = path.to_path_buf();
+    let listing = match normalize_password(password) {
+        Some(pw) => unrar::Archive::with_password(&path_buf, pw).open_for_listing(),
+        None => unrar::Archive::new(&path_buf).open_for_listing(),
+    }
+    .map_err(map_unrar_error)?;
+    let mut entries = Vec::new();
+    let mut total_size = 0u64;
+    for item in listing {
+        let header = item.map_err(map_unrar_error)?;
+        let is_directory = header.is_directory();
+        let size = if is_directory {
+            0
+        } else {
+            header.unpacked_size
+        };
+        entries.push(ArchiveEntry {
+            path: normalize_entry_path(&header.filename.to_string_lossy()),
+            is_directory,
+            size,
+            compressed_size: None,
+            modified: Some(i64::from(header.file_time)),
+            encrypted: header.is_encrypted(),
+            is_symlink: false,
+        });
+        total_size = total_size.saturating_add(size);
+    }
+    Ok(ArchiveListing {
+        path: path.to_string_lossy().to_string(),
+        format,
+        entries,
+        total_size,
+        total_compressed_size: None,
     })
 }
 
@@ -108,15 +216,19 @@ fn list_tar<R: Read>(
     })
 }
 
-fn list_gz(
+fn list_single_file(
     path: &Path,
     format: ArchiveFormat,
     metadata: &fs::Metadata,
 ) -> ArchiveResult<ArchiveListing> {
     let compressed = metadata.len();
-    let size = read_gzip_isize(path)?.unwrap_or(0);
+    let size = if format == ArchiveFormat::Gz {
+        read_gzip_isize(path)?.unwrap_or(0)
+    } else {
+        0
+    };
     let entry = ArchiveEntry {
-        path: gz_output_name(path),
+        path: single_file_output_name(path, single_file_suffix(format)),
         is_directory: false,
         size,
         compressed_size: Some(compressed),
@@ -131,19 +243,6 @@ fn list_gz(
         total_size: size,
         total_compressed_size: Some(compressed),
     })
-}
-
-/// Output file name when extracting a single-file `.gz` archive.
-pub(crate) fn gz_output_name(path: &Path) -> String {
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("archive");
-    let lower = name.to_ascii_lowercase();
-    if lower.ends_with(".gz") && name.len() > 3 {
-        return name[..name.len() - 3].to_string();
-    }
-    format!("{name}.out")
 }
 
 /// Read the gzip ISIZE trailer (uncompressed size modulo 2^32).

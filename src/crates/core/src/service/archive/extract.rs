@@ -1,4 +1,4 @@
-//! Safe streaming extraction for ZIP / TAR / TAR.GZ / GZ.
+//! Safe streaming extraction for ZIP / 7Z / TAR.* / GZ / BZ2 / XZ / ZST / RAR.
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -6,9 +6,13 @@ use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
 
+use super::codecs::{
+    filter_matches, map_sevenz_error, map_unrar_error, normalize_entry_filter, normalize_password,
+    sevenz_password, single_file_output_name, single_file_suffix,
+};
 use super::detect::detect_format;
 use super::error::{ArchiveError, ArchiveResult};
-use super::list::{gz_output_name, metadata_modified_unix, read_gzip_isize, zip_datetime_to_unix};
+use super::list::{metadata_modified_unix, read_gzip_isize, zip_datetime_to_unix};
 use super::progress::{CancelFlag, ProgressSink, ProgressTracker};
 use super::safety::{
     ensure_no_symlink_components, is_under_prefix, normalize_entry_path, replace_file,
@@ -44,13 +48,14 @@ pub fn extract_archive(
 
     let (total_entries, total_bytes) = match format {
         ArchiveFormat::Zip => zip_totals(archive_path)?,
-        ArchiveFormat::Gz => (1, read_gzip_isize(archive_path)?.unwrap_or(0)),
-        ArchiveFormat::Tar | ArchiveFormat::TarGz => (0, 0),
+        ArchiveFormat::Gz | ArchiveFormat::Bz2 | ArchiveFormat::Xz | ArchiveFormat::Zst => (1, 0),
+        _ => (0, 0),
     };
     let mut extractor = Extractor::new(request, format, cancel, sink, total_entries, total_bytes);
     extractor.cancel.check()?;
     match format {
         ArchiveFormat::Zip => extractor.extract_zip(archive_path)?,
+        ArchiveFormat::SevenZ => extractor.extract_sevenz(archive_path)?,
         ArchiveFormat::Tar => {
             let file = File::open(archive_path)?;
             extractor.extract_tar(file)?;
@@ -59,7 +64,23 @@ pub fn extract_archive(
             let file = File::open(archive_path)?;
             extractor.extract_tar(GzDecoder::new(file))?;
         }
-        ArchiveFormat::Gz => extractor.extract_gz(archive_path, &metadata)?,
+        ArchiveFormat::TarBz2 => {
+            let file = File::open(archive_path)?;
+            extractor.extract_tar(bzip2::read::BzDecoder::new(file))?;
+        }
+        ArchiveFormat::TarXz => {
+            let file = File::open(archive_path)?;
+            extractor.extract_tar(lzma_rust2::XzReader::new(file, true))?;
+        }
+        ArchiveFormat::TarZst => {
+            let file = File::open(archive_path)?;
+            let decoder = zstd::stream::read::Decoder::new(file)?;
+            extractor.extract_tar(decoder)?;
+        }
+        ArchiveFormat::Gz | ArchiveFormat::Bz2 | ArchiveFormat::Xz | ArchiveFormat::Zst => {
+            extractor.extract_single_file(archive_path, &metadata, format)?
+        }
+        ArchiveFormat::Rar => extractor.extract_rar(archive_path)?,
     }
     Ok(extractor.outcome)
 }
@@ -69,7 +90,7 @@ fn zip_totals(path: &Path) -> ArchiveResult<(usize, u64)> {
     let mut archive = zip::ZipArchive::new(file)?;
     let mut total_bytes = 0u64;
     for index in 0..archive.len() {
-        let entry = archive.by_index(index)?;
+        let entry = archive.by_index_raw(index)?;
         if !entry.is_dir() {
             total_bytes = total_bytes.saturating_add(entry.size());
         }
@@ -88,6 +109,8 @@ struct Extractor<'a> {
     skipped_prefixes: Vec<String>,
     dir_remaps: Vec<(String, String)>,
     outcome: ExtractOutcome,
+    password: Option<String>,
+    entry_filter: Option<Vec<String>>,
 }
 
 impl<'a> Extractor<'a> {
@@ -122,7 +145,13 @@ impl<'a> Extractor<'a> {
                 skipped_entries: 0,
                 bytes_written: 0,
             },
+            password: normalize_password(request.password.as_deref()).map(str::to_string),
+            entry_filter: normalize_entry_filter(request.entries.as_deref()),
         }
+    }
+
+    fn entry_selected(&self, normalized: &str) -> bool {
+        filter_matches(&self.entry_filter, normalized)
     }
 
     fn count_entry(&mut self) -> ArchiveResult<()> {
@@ -335,23 +364,33 @@ impl<'a> Extractor<'a> {
         for index in 0..archive.len() {
             self.cancel.check()?;
             self.count_entry()?;
-            let mut entry = archive.by_index(index)?;
-            let raw_name = entry.name().to_string();
-            let is_directory = entry.is_dir();
-            let encrypted = entry.encrypted();
-            let is_symlink = super::list::is_symlink_mode(entry.unix_mode());
-            let compressed = entry.compressed_size();
-            let declared = entry.size();
-            let modified = entry.last_modified().and_then(zip_datetime_to_unix);
-
-            if encrypted {
-                return Err(ArchiveError::EncryptedUnsupported(raw_name));
+            let probe = archive.by_index_raw(index)?;
+            let raw_name = probe.name().to_string();
+            let normalized = normalize_entry_path(&raw_name);
+            if normalized.is_empty() || !self.entry_selected(&normalized) {
+                continue;
             }
+            let is_directory = probe.is_dir();
+            let encrypted = probe.encrypted();
+            let is_symlink = super::list::is_symlink_mode(probe.unix_mode());
+            let compressed = probe.compressed_size();
+            let declared = probe.size();
+            let modified = probe.last_modified().and_then(zip_datetime_to_unix);
+            drop(probe);
+
             if is_symlink {
                 self.outcome.skipped_entries += 1;
                 log::debug!("archive: skip symlink entry {raw_name}");
                 continue;
             }
+            let mut entry = if encrypted {
+                let Some(password) = self.password.clone() else {
+                    return Err(ArchiveError::PasswordRequired(raw_name));
+                };
+                archive.by_index_decrypt(index, password.as_bytes())?
+            } else {
+                archive.by_index(index)?
+            };
             if is_directory {
                 self.tracker.begin_entry(&raw_name);
                 match self.resolve_dir(&raw_name)? {
@@ -365,7 +404,13 @@ impl<'a> Extractor<'a> {
             self.tracker.begin_entry(&raw_name);
             match self.resolve_file(&raw_name)? {
                 Some(target) => {
-                    let written = self.write_stream(&target, &mut entry, modified)?;
+                    let written = match self.write_stream(&target, &mut entry, modified) {
+                        Ok(written) => written,
+                        Err(ArchiveError::Io(err)) if encrypted => {
+                            return Err(ArchiveError::InvalidPassword(format!("zip: {err}")));
+                        }
+                        Err(err) => return Err(err),
+                    };
                     self.outcome.extracted_entries += 1;
                     self.outcome.extracted_files += 1;
                     self.outcome.bytes_written = self.outcome.bytes_written.saturating_add(written);
@@ -385,6 +430,10 @@ impl<'a> Extractor<'a> {
             let mut entry = entry?;
             let entry_type = entry.header().entry_type();
             let raw_name = String::from_utf8_lossy(&entry.path_bytes()).to_string();
+            let normalized = normalize_entry_path(&raw_name);
+            if normalized.is_empty() || !self.entry_selected(&normalized) {
+                continue;
+            }
             let modified = entry
                 .header()
                 .mtime()
@@ -420,21 +469,163 @@ impl<'a> Extractor<'a> {
         Ok(())
     }
 
-    fn extract_gz(&mut self, archive_path: &Path, metadata: &fs::Metadata) -> ArchiveResult<()> {
+    fn extract_sevenz(&mut self, archive_path: &Path) -> ArchiveResult<()> {
+        let password = sevenz_password(self.password.as_deref());
+        let mut reader =
+            sevenz_rust2::ArchiveReader::open(archive_path, password).map_err(map_sevenz_error)?;
+        let mut our_error: Option<ArchiveError> = None;
+        let result = reader.for_each_entries(|entry, data| {
+            if let Err(err) = self.handle_sevenz_entry(entry, data) {
+                our_error = Some(err);
+                return Ok(false);
+            }
+            Ok(true)
+        });
+        if let Some(err) = our_error {
+            return Err(err);
+        }
+        result.map_err(map_sevenz_error)?;
+        Ok(())
+    }
+
+    fn handle_sevenz_entry(
+        &mut self,
+        entry: &sevenz_rust2::ArchiveEntry,
+        data: &mut dyn Read,
+    ) -> ArchiveResult<()> {
+        self.cancel.check()?;
+        self.count_entry()?;
+        let raw_name = entry.name.clone();
+        let normalized = normalize_entry_path(&raw_name);
+        if normalized.is_empty() || !self.entry_selected(&normalized) {
+            return Ok(());
+        }
+        if entry.is_directory {
+            self.tracker.begin_entry(&raw_name);
+            match self.resolve_dir(&raw_name)? {
+                Some(_) => self.outcome.extracted_entries += 1,
+                None => self.outcome.skipped_entries += 1,
+            }
+            self.tracker.finish_entry();
+            return Ok(());
+        }
+        self.check_declared_size(entry.size, None)?;
+        self.tracker.begin_entry(&raw_name);
+        match self.resolve_file(&raw_name)? {
+            Some(target) => {
+                let mut reader = data;
+                let written = self.write_stream(&target, &mut reader, None)?;
+                self.outcome.extracted_entries += 1;
+                self.outcome.extracted_files += 1;
+                self.outcome.bytes_written = self.outcome.bytes_written.saturating_add(written);
+            }
+            None => self.outcome.skipped_entries += 1,
+        }
+        self.tracker.finish_entry();
+        Ok(())
+    }
+
+    fn extract_rar(&mut self, archive_path: &Path) -> ArchiveResult<()> {
+        let path_buf = archive_path.to_path_buf();
+        let archive = match self.password.as_deref() {
+            Some(pw) => unrar::Archive::with_password(&path_buf, pw),
+            None => unrar::Archive::new(&path_buf),
+        };
+        let mut open = archive.open_for_processing().map_err(map_unrar_error)?;
+        loop {
+            self.cancel.check()?;
+            let Some(header) = open.read_header().map_err(map_unrar_error)? else {
+                break;
+            };
+            self.count_entry()?;
+            let raw_name = header.entry().filename.to_string_lossy().to_string();
+            let normalized = normalize_entry_path(&raw_name);
+            let is_dir = header.entry().is_directory();
+            let declared = header.entry().unpacked_size;
+            let encrypted = header.entry().is_encrypted();
+            let modified = Some(i64::from(header.entry().file_time));
+
+            if normalized.is_empty() || !self.entry_selected(&normalized) {
+                open = header.skip().map_err(map_unrar_error)?;
+                continue;
+            }
+            if is_dir {
+                self.tracker.begin_entry(&raw_name);
+                match self.resolve_dir(&raw_name)? {
+                    Some(_) => self.outcome.extracted_entries += 1,
+                    None => self.outcome.skipped_entries += 1,
+                }
+                self.tracker.finish_entry();
+                open = header.skip().map_err(map_unrar_error)?;
+                continue;
+            }
+            if encrypted && self.password.is_none() {
+                return Err(ArchiveError::PasswordRequired(raw_name));
+            }
+            self.check_declared_size(declared, None)?;
+            self.tracker.begin_entry(&raw_name);
+            let target = self.resolve_file(&raw_name)?;
+            let (bytes, next) = header.read().map_err(map_unrar_error)?;
+            open = next;
+            match target {
+                Some(target) => {
+                    let mut cursor: &[u8] = &bytes;
+                    let written = self.write_stream(&target, &mut cursor, modified)?;
+                    self.outcome.extracted_entries += 1;
+                    self.outcome.extracted_files += 1;
+                    self.outcome.bytes_written = self.outcome.bytes_written.saturating_add(written);
+                }
+                None => self.outcome.skipped_entries += 1,
+            }
+            self.tracker.finish_entry();
+        }
+        Ok(())
+    }
+
+    fn extract_single_file(
+        &mut self,
+        archive_path: &Path,
+        metadata: &fs::Metadata,
+        format: ArchiveFormat,
+    ) -> ArchiveResult<()> {
         self.count_entry()?;
         let compressed = metadata.len();
-        let declared = read_gzip_isize(archive_path)?;
-        if let Some(size) = declared {
-            self.check_declared_size(size, Some(compressed))?;
+        if format == ArchiveFormat::Gz {
+            if let Some(size) = read_gzip_isize(archive_path)? {
+                self.check_declared_size(size, Some(compressed))?;
+            }
         }
-        let output_name = gz_output_name(archive_path);
+        let output_name = single_file_output_name(archive_path, single_file_suffix(format));
+        let normalized = normalize_entry_path(&output_name);
+        if normalized.is_empty() || !self.entry_selected(&normalized) {
+            return Ok(());
+        }
         let modified = metadata_modified_unix(metadata);
         self.tracker.begin_entry(&output_name);
         match self.resolve_file(&output_name)? {
             Some(target) => {
                 let file = File::open(archive_path)?;
-                let mut decoder = GzDecoder::new(file);
-                let written = self.write_stream(&target, &mut decoder, modified)?;
+                let written = match format {
+                    ArchiveFormat::Gz => {
+                        let mut decoder = GzDecoder::new(file);
+                        self.write_stream(&target, &mut decoder, modified)?
+                    }
+                    ArchiveFormat::Bz2 => {
+                        let mut decoder = bzip2::read::BzDecoder::new(file);
+                        self.write_stream(&target, &mut decoder, modified)?
+                    }
+                    ArchiveFormat::Xz => {
+                        let mut decoder = lzma_rust2::XzReader::new(file, true);
+                        self.write_stream(&target, &mut decoder, modified)?
+                    }
+                    ArchiveFormat::Zst => {
+                        let mut decoder = zstd::stream::read::Decoder::new(file)?;
+                        self.write_stream(&target, &mut decoder, modified)?
+                    }
+                    other => {
+                        return Err(ArchiveError::UnsupportedFormat(other.label().to_string()))
+                    }
+                };
                 self.outcome.extracted_entries += 1;
                 self.outcome.extracted_files += 1;
                 self.outcome.bytes_written = self.outcome.bytes_written.saturating_add(written);

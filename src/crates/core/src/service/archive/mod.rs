@@ -1,18 +1,22 @@
 //! Archive service: format detection, listing, extraction and creation.
 //!
-//! P1 supports ZIP / TAR / TAR.GZ / GZ. Entry paths are validated before any
-//! filesystem write, extraction streams through a temporary file in the target
-//! directory and size/entry/ratio limits guard against archive bombs.
+//! Supports ZIP / 7Z / TAR / TAR.GZ / TAR.BZ2 / TAR.XZ / TAR.ZST / GZ / BZ2 /
+//! XZ / ZST, plus extract-only RAR. ZIP (AES-256) / 7Z (AES-256) / RAR entries
+//! can be password protected. Entry paths are validated before any filesystem
+//! write, extraction streams through a temporary file in the target directory
+//! and size/entry/ratio limits guard against archive bombs.
 //!
 //! All operations are blocking IO: callers on async runtimes should invoke
 //! them inside `spawn_blocking`.
 
+pub mod codecs;
 pub mod create;
 pub mod detect;
 pub mod error;
 pub mod extract;
 pub mod list;
 pub mod progress;
+pub mod read_entry;
 pub mod safety;
 pub mod types;
 
@@ -25,11 +29,12 @@ pub use create::create_archive;
 pub use detect::{detect_format, detect_format_for_destination};
 pub use error::{ArchiveError, ArchiveResult};
 pub use extract::extract_archive;
-pub use list::list_archive;
+pub use list::{list_archive, list_archive_with_password};
 pub use progress::{CancelFlag, ProgressSink};
+pub use read_entry::{read_archive_entry, DEFAULT_ENTRY_PREVIEW_BYTES};
 pub use types::{
-    ArchiveEntry, ArchiveFormat, ArchiveLimits, ArchiveListing, ArchivePhase, ArchiveProgress,
-    ConflictPolicy, CreateOutcome, CreateRequest, ExtractOutcome, ExtractRequest,
+    ArchiveEntry, ArchiveEntryData, ArchiveFormat, ArchiveLimits, ArchiveListing, ArchivePhase,
+    ArchiveProgress, ConflictPolicy, CreateOutcome, CreateRequest, ExtractOutcome, ExtractRequest,
 };
 
 /// Registry of running archive jobs (job id + cancel token).
@@ -68,6 +73,14 @@ impl ArchiveService {
 
     pub fn list(&self, archive_path: &Path) -> ArchiveResult<ArchiveListing> {
         list_archive(archive_path)
+    }
+
+    pub fn list_with_password(
+        &self,
+        archive_path: &Path,
+        password: Option<&str>,
+    ) -> ArchiveResult<ArchiveListing> {
+        list_archive_with_password(archive_path, password)
     }
 
     pub fn extract(
@@ -335,6 +348,233 @@ mod tests {
     }
 
     #[test]
+    fn tar_bz2_xz_zst_roundtrips() {
+        for (file_name, format) in [
+            ("bundle.tar.bz2", ArchiveFormat::TarBz2),
+            ("bundle.tar.xz", ArchiveFormat::TarXz),
+            ("bundle.tar.zst", ArchiveFormat::TarZst),
+        ] {
+            let ws = TempWorkspace::new();
+            ws.write_file("data/one.txt", "one");
+            ws.write_file("data/two.txt", "two");
+            let archive = ws.path(file_name);
+
+            let outcome = create_archive(
+                &CreateRequest::new(vec![ws.path("data")], &archive),
+                &CancelFlag::new(),
+                None,
+            )
+            .unwrap();
+            assert_eq!(outcome.format, format);
+            assert_eq!(detect_format(&archive).unwrap(), format);
+
+            let listing = list_archive(&archive).unwrap();
+            assert_eq!(listing.format, format);
+            assert!(listing
+                .entries
+                .iter()
+                .any(|entry| entry.path == "data/one.txt"));
+
+            let dest = ws.path("out");
+            let extracted = extract_archive(
+                &ExtractRequest::new(&archive, &dest),
+                &CancelFlag::new(),
+                None,
+            )
+            .unwrap();
+            assert_eq!(extracted.extracted_files, 2);
+            assert_eq!(
+                fs::read_to_string(dest.join("data/two.txt")).unwrap(),
+                "two"
+            );
+        }
+    }
+
+    #[test]
+    fn single_file_bz2_xz_zst_roundtrips() {
+        for (file_name, format) in [
+            ("note.txt.bz2", ArchiveFormat::Bz2),
+            ("note.txt.xz", ArchiveFormat::Xz),
+            ("note.txt.zst", ArchiveFormat::Zst),
+        ] {
+            let ws = TempWorkspace::new();
+            let source = ws.write_file("note.txt", "compressed payload");
+            let archive = ws.path(file_name);
+
+            let outcome = create_archive(
+                &CreateRequest::new(vec![source], &archive),
+                &CancelFlag::new(),
+                None,
+            )
+            .unwrap();
+            assert_eq!(outcome.format, format);
+            assert_eq!(detect_format(&archive).unwrap(), format);
+
+            let listing = list_archive(&archive).unwrap();
+            assert_eq!(listing.entries.len(), 1);
+            assert_eq!(listing.entries[0].path, "note.txt");
+
+            let dest = ws.path("out");
+            let extracted = extract_archive(
+                &ExtractRequest::new(&archive, &dest),
+                &CancelFlag::new(),
+                None,
+            )
+            .unwrap();
+            assert_eq!(extracted.extracted_files, 1);
+            assert_eq!(
+                fs::read_to_string(dest.join("note.txt")).unwrap(),
+                "compressed payload"
+            );
+        }
+    }
+
+    #[test]
+    fn sevenz_roundtrip() {
+        let ws = TempWorkspace::new();
+        ws.write_file("data/one.txt", "one");
+        ws.write_file("data/two.txt", "two");
+        let archive = ws.path("bundle.7z");
+
+        let outcome = create_archive(
+            &CreateRequest::new(vec![ws.path("data")], &archive),
+            &CancelFlag::new(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(outcome.format, ArchiveFormat::SevenZ);
+        assert_eq!(detect_format(&archive).unwrap(), ArchiveFormat::SevenZ);
+
+        let listing = list_archive(&archive).unwrap();
+        assert_eq!(listing.format, ArchiveFormat::SevenZ);
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "data/one.txt"));
+
+        let dest = ws.path("out");
+        let extracted = extract_archive(
+            &ExtractRequest::new(&archive, &dest),
+            &CancelFlag::new(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(extracted.extracted_files, 2);
+        assert_eq!(
+            fs::read_to_string(dest.join("data/two.txt")).unwrap(),
+            "two"
+        );
+    }
+
+    #[test]
+    fn zip_password_roundtrip_and_errors() {
+        let ws = TempWorkspace::new();
+        ws.write_file("secret/msg.txt", "top secret");
+        let archive = ws.path("secret.zip");
+        let mut request = CreateRequest::new(vec![ws.path("secret")], &archive);
+        request.password = Some("hunter2".to_string());
+        create_archive(&request, &CancelFlag::new(), None).unwrap();
+
+        let listing = list_archive(&archive).unwrap();
+        assert!(listing.entries.iter().any(|entry| entry.encrypted));
+
+        let dest = ws.path("out-no-pw");
+        let result = extract_archive(
+            &ExtractRequest::new(&archive, &dest),
+            &CancelFlag::new(),
+            None,
+        );
+        assert!(matches!(result, Err(ArchiveError::PasswordRequired(_))));
+
+        let mut wrong = ExtractRequest::new(&archive, ws.path("out-wrong"));
+        wrong.password = Some("wrong".to_string());
+        let result = extract_archive(&wrong, &CancelFlag::new(), None);
+        assert!(matches!(result, Err(ArchiveError::InvalidPassword(_))));
+
+        let mut right = ExtractRequest::new(&archive, ws.path("out-right"));
+        right.password = Some("hunter2".to_string());
+        extract_archive(&right, &CancelFlag::new(), None).unwrap();
+        assert_eq!(
+            fs::read_to_string(ws.path("out-right/secret/msg.txt")).unwrap(),
+            "top secret"
+        );
+    }
+
+    #[test]
+    fn sevenz_password_roundtrip_and_errors() {
+        let ws = TempWorkspace::new();
+        ws.write_file("secret/msg.txt", "top secret");
+        let archive = ws.path("secret.7z");
+        let mut request = CreateRequest::new(vec![ws.path("secret")], &archive);
+        request.password = Some("hunter2".to_string());
+        create_archive(&request, &CancelFlag::new(), None).unwrap();
+
+        let no_pw = list_archive(&archive);
+        assert!(matches!(no_pw, Err(ArchiveError::PasswordRequired(_))));
+
+        let listing = list_archive_with_password(&archive, Some("hunter2")).unwrap();
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "secret/msg.txt"));
+
+        let mut right = ExtractRequest::new(&archive, ws.path("out-right"));
+        right.password = Some("hunter2".to_string());
+        extract_archive(&right, &CancelFlag::new(), None).unwrap();
+        assert_eq!(
+            fs::read_to_string(ws.path("out-right/secret/msg.txt")).unwrap(),
+            "top secret"
+        );
+
+        let mut wrong = ExtractRequest::new(&archive, ws.path("out-wrong"));
+        wrong.password = Some("wrong".to_string());
+        let result = extract_archive(&wrong, &CancelFlag::new(), None);
+        assert!(matches!(result, Err(ArchiveError::InvalidPassword(_))));
+    }
+
+    #[test]
+    fn selective_extract_only_matching_entries() {
+        let ws = TempWorkspace::new();
+        ws.write_file("data/keep/a.txt", "a");
+        ws.write_file("data/keep/b.txt", "b");
+        ws.write_file("data/drop/c.txt", "c");
+        let archive = ws.path("data.zip");
+        create_archive(
+            &CreateRequest::new(vec![ws.path("data")], &archive),
+            &CancelFlag::new(),
+            None,
+        )
+        .unwrap();
+
+        let mut request = ExtractRequest::new(&archive, ws.path("out"));
+        request.entries = Some(vec!["data/keep".to_string()]);
+        let extracted = extract_archive(&request, &CancelFlag::new(), None).unwrap();
+        assert_eq!(extracted.extracted_files, 2);
+        assert!(ws.path("out/data/keep/a.txt").exists());
+        assert!(!ws.path("out/data/drop/c.txt").exists());
+    }
+
+    #[test]
+    fn read_entry_reads_preview_bytes() {
+        let ws = TempWorkspace::new();
+        ws.write_file("data/one.txt", "hello preview");
+        let archive = ws.path("bundle.tar.gz");
+        create_archive(
+            &CreateRequest::new(vec![ws.path("data")], &archive),
+            &CancelFlag::new(),
+            None,
+        )
+        .unwrap();
+        let entry = read_archive_entry(&archive, "data/one.txt", None, 1024).unwrap();
+        assert_eq!(entry.bytes, b"hello preview");
+        assert!(!entry.truncated);
+
+        let limited = read_archive_entry(&archive, "data/one.txt", None, 4).unwrap();
+        assert_eq!(limited.bytes, b"hell");
+        assert!(limited.truncated);
+    }
+
+    #[test]
     fn zip_rejects_path_traversal() {
         let ws = TempWorkspace::new();
         let archive = ws.path("evil.zip");
@@ -506,6 +746,19 @@ mod tests {
         let renamed = create_archive(&rename, &CancelFlag::new(), None).unwrap();
         assert!(renamed.archive_path.ends_with("out (1).zip"));
         assert!(ws.path("out (1).zip").exists());
+    }
+
+    #[test]
+    fn rar_creation_is_rejected() {
+        let ws = TempWorkspace::new();
+        let source = ws.write_file("a.txt", "data");
+        let archive = ws.path("out.rar");
+        let result = create_archive(
+            &CreateRequest::new(vec![source], &archive),
+            &CancelFlag::new(),
+            None,
+        );
+        assert!(matches!(result, Err(ArchiveError::UnsupportedFormat(_))));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Archive creation for ZIP / TAR / TAR.GZ / GZ.
+//! Archive creation for ZIP / 7Z / TAR.* / GZ / BZ2 / XZ / ZST.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -9,6 +9,7 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 use tar::{EntryType, Header};
 
+use super::codecs::{ensure_password_supported, normalize_password};
 use super::detect::detect_format_for_destination;
 use super::error::{ArchiveError, ArchiveResult};
 use super::list::metadata_modified_unix;
@@ -16,7 +17,7 @@ use super::progress::{CancelFlag, ProgressSink, ProgressTracker};
 use super::safety::{replace_file, split_name_extension, temp_path_for, unique_path};
 use super::types::{ArchiveFormat, ArchivePhase, ConflictPolicy, CreateOutcome, CreateRequest};
 
-const DEFAULT_GZIP_LEVEL: u32 = 6;
+const DEFAULT_COMPRESSION_LEVEL: u32 = 6;
 
 /// Create an archive from files and/or directories with progress and cancellation.
 ///
@@ -35,6 +36,12 @@ pub fn create_archive(
         Some(format) => format,
         None => detect_format_for_destination(&request.destination)?,
     };
+    if format.is_extract_only() {
+        return Err(ArchiveError::UnsupportedFormat(format!(
+            "{} creation is not supported",
+            format.label()
+        )));
+    }
     if let Some(level) = request.compression_level {
         if level > 9 {
             return Err(ArchiveError::InvalidRequest(format!(
@@ -42,6 +49,13 @@ pub fn create_archive(
             )));
         }
     }
+    let password = normalize_password(request.password.as_deref());
+    if request.password.is_some() && password.is_none() {
+        return Err(ArchiveError::InvalidRequest(
+            "password must not be empty".to_string(),
+        ));
+    }
+    ensure_password_supported(format, password)?;
     if let Some(parent) = request.destination.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;
@@ -83,7 +97,7 @@ pub fn create_archive(
     }
     if format.is_single_file() && (planner.entries.len() != 1 || planner.entries[0].is_dir) {
         return Err(ArchiveError::InvalidRequest(
-            "gzip supports exactly one regular file source".to_string(),
+            "single-file compression supports exactly one regular file source".to_string(),
         ));
     }
 
@@ -99,32 +113,45 @@ pub fn create_archive(
             &entries,
             &destination,
             request.compression_level,
+            password,
             cancel,
             &mut tracker,
         )?,
-        ArchiveFormat::Tar => write_tar(
+        ArchiveFormat::SevenZ => write_sevenz(
             &entries,
             &destination,
-            false,
+            request.compression_level,
+            password,
+            cancel,
+            &mut tracker,
+        )?,
+        ArchiveFormat::Tar
+        | ArchiveFormat::TarGz
+        | ArchiveFormat::TarBz2
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::TarZst => write_tar_family(
+            &entries,
+            &destination,
+            format,
             request.compression_level,
             cancel,
             &mut tracker,
         )?,
-        ArchiveFormat::TarGz => write_tar(
-            &entries,
-            &destination,
-            true,
-            request.compression_level,
-            cancel,
-            &mut tracker,
-        )?,
-        ArchiveFormat::Gz => write_gz(
-            &entries,
-            &destination,
-            request.compression_level,
-            cancel,
-            &mut tracker,
-        )?,
+        ArchiveFormat::Gz | ArchiveFormat::Bz2 | ArchiveFormat::Xz | ArchiveFormat::Zst => {
+            write_single_file(
+                &entries,
+                &destination,
+                format,
+                request.compression_level,
+                cancel,
+                &mut tracker,
+            )?
+        }
+        ArchiveFormat::Rar => {
+            return Err(ArchiveError::UnsupportedFormat(
+                "rar creation is not supported".to_string(),
+            ))
+        }
     }
     let archive_bytes = fs::metadata(&destination)
         .map(|meta| meta.len())
@@ -321,19 +348,40 @@ fn map_copy_error(err: io::Error, cancel: &CancelFlag) -> ArchiveError {
     }
 }
 
+fn open_temp_file(temp: &Path) -> ArchiveResult<File> {
+    Ok(fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(temp)?)
+}
+
+fn finish_buffered(
+    buffered: BufWriter<File>,
+    temp: &Path,
+    destination: &Path,
+) -> ArchiveResult<()> {
+    let mut buffered = buffered;
+    buffered.flush()?;
+    let file = buffered
+        .into_inner()
+        .map_err(|err| ArchiveError::Io(err.into_error()))?;
+    file.sync_all()?;
+    drop(file);
+    replace_file(temp, destination)?;
+    Ok(())
+}
+
 fn write_zip(
     entries: &[PlannedEntry],
     destination: &Path,
     level: Option<u32>,
+    password: Option<&str>,
     cancel: &CancelFlag,
     tracker: &mut ProgressTracker,
 ) -> ArchiveResult<()> {
     let temp = temp_path_for(destination);
     let result = (|| -> ArchiveResult<()> {
-        let file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
+        let file = open_temp_file(&temp)?;
         let mut writer = zip::ZipWriter::new(BufWriter::new(file));
         let method = if level == Some(0) {
             zip::CompressionMethod::Stored
@@ -356,7 +404,15 @@ fn write_zip(
             if entry.is_dir {
                 writer.add_directory(format!("{}/", entry.archive_path), options)?;
             } else {
-                writer.start_file(entry.archive_path.as_str(), options)?;
+                match password {
+                    Some(pw) => {
+                        let options = options.with_aes_encryption(zip::AesMode::Aes256, pw);
+                        writer.start_file(entry.archive_path.as_str(), options)?;
+                    }
+                    None => {
+                        writer.start_file(entry.archive_path.as_str(), options)?;
+                    }
+                }
                 let source = File::open(&entry.source)?;
                 let mut reader = ProgressReader::new(source, tracker, cancel);
                 io::copy(&mut reader, &mut writer).map_err(|err| map_copy_error(err, cancel))?;
@@ -364,9 +420,59 @@ fn write_zip(
             tracker.finish_entry();
         }
         let buffered = writer.finish()?;
-        let file = buffered
-            .into_inner()
-            .map_err(|err| ArchiveError::Io(err.into_error()))?;
+        finish_buffered(buffered, &temp, destination)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+
+fn write_sevenz(
+    entries: &[PlannedEntry],
+    destination: &Path,
+    level: Option<u32>,
+    password: Option<&str>,
+    cancel: &CancelFlag,
+    tracker: &mut ProgressTracker,
+) -> ArchiveResult<()> {
+    use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
+    let temp = temp_path_for(destination);
+    let result = (|| -> ArchiveResult<()> {
+        let file = open_temp_file(&temp)?;
+        let mut writer =
+            sevenz_rust2::ArchiveWriter::new(file).map_err(super::codecs::map_sevenz_error)?;
+        let compression_level = level.unwrap_or(DEFAULT_COMPRESSION_LEVEL).min(9);
+        let mut methods: Vec<sevenz_rust2::EncoderConfiguration> = Vec::new();
+        if let Some(pw) = password {
+            methods.push(AesEncoderOptions::new(sevenz_rust2::Password::from(pw)).into());
+        }
+        methods.push(Lzma2Options::from_level(compression_level).into());
+        writer.set_content_methods(methods);
+        for entry in entries {
+            cancel.check()?;
+            tracker.begin_entry(&entry.archive_path);
+            if entry.is_dir {
+                let archive_entry = sevenz_rust2::ArchiveEntry::new_directory(&entry.archive_path);
+                writer
+                    .push_archive_entry::<io::Empty>(archive_entry, None)
+                    .map_err(super::codecs::map_sevenz_error)?;
+            } else {
+                let archive_entry = sevenz_rust2::ArchiveEntry::new_file(&entry.archive_path);
+                let source = File::open(&entry.source)?;
+                let mut reader = ProgressReader::new(source, tracker, cancel);
+                let push_result = writer.push_archive_entry(archive_entry, Some(&mut reader));
+                if let Err(err) = push_result {
+                    if cancel.is_cancelled() {
+                        return Err(ArchiveError::Cancelled);
+                    }
+                    return Err(super::codecs::map_sevenz_error(err));
+                }
+            }
+            tracker.finish_entry();
+        }
+        let file = writer.finish().map_err(ArchiveError::Io)?;
         file.sync_all()?;
         drop(file);
         replace_file(&temp, destination)?;
@@ -378,44 +484,54 @@ fn write_zip(
     result
 }
 
-fn write_tar(
+fn write_tar_family(
     entries: &[PlannedEntry],
     destination: &Path,
-    gzip: bool,
+    format: ArchiveFormat,
     level: Option<u32>,
     cancel: &CancelFlag,
     tracker: &mut ProgressTracker,
 ) -> ArchiveResult<()> {
     let temp = temp_path_for(destination);
     let result = (|| -> ArchiveResult<()> {
-        let file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
-        if gzip {
-            let encoder = GzEncoder::new(
-                BufWriter::new(file),
-                Compression::new(level.unwrap_or(DEFAULT_GZIP_LEVEL)),
-            );
-            let encoder = write_tar_stream(entries, encoder, cancel, tracker)?;
-            let mut buffered = encoder.finish()?;
-            buffered.flush()?;
-            let file = buffered
-                .into_inner()
-                .map_err(|err| ArchiveError::Io(err.into_error()))?;
-            file.sync_all()?;
-            drop(file);
-        } else {
-            let writer = BufWriter::new(file);
-            let mut buffered = write_tar_stream(entries, writer, cancel, tracker)?;
-            buffered.flush()?;
-            let file = buffered
-                .into_inner()
-                .map_err(|err| ArchiveError::Io(err.into_error()))?;
-            file.sync_all()?;
-            drop(file);
-        }
-        replace_file(&temp, destination)?;
+        let file = open_temp_file(&temp)?;
+        let level = level.unwrap_or(DEFAULT_COMPRESSION_LEVEL);
+        let buffered = match format {
+            ArchiveFormat::Tar => write_tar_stream(entries, BufWriter::new(file), cancel, tracker)?,
+            ArchiveFormat::TarGz => {
+                let encoder = GzEncoder::new(BufWriter::new(file), Compression::new(level));
+                let encoder = write_tar_stream(entries, encoder, cancel, tracker)?;
+                encoder.finish()?
+            }
+            ArchiveFormat::TarBz2 => {
+                let encoder = bzip2::write::BzEncoder::new(
+                    BufWriter::new(file),
+                    bzip2::Compression::new(level),
+                );
+                let encoder = write_tar_stream(entries, encoder, cancel, tracker)?;
+                encoder.finish()?
+            }
+            ArchiveFormat::TarXz => {
+                let encoder = lzma_rust2::XzWriter::new(
+                    BufWriter::new(file),
+                    lzma_rust2::XzOptions::with_preset(level),
+                )?;
+                let encoder = write_tar_stream(entries, encoder, cancel, tracker)?;
+                encoder.finish()?
+            }
+            ArchiveFormat::TarZst => {
+                let encoder = zstd::stream::write::Encoder::new(
+                    BufWriter::new(file),
+                    i32::try_from(level).unwrap_or(6),
+                )?;
+                let encoder = write_tar_stream(entries, encoder, cancel, tracker)?;
+                encoder.finish()?
+            }
+            other => {
+                return Err(ArchiveError::UnsupportedFormat(other.label().to_string()));
+            }
+        };
+        finish_buffered(buffered, &temp, destination)?;
         Ok(())
     })();
     if result.is_err() {
@@ -471,46 +587,72 @@ fn write_tar_stream<W: Write>(
     Ok(inner)
 }
 
-fn write_gz(
+fn write_single_file(
     entries: &[PlannedEntry],
     destination: &Path,
+    format: ArchiveFormat,
     level: Option<u32>,
     cancel: &CancelFlag,
     tracker: &mut ProgressTracker,
 ) -> ArchiveResult<()> {
     let entry = entries
         .first()
-        .ok_or_else(|| ArchiveError::InvalidRequest("gzip requires one source file".to_string()))?;
+        .ok_or_else(|| ArchiveError::InvalidRequest("no source file provided".to_string()))?;
     if entries.len() != 1 || entry.is_dir {
-        return Err(ArchiveError::InvalidRequest(
-            "gzip supports exactly one regular file".to_string(),
-        ));
+        return Err(ArchiveError::InvalidRequest(format!(
+            "{} supports exactly one regular file",
+            format.label()
+        )));
     }
     let temp = temp_path_for(destination);
     let result = (|| -> ArchiveResult<()> {
-        let file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
-        let mut encoder = GzEncoder::new(
-            BufWriter::new(file),
-            Compression::new(level.unwrap_or(DEFAULT_GZIP_LEVEL)),
-        );
+        let file = open_temp_file(&temp)?;
+        let level = level.unwrap_or(DEFAULT_COMPRESSION_LEVEL);
         tracker.begin_entry(&entry.archive_path);
-        let source = File::open(&entry.source)?;
-        {
+        let buffered = {
+            let source = File::open(&entry.source)?;
             let mut reader = ProgressReader::new(source, tracker, cancel);
-            io::copy(&mut reader, &mut encoder).map_err(|err| map_copy_error(err, cancel))?;
-        }
+            match format {
+                ArchiveFormat::Gz => {
+                    let mut encoder = GzEncoder::new(BufWriter::new(file), Compression::new(level));
+                    io::copy(&mut reader, &mut encoder)
+                        .map_err(|err| map_copy_error(err, cancel))?;
+                    encoder.finish()?
+                }
+                ArchiveFormat::Bz2 => {
+                    let mut encoder = bzip2::write::BzEncoder::new(
+                        BufWriter::new(file),
+                        bzip2::Compression::new(level),
+                    );
+                    io::copy(&mut reader, &mut encoder)
+                        .map_err(|err| map_copy_error(err, cancel))?;
+                    encoder.finish()?
+                }
+                ArchiveFormat::Xz => {
+                    let mut encoder = lzma_rust2::XzWriter::new(
+                        BufWriter::new(file),
+                        lzma_rust2::XzOptions::with_preset(level),
+                    )?;
+                    io::copy(&mut reader, &mut encoder)
+                        .map_err(|err| map_copy_error(err, cancel))?;
+                    encoder.finish()?
+                }
+                ArchiveFormat::Zst => {
+                    let mut encoder = zstd::stream::write::Encoder::new(
+                        BufWriter::new(file),
+                        i32::try_from(level).unwrap_or(6),
+                    )?;
+                    io::copy(&mut reader, &mut encoder)
+                        .map_err(|err| map_copy_error(err, cancel))?;
+                    encoder.finish()?
+                }
+                other => {
+                    return Err(ArchiveError::UnsupportedFormat(other.label().to_string()));
+                }
+            }
+        };
         tracker.finish_entry();
-        let mut buffered = encoder.finish()?;
-        buffered.flush()?;
-        let file = buffered
-            .into_inner()
-            .map_err(|err| ArchiveError::Io(err.into_error()))?;
-        file.sync_all()?;
-        drop(file);
-        replace_file(&temp, destination)?;
+        finish_buffered(buffered, &temp, destination)?;
         Ok(())
     })();
     if result.is_err() {

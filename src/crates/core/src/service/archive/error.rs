@@ -27,6 +27,12 @@ pub enum ArchiveError {
     #[error("encrypted archive is not supported yet: {0}")]
     EncryptedUnsupported(String),
 
+    #[error("password required: {0}")]
+    PasswordRequired(String),
+
+    #[error("invalid password: {0}")]
+    InvalidPassword(String),
+
     #[error("archive operation cancelled")]
     Cancelled,
 
@@ -40,6 +46,12 @@ impl From<zip::result::ZipError> for ArchiveError {
     fn from(err: zip::result::ZipError) -> Self {
         match err {
             zip::result::ZipError::Io(io_err) => Self::Io(io_err),
+            zip::result::ZipError::InvalidPassword => Self::InvalidPassword("zip".to_string()),
+            zip::result::ZipError::UnsupportedArchive(msg)
+                if msg == zip::result::ZipError::PASSWORD_REQUIRED =>
+            {
+                Self::PasswordRequired("zip".to_string())
+            }
             other => Self::InvalidArchive(other.to_string()),
         }
     }
@@ -50,9 +62,10 @@ impl From<ArchiveError> for Ai00XError {
         match err {
             ArchiveError::Io(io_err) => Ai00XError::Io(io_err),
             ArchiveError::Cancelled => Ai00XError::cancelled("archive operation cancelled"),
-            ArchiveError::InvalidRequest(msg) | ArchiveError::UnsafePath(msg) => {
-                Ai00XError::validation(msg)
-            }
+            ArchiveError::InvalidRequest(msg)
+            | ArchiveError::UnsafePath(msg)
+            | ArchiveError::PasswordRequired(msg)
+            | ArchiveError::InvalidPassword(msg) => Ai00XError::validation(msg),
             other => Ai00XError::Service(other.to_string()),
         }
     }
