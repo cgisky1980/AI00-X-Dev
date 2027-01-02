@@ -99,6 +99,7 @@ fn normalize_separators(path: &str) -> String {
     path.replace('/', "\\")
 }
 
+#[cfg(windows)]
 fn file_name_of(path: &str) -> String {
     path.trim_end_matches(['\\', '/'])
         .rsplit(['\\', '/'])
@@ -178,7 +179,7 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
 }
 
 fn list_recycle_items() -> Vec<FbRecycleItem> {
-    let mut items = Vec::new();
+    let mut items: Vec<FbRecycleItem> = Vec::new();
     #[cfg(windows)]
     {
         for letter in b'A'..=b'Z' {
