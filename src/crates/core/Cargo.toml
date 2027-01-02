@@ -55,6 +55,7 @@ dunce = { workspace = true }
 filetime = { workspace = true }
 zip = { workspace = true }
 flate2 = { workspace = true }
+tar = { workspace = true }
 include_dir = { workspace = true }
 
 ai00-x-git = { path = "../git" }

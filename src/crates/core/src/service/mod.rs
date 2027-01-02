@@ -4,6 +4,7 @@
 
 pub mod ai_memory; // AI memory point management
 pub mod ai_rules; // AI rules management
+pub mod archive; // Archive detection, listing, extraction and creation
 pub mod config; // Config management
 pub mod diff;
 pub mod file_watch;
@@ -25,6 +26,11 @@ pub use terminal_core as terminal;
 // Re-export main components.
 pub use ai_memory::{AIMemory, AIMemoryManager, MemoryType};
 pub use ai_rules::AIRulesService;
+pub use archive::{
+    ArchiveEntry, ArchiveError, ArchiveFormat, ArchiveJob, ArchiveLimits, ArchiveListing,
+    ArchiveService, CancelFlag, ConflictPolicy, CreateOutcome, CreateRequest, ExtractOutcome,
+    ExtractRequest,
+};
 pub use config::{ConfigManager, ConfigProvider, ConfigService};
 pub use diff::{
     DiffConfig, DiffHunk, DiffLine, DiffLineType, DiffOptions, DiffResult, DiffService,

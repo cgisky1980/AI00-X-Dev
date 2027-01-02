@@ -254,6 +254,7 @@ dependencies = [
  "similar",
  "sse-stream",
  "ssh_config",
+ "tar",
  "tauri",
  "terminal-core",
  "text-splitter",
