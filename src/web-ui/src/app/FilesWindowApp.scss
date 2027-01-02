@@ -67,23 +67,38 @@
   .fm-actions input { min-width: 6rem; }
   .fm-views button:last-child { margin-inline-start: auto; font-size: var(--font-size-xs); }
   .fm-list:not([data-mode='list']) {
+    --fm-frame: 5rem;
     display: grid;
+    grid-auto-rows: calc(var(--fm-frame) + 1.5rem + 3 * var(--size-gap-2));
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
     align-content: start;
     gap: var(--size-gap-2);
     &[data-mode='large'] {
+      --fm-frame: 9rem;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
-      .fm-row > svg, .fm-art { height: 9rem; }
     }
-    .fm-row { flex-direction: column; text-align: center; user-select: none; }
-    .fm-row > svg, .fm-art { height: 5rem; width: 100%; }
-    .fm-row > svg { padding: var(--size-gap-3); stroke-width: 1; }
-    span { width: 100%; font-size: var(--font-size-sm); }
+    .fm-row {
+      box-sizing: border-box;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: var(--fm-frame) 1.5rem;
+      justify-items: center;
+      height: 100%;
+      min-height: 0;
+      max-height: none;
+      overflow: hidden;
+      text-align: center;
+      user-select: none;
+    }
+    .fm-row > svg, .fm-art { height: var(--fm-frame); width: 100%; min-width: 0; }
+    .fm-row > svg { box-sizing: border-box; padding: var(--size-gap-3); stroke-width: 1.25; max-width: 5rem; }
+    span { width: 100%; line-height: 1.5rem; font-size: var(--font-size-sm); }
     small { display: none; }
     p { grid-column: 1 / -1; }
   }
   .fm-art {
     display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     width: 100%;
     height: 15rem;
@@ -91,7 +106,7 @@
     overflow: hidden;
     background: var(--color-bg-sunken);
     border-radius: var(--size-radius-base);
-    img { width: 100%; height: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+    img { display: block; width: 100%; height: 100%; max-height: 100%; min-height: 0; min-width: 0; object-fit: contain; }
   }
   .fm-preview {
     display: flex;
