@@ -373,8 +373,7 @@ export function GridDesktop() {
               // Don't enforce ring on very small grids or if locked
               if (cols < 3 || rows < 3) return
 
-              // Temporarily disable events
-              grid.enableMove(false)
+              // isReservingRef 已屏蔽布局回写，无需改动每个挂件的拖动权限。
               
               // Note: batchUpdate removed to prevent collision resolution loops during commit
               // grid.batchUpdate()
@@ -512,8 +511,6 @@ export function GridDesktop() {
               for (let y = 1; y < rows - 1; y++) addReserved(0, y)
               for (let y = 1; y < rows - 1; y++) addReserved(cols - 1, y)
 
-              grid.enableMove(true)
-              
             } catch (e) {
               console.error("[GridDesktop] ensureReservedRing error:", e)
             } finally {
@@ -531,6 +528,7 @@ export function GridDesktop() {
       const updateGridSize = () => {
         if (!containerRef.current || !gridRef.current) return
         const frame = wrapperRef.current ?? containerRef.current
+        if (!frame.clientWidth || !frame.clientHeight) return
         const cols = calcGridCols(frame.clientWidth)
         const rows = calcGridRows(frame.clientHeight)
         console.log(`[GridDesktop] Resizing: clientHeight=${frame.clientHeight}, rows=${rows}, cols=${cols}`)
@@ -544,9 +542,11 @@ export function GridDesktop() {
 
         // 2. Resize grid
         // DPI changes already affect the viewport. Move widgets without scaling their cell spans.
+        // GridStack 12 在构造时复制 maxRow。WebView 从初始大小铺满桌面时，
+        // 必须在重新排布前同步引擎，否则拖动仍受初始行数限制。
+        grid.engine.maxRow = rows
+        grid.updateOptions({ minRow: rows, maxRow: rows })
         grid.column(cols, 'move')
-        grid.opts.minRow = rows
-        grid.opts.maxRow = rows
         
         // 3. Re-add ring widgets and enforce constraints
         ensureReservedRing()
