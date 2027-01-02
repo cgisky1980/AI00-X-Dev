@@ -2282,6 +2282,12 @@
   overflow: hidden;
 }
 
+.fb-sidebar__ws-pin {
+  margin-left: auto;
+  color: var(--color-accent-500);
+  flex: none;
+}
+
 .fb-recycle {
   display: flex;
   flex-direction: column;

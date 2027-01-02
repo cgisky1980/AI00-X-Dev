@@ -85,6 +85,13 @@ export interface Favorite {
   group?: string;
 }
 
+export interface Workspace {
+  id: string;
+  name: string;
+  paths: string[];
+  createdAt: number;
+}
+
 export interface ClipboardState {
   paths: string[];
   cut: boolean;

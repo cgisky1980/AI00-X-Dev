@@ -79,8 +79,16 @@ export default function FilesWindowApp() {
         if (pending) {
           store.init(pending);
           void fbApi.prefRemove('files.openFolder').catch(() => {});
-        } else if (useFilesWindowStore.getState().tabs.length === 0 && home) {
-          store.init(home);
+        } else {
+          const current = useFilesWindowStore.getState();
+          if (
+            current.startupWorkspaceId &&
+            current.workspaces.some((workspace) => workspace.id === current.startupWorkspaceId)
+          ) {
+            current.openWorkspace(current.startupWorkspaceId);
+          } else if (current.tabs.length === 0 && home) {
+            store.init(home);
+          }
         }
       } catch {
         if (!disposed && useFilesWindowStore.getState().tabs.length === 0) {

@@ -14,6 +14,7 @@ import {
   HardDrive,
   Home,
   Image,
+  Layers,
   Monitor,
   Music,
   PanelLeftClose,
@@ -61,6 +62,8 @@ export function Sidebar() {
   const rightId = useFilesWindowStore((state) => state.rightId);
   const activeSide = useFilesWindowStore((state) => state.activeSide);
   const favorites = useFilesWindowStore((state) => state.favorites);
+  const workspaces = useFilesWindowStore((state) => state.workspaces);
+  const startupWorkspaceId = useFilesWindowStore((state) => state.startupWorkspaceId);
   const settings = useFilesWindowStore((state) => state.settings);
   const collapsed = settings.sidebarCollapsed;
   const [places, setPlaces] = useState<PlaceInfo[]>([]);
@@ -69,6 +72,8 @@ export function Sidebar() {
   const [editing, setEditing] = useState<FavoriteEditing | null>(null);
   const [tabEditingId, setTabEditingId] = useState<string | null>(null);
   const [tabEditingValue, setTabEditingValue] = useState('');
+  const [wsEditingId, setWsEditingId] = useState<string | null>(null);
+  const [wsEditingValue, setWsEditingValue] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -147,6 +152,37 @@ export function Sidebar() {
     const value = tabEditingValue.trim();
     useFilesWindowStore.getState().setTabTitle(id, value || undefined);
     setTabEditingId(null);
+  };
+
+  const collectCurrentPaths = (): string[] => {
+    const state = useFilesWindowStore.getState();
+    const ordered = [state.leftId, state.rightId, ...state.tabs.map((tab) => tab.id)].filter(
+      (id): id is string => Boolean(id)
+    );
+    const seen = new Set<string>();
+    const paths: string[] = [];
+    for (const id of ordered) {
+      const tab = state.tabs.find((item) => item.id === id);
+      if (!tab || !tab.path || seen.has(tab.path)) continue;
+      seen.add(tab.path);
+      paths.push(tab.path);
+    }
+    return paths;
+  };
+
+  const commitWsRename = (id: string) => {
+    const value = wsEditingValue.trim();
+    if (value) useFilesWindowStore.getState().updateWorkspace(id, { name: value });
+    setWsEditingId(null);
+  };
+
+  const saveWorkspace = () => {
+    const name = t('sidebar.defaultWorkspaceName', { n: workspaces.length + 1 });
+    const id = useFilesWindowStore.getState().saveWorkspaceFromTabs(name);
+    if (id) {
+      setWsEditingId(id);
+      setWsEditingValue(name);
+    }
   };
 
   const renderFavoriteRow = (favorite: Favorite) => {
@@ -507,6 +543,125 @@ export function Sidebar() {
               </div>
             );
           })}
+        </div>
+
+        <h3>
+          <span>{t('sidebar.workspaces')}</span>
+          <button
+            type="button"
+            className="fb-iconbtn fb-sidebar__h-btn"
+            title={t('sidebar.saveWorkspace')}
+            aria-label={t('sidebar.saveWorkspace')}
+            onClick={saveWorkspace}
+          >
+            <Plus size={13} />
+          </button>
+        </h3>
+        <div className="fb-sidebar__list">
+          {workspaces.length === 0 ? (
+            <span className="fb-sidebar__hint">{t('sidebar.noWorkspaces')}</span>
+          ) : (
+            workspaces.map((workspace) => {
+              const isEditing = wsEditingId === workspace.id;
+              return (
+                <ContextMenu key={workspace.id}>
+                  <ContextMenuTrigger asChild>
+                    <div className="fb-sidebar__row fb-ws-row">
+                      {isEditing ? (
+                        <input
+                          className="fb-input fb-sidebar__edit"
+                          autoFocus
+                          value={wsEditingValue}
+                          placeholder={t('sidebar.renameWorkspace')}
+                          onChange={(event) => setWsEditingValue(event.target.value)}
+                          onBlur={() => commitWsRename(workspace.id)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              commitWsRename(workspace.id);
+                            } else if (event.key === 'Escape') {
+                              event.preventDefault();
+                              setWsEditingId(null);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="fb-sidebar__row-main"
+                            title={workspace.paths.join('\n')}
+                            onClick={() => useFilesWindowStore.getState().openWorkspace(workspace.id)}
+                            onDoubleClick={() => {
+                              setWsEditingId(workspace.id);
+                              setWsEditingValue(workspace.name);
+                            }}
+                          >
+                            <Layers size={14} className="fb-sidebar__icon" />
+                            <span>{workspace.name}</span>
+                            {startupWorkspaceId === workspace.id && (
+                              <Pin
+                                size={11}
+                                className="fb-sidebar__ws-pin"
+                                aria-label={t('sidebar.startupWorkspace')}
+                              />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className="fb-iconbtn fb-sidebar__h-btn"
+                            title={t('sidebar.removeWorkspace')}
+                            aria-label={t('sidebar.removeWorkspace')}
+                            onClick={() => useFilesWindowStore.getState().removeWorkspace(workspace.id)}
+                          >
+                            <X size={12} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem
+                      onSelect={() => {
+                        setWsEditingId(workspace.id);
+                        setWsEditingValue(workspace.name);
+                      }}
+                    >
+                      {t('sidebar.renameWorkspace')}
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      onSelect={() => {
+                        const paths = collectCurrentPaths();
+                        if (paths.length > 0) {
+                          useFilesWindowStore.getState().updateWorkspace(workspace.id, { paths });
+                        }
+                      }}
+                    >
+                      {t('sidebar.updateWorkspace')}
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem
+                      onSelect={() =>
+                        useFilesWindowStore
+                          .getState()
+                          .setStartupWorkspace(startupWorkspaceId === workspace.id ? null : workspace.id)
+                      }
+                    >
+                      {startupWorkspaceId === workspace.id
+                        ? t('sidebar.cancelStartupWorkspace')
+                        : t('sidebar.startupWorkspace')}
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem
+                      onSelect={() => useFilesWindowStore.getState().removeWorkspace(workspace.id)}
+                    >
+                      {t('sidebar.removeWorkspace')}
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
+              );
+            })
+          )}
         </div>
 
         <h3>

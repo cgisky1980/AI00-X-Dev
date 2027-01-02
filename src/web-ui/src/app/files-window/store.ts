@@ -10,6 +10,7 @@ import type {
   Side,
   TabState,
   UndoEntry,
+  Workspace,
 } from './types';
 
 export const STORAGE_KEYS = {
@@ -19,6 +20,8 @@ export const STORAGE_KEYS = {
   closedTabs: 'ai00x.filesWindow.closedTabs',
   favorites: 'ai00x.filesWindow.favorites',
   recent: 'ai00x.filesWindow.recent',
+  workspaces: 'ai00x.filesWindow.workspaces',
+  startupWorkspace: 'ai00x.filesWindow.startupWorkspace',
 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +60,8 @@ export interface FilesWindowState {
   folderPrefs: Record<string, FolderPrefs>;
   favorites: Favorite[];
   recent: string[];
+  workspaces: Workspace[];
+  startupWorkspaceId: string | null;
   clipboard: ClipboardState;
   ops: OpProgress[];
   undoStack: UndoEntry[];
@@ -83,6 +88,11 @@ export interface FilesWindowState {
   removeFavorite: (path: string) => void;
   updateFavorite: (path: string, patch: Partial<Favorite>) => void;
   reorderFavorites: (fromPath: string, toPath: string) => void;
+  saveWorkspaceFromTabs: (name: string) => string | null;
+  openWorkspace: (id: string) => void;
+  updateWorkspace: (id: string, patch: Partial<Pick<Workspace, 'name' | 'paths'>>) => void;
+  removeWorkspace: (id: string) => void;
+  setStartupWorkspace: (id: string | null) => void;
   setClipboard: (paths: string[], cut: boolean) => void;
   clearClipboard: () => void;
   pushOp: (op: OpProgress) => void;
@@ -158,6 +168,8 @@ function loadInitialState(): {
   folderPrefs: Record<string, FolderPrefs>;
   favorites: Favorite[];
   recent: string[];
+  workspaces: Workspace[];
+  startupWorkspaceId: string | null;
 } {
   const savedSettings = readJson<Partial<Settings>>(STORAGE_KEYS.settings, {});
   const settings: Settings = {
@@ -169,6 +181,14 @@ function loadInitialState(): {
   const favorites = readJson<Favorite[]>(STORAGE_KEYS.favorites, []);
   const recent = readJson<string[]>(STORAGE_KEYS.recent, []);
   const closedTabs = readJson<TabState[]>(STORAGE_KEYS.closedTabs, []);
+  const workspaces = readJson<Workspace[]>(STORAGE_KEYS.workspaces, []).filter(
+    (item) =>
+      item &&
+      typeof item.id === 'string' &&
+      typeof item.name === 'string' &&
+      Array.isArray(item.paths)
+  );
+  const startupWorkspaceId = readJson<string | null>(STORAGE_KEYS.startupWorkspace, null);
   const session = readJson<SessionSnapshot | null>(STORAGE_KEYS.session, null);
   if (session && Array.isArray(session.tabs) && session.tabs.length > 0) {
     const tabs = session.tabs.filter((tab) => tab && typeof tab.path === 'string');
@@ -185,6 +205,8 @@ function loadInitialState(): {
         folderPrefs,
         favorites,
         recent,
+        workspaces,
+        startupWorkspaceId,
       };
     }
   }
@@ -199,6 +221,8 @@ function loadInitialState(): {
     folderPrefs,
     favorites,
     recent,
+    workspaces,
+    startupWorkspaceId,
   };
 }
 
@@ -228,6 +252,8 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   folderPrefs: initial.folderPrefs,
   favorites: initial.favorites,
   recent: initial.recent,
+  workspaces: initial.workspaces,
+  startupWorkspaceId: initial.startupWorkspaceId,
   clipboard: { paths: [], cut: false },
   ops: [],
   undoStack: [],
@@ -557,6 +583,76 @@ export const useFilesWindowStore = create<FilesWindowState>()((set, get) => ({
   openDialog: (dialog) => set({ dialog }),
 
   closeDialog: () => set({ dialog: null }),
+
+  saveWorkspaceFromTabs: (name) => {
+    const state = get();
+    const ordered = [state.leftId, state.rightId, ...state.tabs.map((tab) => tab.id)].filter(
+      (id): id is string => Boolean(id)
+    );
+    const seen = new Set<string>();
+    const paths: string[] = [];
+    for (const id of ordered) {
+      const tab = state.tabs.find((item) => item.id === id);
+      if (!tab || !tab.path || seen.has(tab.path)) continue;
+      seen.add(tab.path);
+      paths.push(tab.path);
+    }
+    if (paths.length === 0) return null;
+    const workspace: Workspace = {
+      id: `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: name.trim() || `${state.workspaces.length + 1}`,
+      paths,
+      createdAt: Date.now(),
+    };
+    const workspaces = [...state.workspaces, workspace];
+    writeJson(STORAGE_KEYS.workspaces, workspaces);
+    set({ workspaces });
+    return workspace.id;
+  },
+
+  openWorkspace: (id) => {
+    const state = get();
+    const workspace = state.workspaces.find((item) => item.id === id);
+    if (!workspace) return;
+    const paths = workspace.paths.filter((path) => typeof path === 'string');
+    if (paths.length === 0) return;
+    const tabs = paths.map((path) => createTab(path));
+    const leftId = tabs[0].id;
+    const rightId = tabs.length > 1 ? tabs[1].id : null;
+    const recent = paths.reduce((acc, path) => pushRecent(acc, path), state.recent);
+    writeJson(STORAGE_KEYS.recent, recent);
+    set({ tabs, leftId, rightId, activeSide: 'left', recent });
+    saveSession(get());
+  },
+
+  updateWorkspace: (id, patch) => {
+    const state = get();
+    const workspaces = state.workspaces.map((item) =>
+      item.id === id
+        ? {
+            ...item,
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.paths !== undefined ? { paths: patch.paths } : {}),
+          }
+        : item
+    );
+    writeJson(STORAGE_KEYS.workspaces, workspaces);
+    set({ workspaces });
+  },
+
+  removeWorkspace: (id) => {
+    const state = get();
+    const workspaces = state.workspaces.filter((item) => item.id !== id);
+    writeJson(STORAGE_KEYS.workspaces, workspaces);
+    const startupWorkspaceId = state.startupWorkspaceId === id ? null : state.startupWorkspaceId;
+    writeJson(STORAGE_KEYS.startupWorkspace, startupWorkspaceId);
+    set({ workspaces, startupWorkspaceId });
+  },
+
+  setStartupWorkspace: (id) => {
+    writeJson(STORAGE_KEYS.startupWorkspace, id);
+    set({ startupWorkspaceId: id });
+  },
 
   bumpRefresh: () => set((state) => ({ refreshTick: state.refreshTick + 1 })),
 }));
