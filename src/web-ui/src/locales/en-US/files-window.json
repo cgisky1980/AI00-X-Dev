@@ -73,8 +73,10 @@
       "details": "Details",
       "list": "List",
       "icons": "Icons",
-      "large": "Large icons"
+      "large": "Large icons",
+      "photos": "Photos"
     },
+    "addToChat": "Add to chat",
     "sort": "Sort",
     "sortBy": {
       "name": "Name",
@@ -147,6 +149,7 @@
   "empty": {
     "folder": "This folder is empty",
     "filter": "No matching items",
+    "noPhotos": "No pictures in this folder",
     "loading": "Loading…",
     "noSelection": "Select a file to preview",
     "previewHint": "Press Space for Quick Look",
@@ -257,6 +260,7 @@
   "toast": {
     "exists": "An item with that name already exists",
     "existsSuggestion": "An item with that name exists. Rename to “{{name}}”?",
+    "addedToChat": "Added to chat context ({{count}} items)",
     "created": "Created",
     "renamed": "Renamed",
     "deleted": "Deleted",
@@ -324,6 +328,8 @@
     "swapPanes": "Swap panes",
     "syncPanes": "Synchronized browsing",
     "comparePanes": "Compare folders",
-    "renameTab": "Rename tab"
+    "renameTab": "Rename tab",
+    "addToChat": "Add to chat",
+    "viewPhotos": "Photos view"
   }
 }

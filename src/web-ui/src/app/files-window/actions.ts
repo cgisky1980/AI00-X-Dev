@@ -1,6 +1,7 @@
 import { confirmDialog, toast, toastError, toastSuccess, toastWarning } from '@/component-library';
 import { i18nService } from '@/infrastructure/i18n';
 import { workspaceAPI } from '@/infrastructure/api';
+import { publishWindowMessage, queueWindowIntent } from '@/infrastructure/windows/windowBus';
 import { openDesktopFile } from '@ai00-x/shared';
 import { basename, dirname, fbApi, isArchiveName, joinPath } from './api';
 import { getActivePaneApi, getActiveSide, getPaneApi } from './paneRegistry';
@@ -519,6 +520,25 @@ export function openDefaultSelection(): void {
   const file = targets.find((entry) => !entry.isDirectory);
   if (!file) return;
   void openWithDefault(file.path);
+}
+
+/** AI 原生入口：把选中的文件/文件夹加入工作台对话上下文。 */
+export async function addSelectionToChat(): Promise<void> {
+  const targets = paneTargetEntries();
+  if (targets.length === 0) return;
+  const items = targets.map((entry) => ({
+    path: entry.path,
+    name: entry.name,
+    isDirectory: entry.isDirectory,
+  }));
+  queueWindowIntent('workbench:add-context', { items }, 120_000);
+  publishWindowMessage('workbench:add-context', { items });
+  try {
+    await fbApi.openWorkbenchWindow();
+    toastSuccess(tr('toast.addedToChat', { count: items.length }));
+  } catch (error) {
+    toastError(tr('toast.opFailed', { message: errorMessage(error) }));
+  }
 }
 
 export function openSelectionInNewTab(): void {

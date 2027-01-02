@@ -73,8 +73,10 @@
       "details": "详细信息",
       "list": "列表",
       "icons": "图标",
-      "large": "大图标"
+      "large": "大图标",
+      "photos": "照片"
     },
+    "addToChat": "添加到对话",
     "sort": "排序",
     "sortBy": {
       "name": "名称",
@@ -147,6 +149,7 @@
   "empty": {
     "folder": "文件夹为空",
     "filter": "没有匹配项",
+    "noPhotos": "此文件夹中没有图片",
     "loading": "正在读取…",
     "noSelection": "选择文件查看预览",
     "previewHint": "按空格快速查看",
@@ -257,6 +260,7 @@
   "toast": {
     "exists": "目标已存在同名项目",
     "existsSuggestion": "目标已存在同名项目，是否改名为「{{name}}」？",
+    "addedToChat": "已添加到对话上下文（{{count}} 项）",
     "created": "已创建",
     "renamed": "已重命名",
     "deleted": "已删除",
@@ -324,6 +328,8 @@
     "swapPanes": "交换双栏",
     "syncPanes": "同步浏览",
     "comparePanes": "比较文件夹",
-    "renameTab": "重命名标签页"
+    "renameTab": "重命名标签页",
+    "addToChat": "添加到对话",
+    "viewPhotos": "照片视图"
   }
 }

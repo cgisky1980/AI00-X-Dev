@@ -52,6 +52,7 @@ import { useSettingsStore } from './scenes/settings/settingsStore';
 import { initTodoWindowSync } from '@/tools/todo/sync/todoWindowSync';
 import { useTodoStore } from '@/tools/todo/store/todoStore';
 import { NotificationContainer } from '@/shared/notification-system';
+import { addFileMentionToChat } from '@/shared/utils/chatContext';
 import './WorkbenchWindowApp.scss';
 
 /** 窄窗口断点：低于它 AI 区以浮层形式出现（与样式表保持一致）。 */
@@ -137,6 +138,29 @@ const WorkbenchWindowApp: React.FC = () => {
   }, [applyExternalSession]);
 
   const exitExternalSession = useCallback((): void => setExternalSession(null), []);
+
+  // 文件管理器 → 工作台：把选中文件/文件夹加入对话上下文（双时序：pending + 广播）。
+  useEffect(() => {
+    interface AddContextIntent {
+      items?: { path: string; name: string; isDirectory: boolean }[];
+    }
+    const apply = (intent: AddContextIntent | undefined): void => {
+      const items = intent?.items ?? [];
+      if (items.length === 0) return;
+      setChatVisible(true);
+      writeFlag(CHAT_KEY, true);
+      for (const item of items) {
+        addFileMentionToChat({ path: item.path, name: item.name, isDirectory: item.isDirectory });
+      }
+    };
+    const pending = takePendingIntents<AddContextIntent>('workbench:add-context');
+    if (pending[0]) apply(pending[0]);
+    return subscribeWindowMessage((message) => {
+      if (message.type !== 'workbench:add-context') return;
+      apply(message.payload as AddContextIntent | undefined);
+      takePendingIntents<AddContextIntent>('workbench:add-context');
+    });
+  }, []);
 
   /**
    * 「需要你」通知的入口（overlay → 本窗口）：切到任务场景并定位到那张卡。

@@ -901,11 +901,20 @@
 }
 
 .fb-view__scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
   border-radius: var(--size-radius-base);
   outline: none;
+}
+
+.fb-marquee {
+  position: absolute;
+  z-index: 1;
+  border: thin solid var(--color-accent-500);
+  background: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+  pointer-events: none;
 }
 
 .fb-view__empty {

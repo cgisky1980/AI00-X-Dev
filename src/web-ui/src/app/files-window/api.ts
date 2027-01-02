@@ -84,6 +84,7 @@ export const fbApi = {
   prefSet: (key: string, value: string) => invoke<void>('pref_set', { key, value }),
   prefRemove: (key: string) => invoke<void>('pref_remove', { key }),
   openPath: (path: string) => invoke<void>('quicklook_open_path', { path }),
+  openWorkbenchWindow: () => invoke<void>('open_app_window', { id: 'workbench' }),
   probe: (path: string) => invoke<QuickLookProbe>('quicklook_probe', { path }),
   shellMenu: (path: string) => invoke<void>('file_context_menu', { path }),
   emitQuickLook: (path: string) => emit('desktop://quicklook-open', { path }),

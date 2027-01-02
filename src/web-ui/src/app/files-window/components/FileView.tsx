@@ -45,6 +45,7 @@ interface FileViewProps {
   onStartDrag: (entry: FbEntry, event: React.DragEvent) => void;
   onDropOn: (targetDir: string, mode: 'copy' | 'move') => void;
   onCursorMove: (entry: FbEntry, modifiers: { shift: boolean; ctrl: boolean }) => void;
+  onMarqueeSelect: (paths: string[], additive: boolean) => void;
   onFocusPane: () => void;
 }
 
@@ -203,6 +204,7 @@ export function FileView({
   onStartDrag,
   onDropOn,
   onCursorMove,
+  onMarqueeSelect,
   onFocusPane,
 }: FileViewProps) {
   const { t } = useI18n('files-window');
@@ -210,8 +212,12 @@ export function FileView({
   const [width, setWidth] = useState(0);
   const [resizing, setResizing] = useState<{ key: ColumnKey; width: number } | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const isGrid = view === 'icons' || view === 'large';
-  const large = view === 'large';
+  const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(
+    null
+  );
+  const typeBufferRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
+  const isGrid = view === 'icons' || view === 'large' || view === 'photos';
+  const large = view === 'large' || view === 'photos';
 
   useEffect(() => {
     setCollapsedGroups(new Set());
@@ -403,6 +409,24 @@ export function FileView({
       const current = cursorIndex >= 0 ? cursorIndex : 0;
       const shift = event.shiftKey;
       const ctrl = event.ctrlKey || event.metaKey;
+      if (!ctrl && !event.altKey && !event.metaKey && event.key.length === 1 && event.key !== ' ') {
+        // 类型跳转：输入字母/数字定位到下一个以该前缀开头的项目
+        const now = Date.now();
+        if (now - typeBufferRef.current.at > 700) typeBufferRef.current.text = '';
+        typeBufferRef.current.text += event.key.toLowerCase();
+        typeBufferRef.current.at = now;
+        const query = typeBufferRef.current.text;
+        const startIndex = cursorIndex >= 0 ? cursorIndex + 1 : 0;
+        const ordered = [...entries.slice(startIndex), ...entries.slice(0, startIndex)];
+        const match = ordered.find((entry) => entry.name.toLowerCase().startsWith(query));
+        if (match) {
+          event.preventDefault();
+          event.stopPropagation();
+          const index = entries.findIndex((entry) => entry.path === match.path);
+          moveCursor(index, false, false);
+        }
+        return;
+      }
       let next: number | null = null;
       const pageSize = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 400) / (isGrid ? tileHeight : ROW_HEIGHT)));
       switch (event.key) {
@@ -562,8 +586,55 @@ export function FileView({
         onKeyDown={handleKeyDown}
         onFocus={onFocusPane}
         onContextMenu={handleScrollContextMenu}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) onClearSelection();
+        onMouseDown={(event) => {
+          if (event.button !== 0) return;
+          const target = event.target as Element;
+          if (target.closest('[data-fb-path]')) return;
+          const container = scrollRef.current;
+          if (!container) return;
+          const rect = container.getBoundingClientRect();
+          const startX = event.clientX;
+          const startY = event.clientY;
+          let latest = { left: 0, top: 0, width: 0, height: 0 };
+          let moved = false;
+          const onMove = (moveEvent: MouseEvent) => {
+            const left = Math.min(startX, moveEvent.clientX);
+            const top = Math.min(startY, moveEvent.clientY);
+            const width = Math.abs(moveEvent.clientX - startX);
+            const height = Math.abs(moveEvent.clientY - startY);
+            if (width > 3 || height > 3) moved = true;
+            latest = {
+              left: left - rect.left + container.scrollLeft,
+              top: top - rect.top + container.scrollTop,
+              width,
+              height,
+            };
+            setMarquee(latest);
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            setMarquee(null);
+            if (!moved) {
+              onClearSelection();
+              return;
+            }
+            const boxLeft = rect.left + latest.left - container.scrollLeft;
+            const boxTop = rect.top + latest.top - container.scrollTop;
+            const boxRight = boxLeft + latest.width;
+            const boxBottom = boxTop + latest.height;
+            const paths: string[] = [];
+            container.querySelectorAll('[data-fb-path]').forEach((element) => {
+              const box = element.getBoundingClientRect();
+              if (box.left < boxRight && box.right > boxLeft && box.top < boxBottom && box.bottom > boxTop) {
+                const path = element.getAttribute('data-fb-path');
+                if (path) paths.push(path);
+              }
+            });
+            onMarqueeSelect(paths, event.ctrlKey || event.metaKey);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
         }}
       >
         {entries.length === 0 ? (
@@ -655,6 +726,17 @@ export function FileView({
               );
             })}
           </div>
+        )}
+        {marquee && (
+          <div
+            className="fb-marquee"
+            style={{
+              left: marquee.left,
+              top: marquee.top,
+              width: marquee.width,
+              height: marquee.height,
+            }}
+          />
         )}
       </div>
     </div>

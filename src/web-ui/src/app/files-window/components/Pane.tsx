@@ -22,6 +22,7 @@ import {
   FolderPlus,
   GitCompare,
   Grid3X3,
+  Image as ImageIcon,
   LayoutGrid,
   List,
   PanelRight,
@@ -37,7 +38,7 @@ import { getInternalDrag, setInternalDrag } from '../dragState';
 import { registerPaneApi } from '../paneRegistry';
 import { useFilesWindowStore } from '../store';
 import { ALL_COLUMNS } from '../columns';
-import { fbApi } from '../api';
+import { fbApi, isImageName } from '../api';
 import type { ColumnKey, FbEntry, Side, SortKey, SortOrder, TabState, ViewMode } from '../types';
 import { useDirectory } from '../useDirectory';
 import { FileView } from './FileView';
@@ -60,6 +61,7 @@ const VIEW_OPTIONS: { id: ViewMode; icon: typeof List; labelKey: string }[] = [
   { id: 'list', icon: ArrowDownUp, labelKey: 'toolbar.views.list' },
   { id: 'icons', icon: Grid3X3, labelKey: 'toolbar.views.icons' },
   { id: 'large', icon: LayoutGrid, labelKey: 'toolbar.views.large' },
+  { id: 'photos', icon: ImageIcon, labelKey: 'toolbar.views.photos' },
 ];
 
 const SORT_OPTIONS: { key: SortKey; labelKey: string }[] = [
@@ -150,7 +152,10 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
 
   const filteredEntries = useMemo(() => {
     const term = filter.trim().toLowerCase();
-    let result = directory.entries;
+    let result =
+      view === 'photos'
+        ? directory.entries.filter((entry) => !entry.isDirectory && isImageName(entry.name))
+        : directory.entries;
     if (term) {
       result = result.filter((entry) => entry.name.toLowerCase().includes(term));
     }
@@ -158,7 +163,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
       result = result.filter((entry) => compareOf(entry) !== 'same');
     }
     return result;
-  }, [compareEnabled, compareOf, diffOnly, directory.entries, filter]);
+  }, [compareEnabled, compareOf, diffOnly, directory.entries, filter, view]);
 
   useEffect(() => {
     setFilter('');
@@ -254,6 +259,23 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
     setCursorPath(null);
     setAnchorPath(null);
   }, []);
+
+  const handleMarqueeSelect = useCallback(
+    (paths: string[], additive: boolean) => {
+      if (paths.length === 0) {
+        if (!additive) handleClearSelection();
+        return;
+      }
+      setSelection((previous) => {
+        const next = additive ? new Set(previous) : new Set<string>();
+        paths.forEach((path) => next.add(path));
+        return next;
+      });
+      setCursorPath(paths[0]);
+      setAnchorPath(paths[0]);
+    },
+    [handleClearSelection]
+  );
 
   const selectAll = useCallback(() => {
     setSelection(new Set(filteredEntries.map((entry) => entry.path)));
@@ -759,7 +781,11 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
                 <div className="fb-pane__state">{t('empty.loading')}</div>
               ) : filteredEntries.length === 0 ? (
                 <div className="fb-pane__state">
-                  {filter ? t('empty.filter') : t('empty.folder')}
+                  {view === 'photos' && directory.entries.length > 0
+                    ? t('empty.noPhotos')
+                    : filter
+                      ? t('empty.filter')
+                      : t('empty.folder')}
                 </div>
               ) : (
                 <FileView
@@ -792,6 +818,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
                   onStartDrag={handleStartDrag}
                   onDropOn={handleDropOn}
                   onCursorMove={handleCursorMove}
+                  onMarqueeSelect={handleMarqueeSelect}
                   onFocusPane={focusPane}
                 />
               )}
