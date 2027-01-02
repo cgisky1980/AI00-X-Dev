@@ -93,6 +93,8 @@ export const COMMANDS: CommandDef[] = [
   { id: 'viewPhotos', titleKey: 'commands.viewPhotos', defaultKeys: ['Ctrl+Shift+9'], run: () => actions.setActiveView('photos') },
   { id: 'viewColumns', titleKey: 'commands.viewColumns', defaultKeys: ['Ctrl+Shift+7'], run: () => actions.setActiveView('columns') },
   { id: 'globalSearch', titleKey: 'commands.globalSearch', defaultKeys: ['Ctrl+K'], run: () => actions.openGlobalSearch() },
+  { id: 'cycleRegionNext', titleKey: 'commands.cycleRegionNext', defaultKeys: ['F6'], run: () => actions.cycleRegion(1) },
+  { id: 'cycleRegionPrev', titleKey: 'commands.cycleRegionPrev', defaultKeys: ['Shift+F6'], run: () => actions.cycleRegion(-1) },
 ];
 
 const commandMap = new Map<string, CommandDef>(COMMANDS.map((command) => [command.id, command]));

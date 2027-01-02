@@ -41,7 +41,7 @@ export function StatusBar({ total, entries, selectedEntries, gitBranch }: Status
   };
 
   return (
-    <footer className="fb-statusbar">
+    <footer className="fb-statusbar" role="status" data-fb-region="statusbar" tabIndex={-1}>
       <span className="fb-statusbar__item">{t('status.items', { count: total || entries.length })}</span>
       {gitBranch && (
         <>

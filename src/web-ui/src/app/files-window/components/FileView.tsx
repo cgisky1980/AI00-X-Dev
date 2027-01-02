@@ -448,6 +448,14 @@ export function FileView({
       const current = cursorIndex >= 0 ? cursorIndex : 0;
       const shift = event.shiftKey;
       const ctrl = event.ctrlKey || event.metaKey;
+      if (event.key === ' ' && ctrl) {
+        // Ctrl+Space：切换当前光标项的选中状态（资源管理器习惯）
+        event.preventDefault();
+        event.stopPropagation();
+        const entry = entries[cursorIndex] ?? entries[0];
+        if (entry) onSelect(entry, { ctrl: true, shift: false });
+        return;
+      }
       if (!ctrl && !event.altKey && !event.metaKey && event.key.length === 1 && event.key !== ' ') {
         // 类型跳转：输入字母/数字定位到下一个以该前缀开头的项目
         const now = Date.now();
@@ -517,7 +525,7 @@ export function FileView({
       const clamped = Math.min(Math.max(next, 0), entries.length - 1);
       moveCursor(clamped, shift, ctrl);
     },
-    [columns, cursorIndex, entries, horizontalList, isGrid, moveCursor, onOpen, rowsPerColumn, tileHeight]
+    [columns, cursorIndex, entries, horizontalList, isGrid, moveCursor, onOpen, onSelect, rowsPerColumn, tileHeight]
   );
 
   const handleScrollContextMenu = (event: React.MouseEvent) => {
@@ -659,6 +667,8 @@ export function FileView({
         className="fb-view__scroll"
         role="listbox"
         aria-multiselectable="true"
+        aria-label={t('a11y.fileList')}
+        data-fb-region-focus
         tabIndex={0}
         onKeyDown={handleKeyDown}
         onFocus={onFocusPane}

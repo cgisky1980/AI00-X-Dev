@@ -866,7 +866,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
           focusRef={addressFocusRef}
         />
 
-        <div className="fb-toolbar">
+        <div className="fb-toolbar" role="toolbar" aria-label={t('a11y.toolbar')} data-fb-region="toolbar">
           <button
             type="button"
             className="fb-iconbtn"
@@ -1159,7 +1159,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
               void actions.startTransfer(event.ctrlKey ? 'copy' : 'move', drag.paths, path);
             }}
           >
-            <div className="fb-pane__main">
+            <div className="fb-pane__main" data-fb-region="files">
               {directory.error ? (
                 <div className="fb-pane__state fb-pane__state--error" role="alert">
                   <p>{t('toast.loadFailed', { message: directory.error })}</p>

@@ -189,7 +189,7 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
 
   if (!entry) {
     return (
-      <aside className="fb-preview">
+      <aside className="fb-preview" aria-label={t('a11y.preview')} data-fb-region="preview" tabIndex={-1}>
         <div className="fb-preview__head">
           <Folder size={34} className="fb-preview__icon" />
           <strong title={panePath}>{basename(panePath) || t('pathBar.empty')}</strong>
@@ -219,7 +219,7 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
   const isText = !entry.isDirectory && isTextLike(entry);
 
   return (
-    <aside className="fb-preview">
+    <aside className="fb-preview" aria-label={t('a11y.preview')} data-fb-region="preview" tabIndex={-1}>
       <div className={`fb-preview__stage${isDocument ? ' fb-preview__stage--document' : ''}`}>
         {entry.isDirectory ? (
           <Folder size={56} className="fb-preview__icon" />

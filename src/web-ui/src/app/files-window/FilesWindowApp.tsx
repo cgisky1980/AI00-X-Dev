@@ -171,14 +171,21 @@ export default function FilesWindowApp() {
   // 全局快捷键（命令表驱动）
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      const state = useFilesWindowStore.getState();
+      if (state.dialog) return;
+      const command = matchCommand(event);
+      // 区域切换（F6 / Shift+F6）在输入框与按钮上也生效
+      if (command && (command.id === 'cycleRegionNext' || command.id === 'cycleRegionPrev')) {
+        event.preventDefault();
+        event.stopPropagation();
+        void Promise.resolve(command.run()).catch(() => {});
+        return;
+      }
       if (isEditableTarget(event.target)) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('button, a, [role="menu"], [role="menuitem"], [role="dialog"], [role="alertdialog"]')) {
         return;
       }
-      const state = useFilesWindowStore.getState();
-      if (state.dialog) return;
-      const command = matchCommand(event);
       if (!command) return;
       event.preventDefault();
       event.stopPropagation();

@@ -194,7 +194,7 @@ export function PathBar({
   );
 
   return (
-    <div className="fb-pathbar">
+    <div className="fb-pathbar" data-fb-region="pathbar">
       <div className="fb-pathbar__nav">
         <button
           type="button"

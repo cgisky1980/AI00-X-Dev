@@ -730,6 +730,36 @@ export function openRecycleBinPage(): void {
   navigateActive(RECYCLE_PATH);
 }
 
+function focusRegion(region: HTMLElement): void {
+  const explicit = region.querySelector<HTMLElement>('[data-fb-region-focus]');
+  if (explicit) {
+    explicit.focus();
+    return;
+  }
+  const focusable = region.querySelector<HTMLElement>(
+    'input:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+  );
+  if (focusable) {
+    focusable.focus();
+    return;
+  }
+  if (!region.hasAttribute('tabindex')) region.setAttribute('tabindex', '-1');
+  region.focus();
+}
+
+/** F6 / Shift+F6：在侧栏、路径栏、工具栏、文件列表、预览、状态栏之间循环焦点。 */
+export function cycleRegion(delta: number): void {
+  const regions = Array.from(document.querySelectorAll<HTMLElement>('[data-fb-region]')).filter(
+    (element) => element.getClientRects().length > 0
+  );
+  if (regions.length === 0) return;
+  const active = document.activeElement;
+  const current = active instanceof Element ? active.closest('[data-fb-region]') : null;
+  const currentIndex = current ? regions.indexOf(current as HTMLElement) : -1;
+  const nextIndex = (currentIndex + delta + regions.length) % regions.length;
+  focusRegion(regions[nextIndex]);
+}
+
 export function selectOtherPanePath(): string | undefined {
   const side = otherSide();
   return getPaneApi(side)?.getPath();

@@ -382,7 +382,14 @@
     "viewPhotos": "Photos view",
     "searchRecursive": "Search current folder recursively",
     "viewColumns": "Columns view",
-    "globalSearch": "Global search (system index)"
+    "globalSearch": "Global search (system index)",
+    "cycleRegionNext": "Focus next region",
+    "cycleRegionPrev": "Focus previous region"
+  },
+  "a11y": {
+    "toolbar": "Toolbar",
+    "fileList": "File list",
+    "preview": "Preview pane"
   },
   "globalSearch": {
     "title": "Global search",

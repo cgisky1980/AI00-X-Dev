@@ -277,7 +277,7 @@ export function Sidebar() {
 
   if (collapsed) {
     return (
-      <nav className="fb-sidebar fb-sidebar--rail" aria-label={t('title')}>
+      <nav className="fb-sidebar fb-sidebar--rail" aria-label={t('title')} data-fb-region="sidebar">
         <button
           type="button"
           className="fb-iconbtn"
@@ -357,7 +357,7 @@ export function Sidebar() {
   }
 
   return (
-    <nav className="fb-sidebar" aria-label={t('title')}>
+    <nav className="fb-sidebar" aria-label={t('title')} data-fb-region="sidebar">
       <div className="fb-sidebar__top">
         <div className="fb-sidebar__actions">
           <button

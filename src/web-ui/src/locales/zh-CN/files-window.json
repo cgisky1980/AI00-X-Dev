@@ -382,7 +382,14 @@
     "viewPhotos": "照片视图",
     "searchRecursive": "递归搜索当前文件夹",
     "viewColumns": "分栏视图",
-    "globalSearch": "全局搜索（系统索引）"
+    "globalSearch": "全局搜索（系统索引）",
+    "cycleRegionNext": "焦点切换到下一区域",
+    "cycleRegionPrev": "焦点切换到上一区域"
+  },
+  "a11y": {
+    "toolbar": "工具栏",
+    "fileList": "文件列表",
+    "preview": "预览面板"
   },
   "globalSearch": {
     "title": "全局搜索",
