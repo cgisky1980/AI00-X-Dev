@@ -587,14 +587,14 @@ export function toggleSplit(): void {
 }
 
 export function newTabHere(): void {
-  const pane = getActivePaneApi();
-  if (!pane) return;
   const store = useFilesWindowStore.getState();
+  const pane = getActivePaneApi();
+  const target = store.settings.newTabOpensHome ? '' : (pane?.getPath() ?? '');
   if (store.rightId && store.activeSide === 'right') {
-    store.addTab(pane.getPath(), { split: true });
+    store.addTab(target, { split: true });
     return;
   }
-  store.addTab(pane.getPath());
+  store.addTab(target);
 }
 
 export function closeActiveTab(): void {

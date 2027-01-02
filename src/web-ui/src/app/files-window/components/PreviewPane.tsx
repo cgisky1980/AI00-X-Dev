@@ -10,6 +10,7 @@ import {
   FileText,
   Folder,
   Image as ImageIcon,
+  Maximize2,
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import {
@@ -226,7 +227,21 @@ export function PreviewPane({ entry, panePath, folderCounts }: PreviewPaneProps)
         ) : isImage ? (
           <img className="fb-preview__image" src={src} alt={entry.name} draggable={false} />
         ) : isVideo ? (
-          <video className="fb-preview__video" src={src} controls preload="metadata" />
+          <div className="fb-preview__video-wrap">
+            <video className="fb-preview__video" src={src} controls preload="metadata" />
+            <button
+              type="button"
+              className="fb-iconbtn fb-preview__fullscreen"
+              title={t('preview.fullscreen')}
+              aria-label={t('preview.fullscreen')}
+              onClick={(event) => {
+                const video = event.currentTarget.parentElement?.querySelector('video');
+                void video?.requestFullscreen?.().catch(() => {});
+              }}
+            >
+              <Maximize2 size={14} />
+            </button>
+          </div>
         ) : isAudio ? (
           <div className="fb-preview__audio">
             <FileText size={40} className="fb-preview__icon" />

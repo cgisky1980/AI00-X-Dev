@@ -167,6 +167,7 @@
     "dimensions": "Dimensions",
     "path": "Location",
     "archiveHint": "Press Space to browse this archive in Quick Look",
+    "fullscreen": "Play fullscreen",
     "loading": "Preparing preview…"
   },
   "archive": {
@@ -295,6 +296,7 @@
       "showExtensions": "Show file extensions",
       "showThumbnails": "Show thumbnails",
       "showTree": "Show folder tree in sidebar",
+      "newTabOpensHome": "New tabs open Home (otherwise current folder)",
       "showGitStatus": "Show Git status markers",
       "confirmPermanentDelete": "Confirm before permanent delete",
       "confirmDelete": "Confirm before moving to Recycle Bin",

@@ -167,6 +167,7 @@
     "dimensions": "尺寸",
     "path": "位置",
     "archiveHint": "按空格打开快速查看以浏览压缩包内容",
+    "fullscreen": "全屏播放",
     "loading": "正在生成预览…"
   },
   "archive": {
@@ -295,6 +296,7 @@
       "showExtensions": "显示文件扩展名",
       "showThumbnails": "显示缩略图",
       "showTree": "侧栏显示文件夹树",
+      "newTabOpensHome": "新标签页打开主页（否则沿用当前文件夹）",
       "showGitStatus": "显示 Git 状态标记",
       "confirmPermanentDelete": "永久删除前确认",
       "confirmDelete": "删除到回收站前确认",

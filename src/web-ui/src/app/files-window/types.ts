@@ -63,6 +63,7 @@ export interface Settings {
   syncPanes: boolean;
   comparePanes: boolean;
   showGitStatus: boolean;
+  newTabOpensHome: boolean;
   shortcuts: Record<string, string[]>;
 }
 
