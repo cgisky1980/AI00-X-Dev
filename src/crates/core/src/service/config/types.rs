@@ -589,19 +589,11 @@ impl Default for TtsEngineConfig {
 }
 
 /// ASR 引擎配置（顶层字段，始终序列化，保证 `set_config("asr.engine")` 路径存在）。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AsrEngineConfig {
     /// ""（默认，自动：优先 TinyASR，旧安装仅 Qwen 模型时用 Qwen）/ "tinyasr"（CPU 端侧）/ "qwen"（可选 Qwen3-ASR）。
     pub engine: String,
-}
-
-impl Default for AsrEngineConfig {
-    fn default() -> Self {
-        Self {
-            engine: String::new(),
-        }
-    }
 }
 
 /// Global configuration structure - matches the frontend `GlobalConfig` exactly.
