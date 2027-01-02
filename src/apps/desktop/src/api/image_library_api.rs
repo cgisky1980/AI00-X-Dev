@@ -465,8 +465,8 @@ fn scan_roots(
                 Some((_, old_size, old_mtime)) if *old_size == size && *old_mtime == mtime_ms => {}
                 Some((id, _, _)) => {
                     let dims = image::image_dimensions(path).ok();
-                    let width = dims.and_then(|(w, _)| Some(i64::from(w)));
-                    let height = dims.and_then(|(_, h)| Some(i64::from(h)));
+                    let width = dims.map(|(w, _)| i64::from(w));
+                    let height = dims.map(|(_, h)| i64::from(h));
                     conn.execute(
                         "UPDATE images SET name=?1, ext=?2, size=?3, mtime_ms=?4, width=?5, height=?6, indexed_at=?7, missing=0 WHERE id=?8",
                         params![name, ext, size, mtime_ms, width, height, now_ms(), id],
@@ -478,8 +478,8 @@ fn scan_roots(
                 }
                 None => {
                     let dims = image::image_dimensions(path).ok();
-                    let width = dims.and_then(|(w, _)| Some(i64::from(w)));
-                    let height = dims.and_then(|(_, h)| Some(i64::from(h)));
+                    let width = dims.map(|(w, _)| i64::from(w));
+                    let height = dims.map(|(_, h)| i64::from(h));
                     conn.execute(
                         "INSERT INTO images(root_id, path, name, ext, size, mtime_ms, width, height, indexed_at, missing)
                          VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,0)
@@ -1223,7 +1223,7 @@ async fn run_vector_job(
             Err(_) => progress.failed += 1,
         }
         progress.processed += 1;
-        if progress.processed % 3 == 0 || progress.processed == progress.total {
+        if progress.processed.is_multiple_of(3) || progress.processed == progress.total {
             let _ = app.emit(EVENT_VECTORS, &progress);
         }
     }
@@ -1252,7 +1252,7 @@ pub async fn image_library_index_vectors(
     }
     VECTOR_CANCEL.store(false, Ordering::SeqCst);
     let pm = path_manager.inner().clone();
-    let _ = tauri::async_runtime::spawn(async move {
+    let _task = tauri::async_runtime::spawn(async move {
         let _guard = BoolGuard(&VECTOR_RUNNING);
         run_vector_job(app, pm, root_id, limit).await;
     });
