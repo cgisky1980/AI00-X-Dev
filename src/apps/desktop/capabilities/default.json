@@ -11,6 +11,7 @@
     "image",
     "music",
     "workbench",
+    "files",
     "system-manager"
   ],
   "local": true,

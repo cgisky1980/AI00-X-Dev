@@ -1,6 +1,7 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Globe,
+  FolderOpen,
   LayoutGrid,
   MessageCircle,
   MonitorSmartphone,
@@ -21,9 +22,21 @@ export const ToolsActivity: React.FC<{ placement?: 'dock' | 'plugins' | 'island'
   // Desktop pet visibility (local toggle state; migrated from MusicActivity
   // where it crowded the playback controls).
   const [underlayVisible, setUnderlayVisible] = useState(false)
+  useEffect(() => {
+    if (placement === 'plugins') return
+    void invoke<boolean>('is_underlay_open').then(setUnderlayVisible).catch(() => {})
+  }, [placement])
   const scroll = useHorizontalScroll()
 
   const actions = [
+    {
+      key: 'files',
+      icon: FolderOpen,
+      label: '文件管理器',
+      onClick: () => {
+        WindowAPI.open('files').catch(error => console.error('打开文件管理器失败', error))
+      },
+    },
     {
       key: 'browser',
       icon: Globe,

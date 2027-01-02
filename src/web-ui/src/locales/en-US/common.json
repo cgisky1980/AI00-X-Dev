@@ -715,6 +715,7 @@
       "image": "Image",
       "settings": "Settings",
       "system-manager": "System Manager",
+      "files": "Files",
       "software": "Software Manager"
     }
   },

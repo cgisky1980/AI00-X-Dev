@@ -102,6 +102,23 @@
     "injectTheme": true
   },
   {
+    "id": "files",
+    "label": "files",
+    "title": "文件管理器",
+    "page": "files",
+    "width": 1180,
+    "height": 760,
+    "minWidth": 800,
+    "minHeight": 520,
+    "resizable": true,
+    "center": true,
+    "decorations": false,
+    "transparent": false,
+    "alwaysOnTop": false,
+    "skipTaskbar": false,
+    "injectTheme": true
+  },
+  {
     "id": "system-manager",
     "label": "system-manager",
     "title": "系统管理器",

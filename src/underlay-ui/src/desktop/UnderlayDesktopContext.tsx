@@ -594,9 +594,15 @@ export function UnderlayDesktopProvider({ children }: { children: React.ReactNod
 
   const openPath = useCallback(async (path: string) => {
     try {
-      await invoke("open_path", { path })
-    } catch { }
-  }, [])
+      const item = allItems.find(entry => entry.path === path)
+      if (item && (item.is_dir || ('isDir' in item && item.isDir))) {
+        await invoke("pref_set", { key: "files.openFolder", value: path })
+        await invoke("open_app_window", { id: "files" })
+      } else {
+        await invoke("quicklook_open_path", { path })
+      }
+    } catch (error) { console.error("打开桌面项目失败", error) }
+  }, [allItems])
 
   const save = useCallback(() => {
     // No-op, auto-save via useEffect

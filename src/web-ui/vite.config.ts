@@ -169,6 +169,7 @@ export default defineConfig(({ mode, command }) => {
         workbench: path.resolve(__dirname, 'workbench.html'),
         browser: path.resolve(__dirname, 'browser.html'),
         'system-manager': path.resolve(__dirname, 'system-manager.html'),
+        files: path.resolve(__dirname, 'files.html'),
         software: path.resolve(__dirname, 'software.html'),
         design: path.resolve(__dirname, 'design.html'),
       },
