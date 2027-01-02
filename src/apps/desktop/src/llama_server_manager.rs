@@ -247,13 +247,16 @@ fn hf_repo_id_from_dir(dir: &Path) -> Option<String> {
 }
 
 /// 读取 GGUF 元数据（只读文件头，不加载权重）。
+///
+/// 走 `gguf_meta::read_llm_meta`（带缓存，跳过词表/张量表）：`GgufReader::open`
+/// 会把整段元数据（含十万级词表字符串）全部解析进内存，每次枚举模型都重读一遍，
+/// 模型在慢速外置盘上时会卡住调用方。
 fn read_gguf_meta(path: &Path) -> (String, u64) {
-    match crate::asr::gguf::GgufReader::open(path) {
-        Ok(r) => {
-            let arch = r.architecture().unwrap_or("unknown").to_string();
-            let ctx = r.meta_u32(&format!("{arch}.context_length")).unwrap_or(0) as u64;
-            (arch, ctx)
-        }
+    match crate::gguf_meta::read_llm_meta(path) {
+        Ok(meta) => (
+            meta.architecture,
+            u64::from(meta.context_length.unwrap_or(0)),
+        ),
         Err(_) => ("unknown".to_string(), 0),
     }
 }
@@ -330,8 +333,19 @@ fn build_gguf_model_info(
 }
 
 /// 枚举全部可用 GGUF 模型（去重：同一路径只出现一次，bundled 优先）。
+///
+/// 同步命令在 Tauri 里跑在主线程，而这里要扫目录 + 读 GGUF 头（模型可能在慢速
+/// 外置盘上，冷缓存时单次可阻塞数秒，直接让窗口「未响应」）。改为 async +
+/// spawn_blocking，主线程不再被磁盘 I/O 卡住。
 #[tauri::command]
-pub fn list_gguf_models() -> Vec<GgufModelInfo> {
+pub async fn list_gguf_models() -> Vec<GgufModelInfo> {
+    tokio::task::spawn_blocking(list_gguf_models_blocking)
+        .await
+        .unwrap_or_default()
+}
+
+/// `list_gguf_models` 的阻塞实现（也可在阻塞线程内直接复用）。
+pub(crate) fn list_gguf_models_blocking() -> Vec<GgufModelInfo> {
     let mut out: Vec<GgufModelInfo> = Vec::new();
     let mut seen: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
     for (dir, source) in scan_targets() {
@@ -1266,7 +1280,13 @@ fn builtin_urls(entry: &BuiltinCatalogModel) -> (String, String) {
 /// 就绪判定：models/llm/<file_rel> 落盘即就绪——纯 stat，零扫描开销。
 /// unsloth / HF 缓存目录遍历已移除（曾为模型列表打开卡顿的根源）。
 #[tauri::command]
-pub fn gguf_builtin_catalog() -> Vec<BuiltinGgufEntry> {
+pub async fn gguf_builtin_catalog() -> Vec<BuiltinGgufEntry> {
+    tokio::task::spawn_blocking(gguf_builtin_catalog_blocking)
+        .await
+        .unwrap_or_default()
+}
+
+fn gguf_builtin_catalog_blocking() -> Vec<BuiltinGgufEntry> {
     let models_dir = crate::runtime::get_models_dir();
     let mut out: Vec<BuiltinGgufEntry> = BUILTIN_GGUF
         .iter()
@@ -1290,7 +1310,7 @@ pub fn gguf_builtin_catalog() -> Vec<BuiltinGgufEntry> {
         .collect();
     out.extend(crate::local_models::installed_slots());
     // 本地模型槽位只列出自研 ai00-engine 能原生加载的 GGUF（models/llm + 自定义目录）。
-    for info in list_gguf_models() {
+    for info in list_gguf_models_blocking() {
         let path = Path::new(&info.gguf_path);
         if engine_for(path).is_none() {
             continue;

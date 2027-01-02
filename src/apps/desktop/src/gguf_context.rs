@@ -329,6 +329,7 @@ pub async fn gguf_context_infos() -> Result<Vec<GgufContextRow>, String> {
     let total = snapshot.mem.map(|m| m.total_bytes);
 
     let mut entries: Vec<(String, String)> = crate::llama_server_manager::list_gguf_models()
+        .await
         .into_iter()
         .map(|m| {
             let display = display_name_for(&m.gguf_path, &m.id);

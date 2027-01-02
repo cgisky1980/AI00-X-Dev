@@ -275,7 +275,7 @@ pub async fn agent_model_setup(
         .await
         .map_err(|e| e.to_string())?;
     let mut models = Vec::new();
-    let mut local = crate::llama_server_manager::gguf_builtin_catalog();
+    let mut local = crate::llama_server_manager::gguf_builtin_catalog().await;
     let bundled = bundled_ids();
     local.retain(|entry| {
         !bundled.contains(&entry.key)

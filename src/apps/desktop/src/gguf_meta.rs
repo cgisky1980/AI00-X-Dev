@@ -6,9 +6,12 @@
 
 use std::collections::HashMap;
 use std::io::{BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+use std::time::UNIX_EPOCH;
 
 /// 部分卸载 / 上下文估算所需的模型元数据。
+#[derive(Clone)]
 pub struct LlmMeta {
     pub has_mtp: bool,
     /// `general.architecture`（如 qwen35 / qwen4exp）。
@@ -280,8 +283,45 @@ fn consume_value(
     Ok(())
 }
 
-/// 读取 GGUF 的 LLM 形状元数据（层数 / KV 头数 / 每头维度）。
+/// 文件指纹（大小 + mtime 纳秒）：文件被替换/改写后缓存自动失效。
+fn fingerprint(path: &Path) -> Option<(u64, u128)> {
+    let md = std::fs::metadata(path).ok()?;
+    let mtime = md
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    Some((md.len(), mtime))
+}
+
+type MetaCache = Mutex<HashMap<PathBuf, ((u64, u128), Result<LlmMeta, String>)>>;
+
+/// 元数据缓存：GGUF 元数据段可达数 MB（词表数组），模型又可能放在慢速外置盘上，
+/// 目录/选择器每次刷新都重读会卡住调用线程。按（路径, 大小, mtime）缓存结果。
+static META_CACHE: LazyLock<MetaCache> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// 读取 GGUF 的 LLM 形状元数据（层数 / KV 头数 / 每头维度），带按文件指纹失效的缓存。
 pub fn read_llm_meta(path: &Path) -> Result<LlmMeta, String> {
+    let fp = fingerprint(path);
+    if let Some(fp) = fp {
+        if let Ok(cache) = META_CACHE.lock() {
+            if let Some((cached_fp, cached)) = cache.get(path) {
+                if *cached_fp == fp {
+                    return cached.clone();
+                }
+            }
+        }
+    }
+    let result = read_llm_meta_uncached(path);
+    if let Some(fp) = fp {
+        if let Ok(mut cache) = META_CACHE.lock() {
+            cache.insert(path.to_path_buf(), (fp, result.clone()));
+        }
+    }
+    result
+}
+
+fn read_llm_meta_uncached(path: &Path) -> Result<LlmMeta, String> {
     let file =
         std::fs::File::open(path).map_err(|e| format!("gguf open {}: {e}", path.display()))?;
     let mut r = BufReader::with_capacity(256 * 1024, file);
