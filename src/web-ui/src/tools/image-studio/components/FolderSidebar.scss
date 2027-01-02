@@ -1,0 +1,118 @@
+// FolderSidebar — 左侧目录栏
+.ai00-image-studio__sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--size-gap-3);
+  width: 208px;
+  padding: var(--size-gap-3) var(--size-gap-2);
+  overflow-y: auto;
+  background-color: var(--color-bg-card);
+  border-right: var(--style-stroke-width, 1px) solid var(--border-subtle);
+}
+
+.ai00-image-studio__side-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-1);
+  min-width: 0;
+}
+
+.ai00-image-studio__side-title {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  margin: 0;
+  padding: 0 var(--size-gap-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.ai00-image-studio__side-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai00-image-studio__side-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-1);
+  min-width: 0;
+
+  .ai00-image-studio__side-item {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.ai00-image-studio__side-item {
+  display: flex;
+  align-items: center;
+  gap: var(--size-gap-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--size-gap-1) var(--size-gap-2);
+  border: none;
+  border-radius: var(--size-radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover {
+    color: var(--color-text-primary);
+    background-color: color-mix(in oklab, var(--color-accent-500) 10%, transparent);
+  }
+
+  &.is-active {
+    color: var(--color-accent-500);
+    background-color: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+  }
+
+  &:focus-visible {
+    outline: var(--style-stroke-width, 1px) solid var(--color-accent-500);
+    outline-offset: -1px;
+  }
+}
+
+.ai00-image-studio__side-remove {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-gap-5);
+  height: var(--size-gap-5);
+  padding: 0;
+  border: none;
+  border-radius: var(--size-radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-text-primary);
+    background-color: color-mix(in oklab, var(--color-error) 16%, transparent);
+  }
+}
+
+.ai00-image-studio__side-empty {
+  margin: 0;
+  padding: 0 var(--size-gap-2);
+  color: var(--color-text-disabled);
+  font-size: var(--font-size-xs);
+}

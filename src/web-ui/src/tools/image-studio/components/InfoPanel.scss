@@ -1,0 +1,93 @@
+// InfoPanel — 右侧信息面板（基础元数据 + 亮度直方图）
+.ai00-image-studio__info {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--size-gap-3);
+  width: 232px;
+  padding: var(--size-gap-3);
+  overflow-y: auto;
+  background-color: var(--color-bg-card);
+  border-left: var(--style-stroke-width, 1px) solid var(--border-subtle);
+}
+
+.ai00-image-studio__info-title {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.ai00-image-studio__info-subtitle {
+  margin: 0 0 var(--size-gap-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.ai00-image-studio__info-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-2);
+  margin: 0;
+}
+
+.ai00-image-studio__info-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-1);
+  min-width: 0;
+
+  dt {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  dd {
+    display: flex;
+    align-items: center;
+    gap: var(--size-gap-2);
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-text-primary);
+    font-size: var(--font-size-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.ai00-image-studio__info-swatch {
+  display: inline-block;
+  flex-shrink: 0;
+  width: var(--size-gap-4);
+  height: var(--size-gap-4);
+  border: var(--style-stroke-width, 1px) solid var(--border-base);
+  border-radius: var(--size-radius-sm);
+}
+
+.ai00-image-studio__info-hist {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai00-image-studio__info-chart {
+  display: block;
+  width: 100%;
+  height: calc(var(--size-gap-12) + var(--size-gap-2));
+  overflow: visible;
+  border: var(--style-stroke-width, 1px) solid var(--border-subtle);
+  border-radius: var(--size-radius-sm);
+  background-color: var(--color-bg-sunken);
+
+  path {
+    fill: color-mix(in oklab, var(--color-accent-500) 72%, transparent);
+  }
+}
+
+.ai00-image-studio__info-empty {
+  margin: 0;
+  color: var(--color-text-disabled);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}

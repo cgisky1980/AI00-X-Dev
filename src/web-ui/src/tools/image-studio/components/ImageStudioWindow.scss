@@ -245,14 +245,64 @@
   }
 }
 
-// 全屏沉浸：隐藏窗口标题栏、工具条与胶片带（Esc / F 退出）
+.ai00-image-studio__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ai00-image-studio__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ai00-image-studio__toggle.is-active {
+  color: var(--color-accent-500);
+  background-color: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+}
+
+.ai00-image-studio__shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-gap-2);
+}
+
+.ai00-image-studio__shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-gap-4);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.ai00-image-studio__kbd {
+  flex-shrink: 0;
+  padding: var(--size-gap-1) var(--size-gap-2);
+  border: var(--style-stroke-width, 1px) solid var(--border-base);
+  border-radius: var(--size-radius-sm);
+  background-color: var(--color-bg-sunken);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+}
+
+// 全屏沉浸：隐藏窗口标题栏、工具条、目录栏、面包屑、信息面板与胶片带（Esc / F 退出）
 body.ai00-image-fullscreen {
   .app-window-titlebar {
     display: none;
   }
 
   .ai00-image-studio__toolbar,
-  .ai00-image-studio__filmstrip {
+  .ai00-image-studio__filmstrip,
+  .ai00-image-studio__sidebar,
+  .ai00-image-studio__breadcrumb,
+  .ai00-image-studio__info {
     display: none;
   }
 

@@ -919,6 +919,8 @@ pub async fn run() {
             api::image_studio_api::image_studio_open_album,
             api::image_studio_api::image_studio_list_folder,
             api::image_studio_api::image_studio_open_path,
+            api::image_studio_api::image_studio_thumb,
+            api::image_studio_api::image_studio_metadata,
             api::ai_memory_api::forget_island_receipts,
             api::ai_memory_api::add_memory,
             api::ai_memory_api::update_memory,

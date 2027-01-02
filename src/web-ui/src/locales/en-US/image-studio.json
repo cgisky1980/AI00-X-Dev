@@ -15,7 +15,68 @@
     "flipHorizontal": "Flip horizontal",
     "flipVertical": "Flip vertical",
     "fullscreen": "Fullscreen",
-    "exitFullscreen": "Exit fullscreen"
+    "exitFullscreen": "Exit fullscreen",
+    "viewSingle": "Single view",
+    "viewGrid": "Thumbnail grid",
+    "favoriteAdd": "Favorite this folder",
+    "favoriteRemove": "Remove from favorites",
+    "info": "Info panel",
+    "shortcuts": "Shortcuts"
+  },
+  "sidebar": {
+    "album": "Default album",
+    "favorites": "Favorites",
+    "recent": "Recent",
+    "subfolders": "Subfolders",
+    "noFavorites": "No favorites yet",
+    "noRecent": "No recent folders",
+    "noSubfolders": "No subfolders",
+    "removeFavorite": "Remove favorite"
+  },
+  "breadcrumb": {
+    "label": "Current folder",
+    "up": "Parent folder"
+  },
+  "grid": {
+    "filterPlaceholder": "Filter by filename…",
+    "sortName": "By name",
+    "sortModified": "By modified time",
+    "sortSize": "By size",
+    "sortType": "By type",
+    "sortAsc": "Ascending",
+    "sortDesc": "Descending",
+    "allTypes": "All formats",
+    "count": "{{shown}} / {{total}} images",
+    "noMatch": "No images match the filter"
+  },
+  "info": {
+    "title": "Info",
+    "empty": "No image selected",
+    "name": "Name",
+    "dimensions": "Dimensions",
+    "size": "File size",
+    "format": "Format",
+    "modified": "Modified",
+    "alpha": "Alpha channel",
+    "alphaYes": "Yes",
+    "alphaNo": "No",
+    "averageColor": "Average color",
+    "histogram": "Luma histogram",
+    "noHistogram": "No histogram available (unsupported format or image too large)"
+  },
+  "shortcuts": {
+    "title": "Shortcuts",
+    "prevNext": "Previous / next image",
+    "firstLast": "First / last image",
+    "fitToggle": "Toggle fit / 100%",
+    "zoom": "Zoom in / out",
+    "fitActual": "Fit to window / actual size",
+    "rotate": "Rotate right / left",
+    "flip": "Flip horizontal / vertical",
+    "viewMode": "Single view / thumbnail grid",
+    "info": "Info panel",
+    "fullscreen": "Fullscreen",
+    "help": "Shortcuts panel"
   },
   "viewer": {
     "loading": "Loading…",

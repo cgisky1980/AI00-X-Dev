@@ -1,18 +1,33 @@
 /**
- * 内置看图系统（image-studio）查看器状态。
+ * 内置看图系统（image-studio）状态。
  *
  * 缩放模型：
  * - `fitMode = true` 时实际缩放由 ViewerCore 依据容器与图片尺寸计算（fitScale），
  *   通过 `setDisplayZoom` 回写 `displayZoom`；
  * - `fitMode = false` 时使用手动 `zoom`（1 = 100% 原始像素）；
  * - `panX / panY` 为图片中心相对容器中心的偏移（px）。
+ *
+ * 目录视图：`allImages` 为目录原始列表，`images` 为按筛选/排序后的可见列表，
+ * `index` 指向 `images`。
  */
 import { create } from 'zustand';
 import { ImageStudioAPI } from '../services/ImageStudioAPI';
-import type { ImageFileEntry, ImageFolderListing } from '../types';
+import type {
+  FolderEntry,
+  FolderRef,
+  ImageFileEntry,
+  ImageFolderListing,
+  SortDir,
+  SortKey,
+  ViewMode,
+} from '../types';
 
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 32;
+
+const FAVORITES_KEY = 'ai00-image-studio:favorites';
+const RECENT_KEY = 'ai00-image-studio:recent';
+const MAX_RECENT = 12;
 
 export interface ImageSize {
   width: number;
@@ -22,10 +37,22 @@ export interface ImageSize {
 interface ViewState {
   folder: string;
   folderName: string;
+  parent: string | null;
+  albumDir: string;
+  folders: FolderEntry[];
+  allImages: ImageFileEntry[];
   images: ImageFileEntry[];
   index: number;
   loading: boolean;
   error: string | null;
+  viewMode: ViewMode;
+  sortKey: SortKey;
+  sortDir: SortDir;
+  filterText: string;
+  filterExt: string;
+  favorites: FolderRef[];
+  recent: FolderRef[];
+  infoPanelOpen: boolean;
   fitMode: boolean;
   zoom: number;
   displayZoom: number;
@@ -44,6 +71,7 @@ interface ViewerActions {
   openFolder: (path: string) => Promise<void>;
   openPath: (filePath: string) => Promise<void>;
   selectIndex: (index: number) => void;
+  openImageAt: (index: number) => void;
   next: () => void;
   prev: () => void;
   setImageSize: (size: ImageSize | null) => void;
@@ -58,6 +86,15 @@ interface ViewerActions {
   toggleFlipH: () => void;
   toggleFlipV: () => void;
   setFullscreen: (fullscreen: boolean) => void;
+  setViewMode: (mode: ViewMode) => void;
+  toggleViewMode: () => void;
+  setSortKey: (key: SortKey) => void;
+  toggleSortDir: () => void;
+  setFilterText: (text: string) => void;
+  setFilterExt: (ext: string) => void;
+  toggleFavorite: () => void;
+  removeFavorite: (path: string) => void;
+  toggleInfoPanel: () => void;
 }
 
 export type ViewerState = ViewState & ViewerActions;
@@ -81,43 +118,171 @@ function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
 }
 
-function listingToState(listing: ImageFolderListing, selectPath?: string): ViewState {
+function readStoredFolders(key: string): FolderRef[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (v): v is FolderRef =>
+        typeof v === 'object' &&
+        v !== null &&
+        typeof (v as FolderRef).path === 'string' &&
+        typeof (v as FolderRef).name === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredFolders(key: string, list: FolderRef[]): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, JSON.stringify(list));
+    }
+  } catch {
+    // 忽略存储失败（隐私模式/配额）
+  }
+}
+
+function compareNames(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/** 按筛选与排序生成可见列表，并尽量保持当前选中项。 */
+function computeVisible(
+  allImages: ImageFileEntry[],
+  sortKey: SortKey,
+  sortDir: SortDir,
+  filterText: string,
+  filterExt: string,
+  preferredPath?: string
+): { images: ImageFileEntry[]; index: number } {
+  const needle = filterText.trim().toLowerCase();
+  const filtered = allImages.filter((item) => {
+    if (filterExt !== 'all' && item.ext !== filterExt) return false;
+    if (needle && !item.name.toLowerCase().includes(needle)) return false;
+    return true;
+  });
+  const direction = sortDir === 'asc' ? 1 : -1;
+  const sorted = [...filtered].sort((a, b) => {
+    let cmp: number;
+    switch (sortKey) {
+      case 'modified':
+        cmp = a.modifiedMs - b.modifiedMs;
+        break;
+      case 'size':
+        cmp = a.size - b.size;
+        break;
+      case 'type':
+        cmp = a.ext.localeCompare(b.ext);
+        break;
+      default:
+        cmp = compareNames(a.name, b.name);
+        break;
+    }
+    if (cmp === 0) cmp = compareNames(a.name, b.name);
+    return cmp * direction;
+  });
   let index = 0;
-  if (selectPath) {
-    const target = selectPath.toLowerCase();
-    const found = listing.images.findIndex((item) => item.path.toLowerCase() === target);
+  if (preferredPath) {
+    const target = preferredPath.toLowerCase();
+    const found = sorted.findIndex((item) => item.path.toLowerCase() === target);
     if (found >= 0) index = found;
   }
+  return { images: sorted, index };
+}
+
+function mergeRecent(list: FolderRef[], entry: FolderRef): FolderRef[] {
+  const next = [entry, ...list.filter((item) => item.path !== entry.path)].slice(0, MAX_RECENT);
+  writeStoredFolders(RECENT_KEY, next);
+  return next;
+}
+
+function stateFromListing(
+  listing: ImageFolderListing,
+  selectPath: string | undefined,
+  base: Pick<ViewState, 'sortKey' | 'sortDir' | 'albumDir' | 'recent' | 'viewMode' | 'infoPanelOpen' | 'favorites'>
+): Partial<ViewState> {
+  const visible = computeVisible(listing.images, base.sortKey, base.sortDir, '', 'all', selectPath);
+  const recent = mergeRecent(base.recent, {
+    path: listing.dir,
+    name: listing.name || listing.dir,
+  });
   return {
     folder: listing.dir,
     folderName: listing.name,
-    images: listing.images,
-    index,
+    parent: listing.parent,
+    folders: listing.folders,
+    allImages: listing.images,
+    images: visible.images,
+    index: visible.index,
     loading: false,
     error: null,
+    filterText: '',
+    filterExt: 'all',
+    recent,
     fullscreen: false,
     ...RESET_VIEW,
   };
 }
 
 export const useViewerStore = create<ViewerState>((set, get) => {
-  const loadFolder = async (path: string, selectPath?: string) => {
-    set({ loading: true, error: null });
-    try {
-      const listing = await ImageStudioAPI.listFolder(path);
-      set(listingToState(listing, selectPath));
-    } catch (e) {
-      set({ loading: false, error: String(e) });
-    }
+  const recompute = (patch: Partial<Pick<ViewState, 'sortKey' | 'sortDir' | 'filterText' | 'filterExt'>>) => {
+    const state = get();
+    const next = { ...state, ...patch };
+    const currentPath = state.images[state.index]?.path;
+    const visible = computeVisible(
+      next.allImages,
+      next.sortKey,
+      next.sortDir,
+      next.filterText,
+      next.filterExt,
+      currentPath
+    );
+    const sameCurrent = visible.images[visible.index]?.path === currentPath;
+    set({
+      ...patch,
+      images: visible.images,
+      index: visible.index,
+      ...(sameCurrent ? {} : RESET_VIEW),
+    });
+  };
+
+  const pickBase = () => {
+    const state = get();
+    return {
+      sortKey: state.sortKey,
+      sortDir: state.sortDir,
+      albumDir: state.albumDir,
+      recent: state.recent,
+      viewMode: state.viewMode,
+      infoPanelOpen: state.infoPanelOpen,
+      favorites: state.favorites,
+    };
   };
 
   return {
     folder: '',
     folderName: '',
+    parent: null,
+    albumDir: '',
+    folders: [],
+    allImages: [],
     images: [],
     index: 0,
     loading: false,
     error: null,
+    viewMode: 'single',
+    sortKey: 'name',
+    sortDir: 'asc',
+    filterText: '',
+    filterExt: 'all',
+    favorites: readStoredFolders(FAVORITES_KEY),
+    recent: readStoredFolders(RECENT_KEY),
+    infoPanelOpen: false,
     fullscreen: false,
     ...RESET_VIEW,
 
@@ -125,19 +290,29 @@ export const useViewerStore = create<ViewerState>((set, get) => {
       set({ loading: true, error: null });
       try {
         const listing = await ImageStudioAPI.openAlbum();
-        set(listingToState(listing));
+        const base = pickBase();
+        set({ albumDir: listing.dir });
+        set(stateFromListing(listing, undefined, { ...base, albumDir: listing.dir }));
       } catch (e) {
         set({ loading: false, error: String(e) });
       }
     },
 
-    openFolder: (path) => loadFolder(path),
+    openFolder: async (path) => {
+      set({ loading: true, error: null });
+      try {
+        const listing = await ImageStudioAPI.listFolder(path);
+        set(stateFromListing(listing, undefined, pickBase()));
+      } catch (e) {
+        set({ loading: false, error: String(e) });
+      }
+    },
 
     openPath: async (filePath) => {
       set({ loading: true, error: null });
       try {
         const listing = await ImageStudioAPI.openPath(filePath);
-        set(listingToState(listing, filePath));
+        set(stateFromListing(listing, filePath, pickBase()));
       } catch (e) {
         set({ loading: false, error: String(e) });
       }
@@ -147,6 +322,12 @@ export const useViewerStore = create<ViewerState>((set, get) => {
       const { images } = get();
       if (index < 0 || index >= images.length) return;
       set({ index, ...RESET_VIEW });
+    },
+
+    openImageAt: (index) => {
+      const { images } = get();
+      if (index < 0 || index >= images.length) return;
+      set({ index, viewMode: 'single', ...RESET_VIEW });
     },
 
     next: () => {
@@ -231,5 +412,36 @@ export const useViewerStore = create<ViewerState>((set, get) => {
     toggleFlipV: () => set({ flipV: !get().flipV }),
 
     setFullscreen: (fullscreen) => set({ fullscreen }),
+
+    setViewMode: (viewMode) => set({ viewMode }),
+
+    toggleViewMode: () => set({ viewMode: get().viewMode === 'single' ? 'grid' : 'single' }),
+
+    setSortKey: (sortKey) => recompute({ sortKey }),
+
+    toggleSortDir: () => recompute({ sortDir: get().sortDir === 'asc' ? 'desc' : 'asc' }),
+
+    setFilterText: (filterText) => recompute({ filterText }),
+
+    setFilterExt: (filterExt) => recompute({ filterExt }),
+
+    toggleFavorite: () => {
+      const { folder, folderName, favorites } = get();
+      if (!folder) return;
+      const exists = favorites.some((item) => item.path === folder);
+      const next = exists
+        ? favorites.filter((item) => item.path !== folder)
+        : [{ path: folder, name: folderName || folder }, ...favorites];
+      writeStoredFolders(FAVORITES_KEY, next);
+      set({ favorites: next });
+    },
+
+    removeFavorite: (path) => {
+      const next = get().favorites.filter((item) => item.path !== path);
+      writeStoredFolders(FAVORITES_KEY, next);
+      set({ favorites: next });
+    },
+
+    toggleInfoPanel: () => set({ infoPanelOpen: !get().infoPanelOpen }),
   };
 });
