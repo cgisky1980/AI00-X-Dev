@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { dirname, fbApi, onFsChanged, pathKey } from './api';
+import { dirname, fbApi, isSpecialPath, onFsChanged, pathKey } from './api';
 
 type Listener = () => void;
 
@@ -48,7 +48,7 @@ export function useFileWatch(path: string | undefined, onChange: () => void): vo
   onChangeRef.current = onChange;
 
   useEffect(() => {
-    if (!path) return;
+    if (!path || isSpecialPath(path)) return;
     const key = pathKey(path);
     const listener: Listener = () => onChangeRef.current();
     let set = listeners.get(key);

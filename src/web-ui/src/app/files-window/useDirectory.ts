@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fbApi } from './api';
+import { fbApi, isSpecialPath } from './api';
 import { useFilesWindowStore } from './store';
 import type { FbEntry, SortKey, SortOrder } from './types';
 import { useFileWatch } from './useFileWatch';
@@ -32,7 +32,7 @@ export function useDirectory(
 
   const load = useCallback(
     async (silent: boolean) => {
-      if (!path) {
+      if (!path || isSpecialPath(path)) {
         setEntries([]);
         setTotal(0);
         setLoading(false);

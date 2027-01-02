@@ -18,6 +18,8 @@ import type {
   FbIndexSearchResponse,
   FbIndexStatus,
   FbListDirResponse,
+  FbRecycleItem,
+  FbRecycleOutcome,
   FbProperties,
   OpDone,
   OpProgress,
@@ -78,6 +80,12 @@ export const fbApi = {
   thumbnail: (path: string, size = 256) =>
     invoke<string | null>('fb_thumbnail', { request: { path, size } }),
   openRecycleBin: () => invoke<void>('fb_open_recycle_bin'),
+  recycleList: () => invoke<FbRecycleItem[]>('fb_recycle_list'),
+  recycleRestore: (ids: string[]) =>
+    invoke<FbRecycleOutcome>('fb_recycle_restore', { request: { ids } }),
+  recycleDelete: (ids: string[]) =>
+    invoke<FbRecycleOutcome>('fb_recycle_delete', { request: { ids } }),
+  recycleEmpty: () => invoke<FbRecycleOutcome>('fb_recycle_empty'),
   indexStatus: () => invoke<FbIndexStatus>('fb_index_status'),
   indexStart: (roots?: string[]) =>
     invoke<void>('fb_index_start', { request: roots && roots.length > 0 ? { roots } : {} }),
@@ -180,6 +188,13 @@ export async function resolvePlaces(): Promise<PlaceInfo[]> {
     }
   });
   return places;
+}
+
+/** 文件窗口内置特殊页面（回收站）的路径标识。 */
+export const RECYCLE_PATH = 'fb://recycle';
+
+export function isSpecialPath(path: string): boolean {
+  return path === RECYCLE_PATH;
 }
 
 export function normalizePath(path: string): string {

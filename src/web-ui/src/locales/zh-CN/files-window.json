@@ -405,5 +405,33 @@
     "open": "打开",
     "locate": "所在位置",
     "hint": "索引仅保存在本机；Enter 打开选中项，点击「所在位置」在文件窗口中定位。"
+  },
+  "recycle": {
+    "title": "回收站",
+    "summary": "{{count}} 个项目 · {{size}}",
+    "filterPlaceholder": "按名称或原位置筛选",
+    "refresh": "刷新",
+    "emptyBin": "清空回收站",
+    "loading": "正在读取回收站…",
+    "empty": "回收站是空的",
+    "noMatch": "没有匹配的项目",
+    "colName": "名称",
+    "colOriginal": "原位置",
+    "colDeleted": "删除时间",
+    "colSize": "大小",
+    "restore": "还原",
+    "deletePermanent": "永久删除",
+    "missing": "数据缺失",
+    "restored": "已还原 {{name}}",
+    "deleted": "已永久删除 {{name}}",
+    "emptied": "已清空回收站（{{count}} 项）",
+    "restoreFailed": "还原失败：{{message}}",
+    "deleteFailed": "删除失败：{{message}}",
+    "deleteConfirmTitle": "永久删除",
+    "deleteConfirmMessage": "确定要永久删除“{{name}}”吗？此操作无法撤销。",
+    "emptyConfirmTitle": "清空回收站",
+    "emptyConfirmMessage": "确定要永久删除回收站中的全部 {{count}} 个项目吗？此操作无法撤销。",
+    "loadFailed": "读取回收站失败：{{message}}",
+    "openSystem": "在系统回收站中打开"
   }
 }

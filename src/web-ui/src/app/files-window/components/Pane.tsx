@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
-import { dirname, fbApi, isArchiveName, isImageName, joinPath, pathKey } from '../api';
+import { dirname, fbApi, isArchiveName, isImageName, joinPath, pathKey, RECYCLE_PATH } from '../api';
 import { getInternalDrag, setInternalDrag } from '../dragState';
 import { registerPaneApi } from '../paneRegistry';
 import { useFilesWindowStore } from '../store';
@@ -59,6 +59,7 @@ import { HomePage } from './HomePage';
 import { PaneContextMenu } from './PaneContextMenu';
 import { PathBar } from './PathBar';
 import { PreviewPane } from './PreviewPane';
+import { RecycleBinPage } from './RecycleBinPage';
 import { SearchPanel } from './SearchPanel';
 import { StatusBar } from './StatusBar';
 
@@ -803,6 +804,34 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
         />
         <div className="fb-pane__home">
           <HomePage onNavigate={(target) => useFilesWindowStore.getState().navigate(activeTabId, target)} />
+        </div>
+      </section>
+    );
+  }
+
+  if (path === RECYCLE_PATH) {
+    return (
+      <section
+        className={`fb-pane fb-pane--recycle${isActive ? ' is-active' : ''}`}
+        data-fb-pane={side}
+        onPointerDown={() => focusPane()}
+      >
+        <PathBar
+          path={path}
+          canBack={canBack}
+          canForward={canForward}
+          history={tab.history}
+          historyIndex={tab.index}
+          onJumpTo={(index) => useFilesWindowStore.getState().jumpTo(activeTabId, index)}
+          onBack={() => useFilesWindowStore.getState().jump(activeTabId, -1)}
+          onForward={() => useFilesWindowStore.getState().jump(activeTabId, 1)}
+          onUp={actions.goUp}
+          onNavigate={(target) => useFilesWindowStore.getState().navigate(activeTabId, target)}
+          onRefresh={actions.refreshActive}
+          focusRef={addressFocusRef}
+        />
+        <div className="fb-pane__home">
+          <RecycleBinPage />
         </div>
       </section>
     );

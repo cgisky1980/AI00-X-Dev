@@ -9,7 +9,7 @@ import {
 } from '@ai00-x/design-system/react';
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, History, Pencil, RefreshCw } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
-import { basename, dirname, fbApi, isRootPath, joinPath, normalizePath } from '../api';
+import { basename, dirname, fbApi, isRootPath, isSpecialPath, joinPath, normalizePath, RECYCLE_PATH } from '../api';
 import { useFilesWindowStore } from '../store';
 
 interface PathBarProps {
@@ -86,6 +86,7 @@ export function PathBar({
   }, [path]);
 
   const startEditing = useCallback(() => {
+    if (isSpecialPath(path)) return;
     setAddress(path);
     setEditing(true);
     setSuggestionIndex(-1);
@@ -156,9 +157,12 @@ export function PathBar({
     };
   }, [address, editing, recent]);
 
-  const segments = useMemo(() => buildSegments(path), [path]);
+  const segments = useMemo(
+    () => (path === RECYCLE_PATH ? [{ label: t('recycle.title'), path: RECYCLE_PATH }] : buildSegments(path)),
+    [path, t]
+  );
   const parent = useMemo(() => {
-    if (!path || isRootPath(path)) return '';
+    if (!path || isRootPath(path) || isSpecialPath(path)) return '';
     const computed = dirname(path);
     return computed === path ? '' : computed;
   }, [path]);

@@ -339,7 +339,7 @@ export function Sidebar() {
           className="fb-iconbtn"
           title={t('sidebar.recycleBin')}
           aria-label={t('sidebar.recycleBin')}
-          onClick={() => actions.openRecycleBin()}
+          onClick={() => actions.openRecycleBinPage()}
         >
           <Trash2 size={16} />
         </button>
@@ -634,7 +634,7 @@ export function Sidebar() {
         <button
           type="button"
           className="fb-sidebar__foot-btn"
-          onClick={() => actions.openRecycleBin()}
+          onClick={() => actions.openRecycleBinPage()}
         >
           <Trash2 size={14} />
           <span>{t('sidebar.recycleBin')}</span>

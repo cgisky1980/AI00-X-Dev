@@ -405,5 +405,33 @@
     "open": "Open",
     "locate": "Show in folder",
     "hint": "The index is stored locally only. Press Enter to open the selected item, or use \"Show in folder\" to reveal it in the file window."
+  },
+  "recycle": {
+    "title": "Recycle Bin",
+    "summary": "{{count}} items · {{size}}",
+    "filterPlaceholder": "Filter by name or original location",
+    "refresh": "Refresh",
+    "emptyBin": "Empty Recycle Bin",
+    "loading": "Loading Recycle Bin…",
+    "empty": "Recycle Bin is empty",
+    "noMatch": "No matching items",
+    "colName": "Name",
+    "colOriginal": "Original location",
+    "colDeleted": "Deleted",
+    "colSize": "Size",
+    "restore": "Restore",
+    "deletePermanent": "Delete permanently",
+    "missing": "Data missing",
+    "restored": "Restored {{name}}",
+    "deleted": "Permanently deleted {{name}}",
+    "emptied": "Recycle Bin emptied ({{count}} items)",
+    "restoreFailed": "Restore failed: {{message}}",
+    "deleteFailed": "Delete failed: {{message}}",
+    "deleteConfirmTitle": "Delete permanently",
+    "deleteConfirmMessage": "Permanently delete \"{{name}}\"? This cannot be undone.",
+    "emptyConfirmTitle": "Empty Recycle Bin",
+    "emptyConfirmMessage": "Permanently delete all {{count}} items in the Recycle Bin? This cannot be undone.",
+    "loadFailed": "Failed to read Recycle Bin: {{message}}",
+    "openSystem": "Open system Recycle Bin"
   }
 }

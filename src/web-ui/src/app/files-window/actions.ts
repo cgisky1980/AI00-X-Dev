@@ -3,7 +3,7 @@ import { i18nService } from '@/infrastructure/i18n';
 import { workspaceAPI } from '@/infrastructure/api';
 import { publishWindowMessage, queueWindowIntent } from '@/infrastructure/windows/windowBus';
 import { openDesktopFile } from '@ai00-x/shared';
-import { basename, dirname, fbApi, isArchiveName, joinPath } from './api';
+import { basename, dirname, fbApi, isArchiveName, joinPath, RECYCLE_PATH } from './api';
 import { getActivePaneApi, getActiveSide, getPaneApi } from './paneRegistry';
 import { getFolderPrefs, useFilesWindowStore } from './store';
 import type { ConflictAction, FbEntry, InputMode, SortKey, UndoEntry, ViewMode } from './types';
@@ -723,6 +723,11 @@ export function openRecycleBin(): void {
   void fbApi.openRecycleBin().catch((error: unknown) => {
     toastError(tr('toast.opFailed', { message: errorMessage(error) }));
   });
+}
+
+/** 在文件窗口内打开回收站页面（浏览/还原/永久删除/清空）。 */
+export function openRecycleBinPage(): void {
+  navigateActive(RECYCLE_PATH);
 }
 
 export function selectOtherPanePath(): string | undefined {

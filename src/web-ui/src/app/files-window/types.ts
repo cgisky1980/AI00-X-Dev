@@ -255,6 +255,21 @@ export interface FbIndexSearchResponse {
   total: number;
 }
 
+export interface FbRecycleItem {
+  id: string;
+  name: string;
+  originalPath: string;
+  deletedMs: number;
+  size: number;
+  isDirectory: boolean;
+  exists: boolean;
+}
+
+export interface FbRecycleOutcome {
+  done: string[];
+  failed: { path: string; message: string }[];
+}
+
 export type DialogState =
   | { type: 'conflict'; pending: PendingTransfer }
   | { type: 'properties'; path: string }

@@ -984,6 +984,11 @@ pub async fn run() {
             api::file_index_api::fb_index_stop,
             api::file_index_api::fb_index_clear,
             api::file_index_api::fb_index_search,
+            // Recycle bin page API
+            api::recycle_bin_api::fb_recycle_list,
+            api::recycle_bin_api::fb_recycle_restore,
+            api::recycle_bin_api::fb_recycle_delete,
+            api::recycle_bin_api::fb_recycle_empty,
             api::ai_memory_api::forget_island_receipts,
             api::ai_memory_api::add_memory,
             api::ai_memory_api::update_memory,
