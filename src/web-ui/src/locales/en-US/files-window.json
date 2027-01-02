@@ -304,6 +304,15 @@
       "applyAll": "Apply to all:",
       "confirm": "Continue"
     },
+    "extractConflict": {
+      "title": "Extraction conflicts",
+      "message": "The destination \"{{destination}}\" already contains these {{count}} items. Choose what to do:",
+      "rename": "Keep both",
+      "overwrite": "Replace",
+      "skip": "Skip",
+      "applyAll": "Apply to all:",
+      "confirm": "Extract"
+    },
     "properties": {
       "title": "Properties",
       "name": "Name",

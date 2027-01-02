@@ -4,7 +4,7 @@ import { Check, Pause, Play, Trash2, X } from 'lucide-react';
 import { useI18n } from '@/infrastructure/i18n';
 import * as actions from '../actions';
 import { tr } from '../actions';
-import { basename, fbApi, formatBytes, formatDate } from '../api';
+import { basename, fbApi, formatBytes, formatDate, joinPath } from '../api';
 import { COMMANDS, chordFromEvent, runCommand } from '../commands';
 import { useFilesWindowStore } from '../store';
 import type {
@@ -12,12 +12,14 @@ import type {
   CustomCommand,
   CustomCommandScope,
   DialogState,
+  ExtractConflictAction,
   FbFolderSize,
   FbProperties,
 } from '../types';
 
 type InputState = Extract<DialogState, { type: 'input' }>;
 type ConflictState = Extract<DialogState, { type: 'conflict' }>;
+type ExtractState = Extract<DialogState, { type: 'extractConflict' }>;
 type BatchState = Extract<DialogState, { type: 'batchRename' }>;
 type PropsState = Extract<DialogState, { type: 'properties' }>;
 
@@ -182,6 +184,87 @@ export function ConflictDialog({ state, onClose }: { state: ConflictState; onClo
             onClick={() => void confirm()}
           >
             {t('dialog.conflict.confirm')}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 解压冲突（逐项选择）
+// ---------------------------------------------------------------------------
+
+const EXTRACT_CONFLICT_ACTIONS: ExtractConflictAction[] = ['rename', 'overwrite', 'skip'];
+
+export function ExtractConflictDialog({ state, onClose }: { state: ExtractState; onClose: () => void }) {
+  const { t } = useI18n('files-window');
+  const [decisions, setDecisions] = useState<Record<string, ExtractConflictAction>>(() => {
+    const initial: Record<string, ExtractConflictAction> = {};
+    for (const name of state.conflicts) initial[name] = 'rename';
+    return initial;
+  });
+
+  const applyAll = (action: ExtractConflictAction) => {
+    const next: Record<string, ExtractConflictAction> = {};
+    for (const name of state.conflicts) next[name] = action;
+    setDecisions(next);
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={t('dialog.extractConflict.title')} size="medium">
+      <div className="fb-dialog">
+        <p className="fb-dialog__hint">
+          {t('dialog.extractConflict.message', {
+            count: state.conflicts.length,
+            destination: state.destination,
+          })}
+        </p>
+        <div className="fb-conflict__all">
+          <span>{t('dialog.extractConflict.applyAll')}</span>
+          {EXTRACT_CONFLICT_ACTIONS.map((action) => (
+            <button
+              key={action}
+              type="button"
+              className="fb-btn fb-btn--small"
+              onClick={() => applyAll(action)}
+            >
+              {t(`dialog.extractConflict.${action}`)}
+            </button>
+          ))}
+        </div>
+        <ul className="fb-conflict__list">
+          {state.conflicts.map((name) => (
+            <li key={name} className="fb-conflict__item">
+              <span className="fb-conflict__name" title={joinPath(state.destination, name)}>
+                {name}
+              </span>
+              <span className="fb-conflict__choices">
+                {EXTRACT_CONFLICT_ACTIONS.map((action) => (
+                  <button
+                    key={action}
+                    type="button"
+                    className={`fb-btn fb-btn--small${decisions[name] === action ? ' fb-btn--primary' : ''}`}
+                    aria-pressed={decisions[name] === action}
+                    onClick={() => setDecisions((previous) => ({ ...previous, [name]: action }))}
+                  >
+                    {t(`dialog.extractConflict.${action}`)}
+                  </button>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="fb-dialog__actions">
+          <button type="button" className="fb-btn" onClick={onClose}>
+            {t('dialog.cancel')}
+          </button>
+          <button
+            type="button"
+            className="fb-btn fb-btn--primary"
+            onClick={() => actions.confirmExtractConflict(state, decisions)}
+          >
+            {t('dialog.extractConflict.confirm')}
           </button>
         </div>
       </div>

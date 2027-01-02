@@ -304,6 +304,15 @@
       "applyAll": "全部应用为：",
       "confirm": "继续"
     },
+    "extractConflict": {
+      "title": "解压冲突",
+      "message": "目标位置「{{destination}}」已有以下 {{count}} 个项目，请选择处理方式：",
+      "rename": "保留两者",
+      "overwrite": "替换",
+      "skip": "跳过",
+      "applyAll": "全部应用为：",
+      "confirm": "开始解压"
+    },
     "properties": {
       "title": "属性",
       "name": "名称",

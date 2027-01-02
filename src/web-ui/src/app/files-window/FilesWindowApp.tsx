@@ -15,6 +15,7 @@ import {
   BatchRenameDialog,
   CommandPalette,
   ConflictDialog,
+  ExtractConflictDialog,
   FileInputDialog,
   OpsBar,
   PropertiesDialog,
@@ -48,8 +49,8 @@ export default function FilesWindowApp() {
   useEffect(() => {
     registerArchiveBridge({
       compress: (paths, isDirectory) => archive.openCompressDialog({ paths, isDirectory }),
-      extractHere: (archivePath) => archive.extractHere(archivePath),
-      extractToFolder: (archivePath) => archive.extractToFolder(archivePath),
+      extractWithPolicy: (archivePath, destination, conflict, entries) =>
+        archive.extractWithPolicy(archivePath, destination, conflict, entries),
       extractEntries: (archivePath, entries, destination) => {
         void archiveAPI
           .extract({ archivePath, destination, conflict: 'rename', entries })
@@ -296,6 +297,9 @@ export default function FilesWindowApp() {
 
       {dialog?.type === 'input' && <FileInputDialog state={dialog} onClose={closeDialog} />}
       {dialog?.type === 'conflict' && <ConflictDialog state={dialog} onClose={closeDialog} />}
+      {dialog?.type === 'extractConflict' && (
+        <ExtractConflictDialog state={dialog} onClose={closeDialog} />
+      )}
       {dialog?.type === 'properties' && <PropertiesDialog state={dialog} onClose={closeDialog} />}
       {dialog?.type === 'batchRename' && <BatchRenameDialog state={dialog} onClose={closeDialog} />}
       {dialog?.type === 'settings' && <SettingsDialog onClose={closeDialog} />}

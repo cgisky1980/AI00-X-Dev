@@ -2,13 +2,23 @@ import { invoke } from '@tauri-apps/api/core';
 import { writeFile } from '@tauri-apps/plugin-fs';
 import { confirmDialog, toast, toastError, toastSuccess, toastWarning } from '@/component-library';
 import { i18nService } from '@/infrastructure/i18n';
-import { workspaceAPI } from '@/infrastructure/api';
+import { archiveAPI, workspaceAPI } from '@/infrastructure/api';
 import { publishWindowMessage, queueWindowIntent } from '@/infrastructure/windows/windowBus';
 import { openDesktopFile } from '@ai00-x/shared';
+import { archiveStem } from '@/tools/archive';
 import { basename, dirname, fbApi, isArchiveName, isSpecialPath, joinPath, RECYCLE_PATH } from './api';
 import { getActivePaneApi, getActiveSide, getPaneApi } from './paneRegistry';
 import { getFolderPrefs, useFilesWindowStore } from './store';
-import type { ConflictAction, CustomCommand, FbEntry, InputMode, SortKey, UndoEntry, ViewMode } from './types';
+import type {
+  ConflictAction,
+  CustomCommand,
+  ExtractConflictAction,
+  FbEntry,
+  InputMode,
+  SortKey,
+  UndoEntry,
+  ViewMode,
+} from './types';
 
 export function tr(key: string, params?: Record<string, unknown>): string {
   return i18nService.t(`files-window:${key}`, params);
@@ -26,8 +36,12 @@ function uid(): string {
 
 export interface ArchiveBridge {
   compress: (paths: string[], isDirectory: boolean) => void;
-  extractHere: (archivePath: string) => void;
-  extractToFolder: (archivePath: string) => void;
+  extractWithPolicy: (
+    archivePath: string,
+    destination: string,
+    conflict: 'rename' | 'overwrite' | 'skip',
+    entries?: string[]
+  ) => void;
   extractEntries: (archivePath: string, entries: string[], destination: string) => void;
 }
 
@@ -817,23 +831,87 @@ export function compressSelection(): void {
 export function extractSelectionToFolder(): void {
   const targets = paneTargetEntries();
   const archive = targets.find((entry) => !entry.isDirectory && isArchiveName(entry.name));
-  if (!archive || !archiveBridge) return;
-  archiveBridge.extractToFolder(archive.path);
+  if (!archive) return;
+  extractArchiveToFolder(archive.path);
 }
 
 export function extractSelectionHere(): void {
   const targets = paneTargetEntries();
   const archive = targets.find((entry) => !entry.isDirectory && isArchiveName(entry.name));
-  if (!archive || !archiveBridge) return;
-  archiveBridge.extractHere(archive.path);
+  if (!archive) return;
+  extractArchiveHere(archive.path);
+}
+
+async function requestExtract(archivePath: string, destination: string): Promise<void> {
+  if (!archiveBridge) return;
+  let entries: string[] = [];
+  let conflicts: string[] = [];
+  try {
+    const listing = await archiveAPI.list(archivePath);
+    const top = new Set<string>();
+    for (const entry of listing.entries) {
+      const first = entry.path.split('/').filter(Boolean)[0];
+      if (first) top.add(first);
+    }
+    entries = Array.from(top).sort((a, b) => a.localeCompare(b));
+    if (entries.length > 0) {
+      const existing = await fbApi.listDir({
+        path: destination,
+        includeHidden: true,
+        sortBy: 'name',
+        sortOrder: 'asc',
+        limit: 5000,
+      });
+      const names = new Set(existing.entries.map((entry) => entry.name.toLowerCase()));
+      conflicts = entries.filter((name) => names.has(name.toLowerCase()));
+    }
+  } catch {
+    conflicts = [];
+  }
+  if (conflicts.length > 0) {
+    useFilesWindowStore.getState().openDialog({
+      type: 'extractConflict',
+      archivePath,
+      destination,
+      entries,
+      conflicts,
+    });
+    return;
+  }
+  archiveBridge.extractWithPolicy(archivePath, destination, 'rename');
+}
+
+export function confirmExtractConflict(
+  pending: { archivePath: string; destination: string; entries: string[]; conflicts: string[] },
+  decisions: Record<string, ExtractConflictAction>
+): void {
+  useFilesWindowStore.getState().closeDialog();
+  if (!archiveBridge) return;
+  const overwrite = new Set<string>();
+  const skip = new Set<string>();
+  for (const name of pending.conflicts) {
+    const action = decisions[name] ?? 'rename';
+    if (action === 'overwrite') overwrite.add(name);
+    else if (action === 'skip') skip.add(name);
+  }
+  const remaining = pending.entries.filter((name) => !skip.has(name));
+  const renameGroup = remaining.filter((name) => !overwrite.has(name));
+  const overwriteGroup = remaining.filter((name) => overwrite.has(name));
+  if (renameGroup.length > 0) {
+    archiveBridge.extractWithPolicy(pending.archivePath, pending.destination, 'rename', renameGroup);
+  }
+  if (overwriteGroup.length > 0) {
+    archiveBridge.extractWithPolicy(pending.archivePath, pending.destination, 'overwrite', overwriteGroup);
+  }
 }
 
 export function extractArchiveHere(archivePath: string): void {
-  archiveBridge?.extractHere(archivePath);
+  void requestExtract(archivePath, dirname(archivePath));
 }
 
 export function extractArchiveToFolder(archivePath: string): void {
-  archiveBridge?.extractToFolder(archivePath);
+  const stem = archiveStem(archivePath) || 'extracted';
+  void requestExtract(archivePath, joinPath(dirname(archivePath), stem));
 }
 
 export function extractArchiveEntries(archivePath: string, entries: string[], destination: string): void {

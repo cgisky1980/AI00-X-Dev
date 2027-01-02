@@ -18,6 +18,7 @@ interface PendingExtract {
   archivePath: string;
   destination: string;
   conflict: ArchiveConflictPolicy;
+  entries?: string[];
 }
 
 export interface ArchivePasswordPrompt extends PendingExtract {
@@ -147,7 +148,8 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
       archivePath: string,
       destination: string,
       conflict: ArchiveConflictPolicy = 'rename',
-      password?: string
+      password?: string,
+      entries?: string[]
     ) => {
       const effectivePassword = password ?? passwordCacheRef.current.get(archivePath);
       try {
@@ -156,8 +158,9 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
           destination,
           conflict,
           ...(effectivePassword ? { password: effectivePassword } : {}),
+          ...(entries && entries.length > 0 ? { entries } : {}),
         });
-        pendingRef.current.set(jobId, { archivePath, destination, conflict });
+        pendingRef.current.set(jobId, { archivePath, destination, conflict, entries });
         setTask({
           jobId,
           operation: 'extract',
@@ -221,6 +224,18 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
       const folderName = archiveStem(archivePath) || 'extracted';
       const destination = parent ? joinPath(parent, folderName) : folderName;
       void startExtract(archivePath, destination, 'rename');
+    },
+    [startExtract]
+  );
+
+  const extractWithPolicy = useCallback(
+    (
+      archivePath: string,
+      destination: string,
+      conflict: ArchiveConflictPolicy,
+      entries?: string[]
+    ) => {
+      void startExtract(archivePath, destination, conflict, undefined, entries);
     },
     [startExtract]
   );
@@ -301,7 +316,7 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
         return;
       }
       passwordCacheRef.current.set(prompt.archivePath, password);
-      void startExtract(prompt.archivePath, prompt.destination, prompt.conflict, password);
+      void startExtract(prompt.archivePath, prompt.destination, prompt.conflict, password, prompt.entries);
     },
     [passwordPrompt, startExtract]
   );
@@ -316,6 +331,7 @@ export function useArchiveJobs({ onCompleted }: UseArchiveJobsOptions = {}) {
     passwordPrompt,
     extractHere,
     extractToFolder,
+    extractWithPolicy,
     extractTo,
     compressQuick,
     openCompressDialog,

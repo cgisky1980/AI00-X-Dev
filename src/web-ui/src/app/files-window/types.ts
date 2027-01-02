@@ -147,6 +147,7 @@ export interface ConflictItem {
 }
 
 export type ConflictAction = 'replace' | 'skip' | 'rename';
+export type ExtractConflictAction = 'rename' | 'overwrite' | 'skip';
 
 export interface PendingTransfer {
   op: 'copy' | 'move';
@@ -292,6 +293,13 @@ export interface FbRecycleOutcome {
 
 export type DialogState =
   | { type: 'conflict'; pending: PendingTransfer }
+  | {
+      type: 'extractConflict';
+      archivePath: string;
+      destination: string;
+      entries: string[];
+      conflicts: string[];
+    }
   | { type: 'properties'; path: string }
   | { type: 'batchRename'; paths: string[] }
   | { type: 'settings' }
