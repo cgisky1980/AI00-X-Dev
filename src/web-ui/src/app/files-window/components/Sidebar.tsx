@@ -3,10 +3,14 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@ai00-x/design-system/react';
 import {
+  Bookmark,
+  Check,
+  Code2,
   Columns2,
   Download,
   FileText,
@@ -35,6 +39,16 @@ import { getInternalDrag, setInternalDrag } from '../dragState';
 import { useFilesWindowStore } from '../store';
 import type { Favorite } from '../types';
 import { FolderTree } from './FolderTree';
+
+const FAVORITE_ICONS: Record<string, typeof Star> = {
+  folder: Folder,
+  star: Star,
+  home: Home,
+  code: Code2,
+  image: Image,
+  bookmark: Bookmark,
+};
+const FAVORITE_ICON_KEYS = ['folder', 'star', 'home', 'code', 'image', 'bookmark'] as const;
 
 const PLACE_ICONS: Record<PlaceInfo['id'], typeof Home> = {
   home: Home,
@@ -188,6 +202,7 @@ export function Sidebar() {
   const renderFavoriteRow = (favorite: Favorite) => {
     const isEditingName = editing?.path === favorite.path && editing.field === 'name';
     const isEditingGroup = editing?.path === favorite.path && editing.field === 'group';
+    const FavoriteIcon = (favorite.icon && FAVORITE_ICONS[favorite.icon]) || Star;
     return (
       <ContextMenu key={favorite.path}>
         <ContextMenuTrigger asChild>
@@ -261,7 +276,7 @@ export function Sidebar() {
                   onClick={() => actions.navigateActive(favorite.path)}
                   onDoubleClick={() => setEditing({ path: favorite.path, field: 'name', value: favorite.name })}
                 >
-                  <Star size={14} className="fb-sidebar__icon" />
+                  <FavoriteIcon size={14} className="fb-sidebar__icon" />
                   <span>{favorite.name}</span>
                 </button>
                 <button
@@ -283,6 +298,25 @@ export function Sidebar() {
           >
             {t('sidebar.renameFavorite')}
           </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuLabel>{t('sidebar.favoriteIcon')}</ContextMenuLabel>
+          {FAVORITE_ICON_KEYS.map((key) => {
+            const Icon = FAVORITE_ICONS[key];
+            return (
+              <ContextMenuItem
+                key={key}
+                onSelect={() =>
+                  useFilesWindowStore.getState().updateFavorite(favorite.path, { icon: key })
+                }
+              >
+                <span className="fb-menu__check">
+                  {favorite.icon === key && <Check size={13} />}
+                </span>
+                <Icon size={14} />
+                <span>{t(`sidebar.icons.${key}`)}</span>
+              </ContextMenuItem>
+            );
+          })}
           <ContextMenuSeparator />
           <ContextMenuItem
             onSelect={() => useFilesWindowStore.getState().updateFavorite(favorite.path, { group: undefined })}

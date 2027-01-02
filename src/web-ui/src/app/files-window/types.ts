@@ -95,6 +95,7 @@ export interface Favorite {
   path: string;
   name: string;
   group?: string;
+  icon?: string;
 }
 
 export interface Workspace {

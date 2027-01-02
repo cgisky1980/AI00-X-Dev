@@ -31,7 +31,16 @@
     "newGroup": "新建分组",
     "ungrouped": "未分组",
     "home": "主页",
-    "resize": "调整侧栏宽度"
+    "resize": "调整侧栏宽度",
+    "favoriteIcon": "图标",
+    "icons": {
+      "folder": "文件夹",
+      "star": "星标",
+      "home": "主页",
+      "code": "代码",
+      "image": "图片",
+      "bookmark": "书签"
+    }
   },
   "places": {
     "home": "个人目录",

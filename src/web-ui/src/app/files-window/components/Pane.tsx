@@ -91,6 +91,8 @@ const SORT_OPTIONS: { key: SortKey; labelKey: string }[] = [
   { key: 'type', labelKey: 'toolbar.sortBy.type' },
 ];
 
+const tabFilterMemory = new Map<string, string>();
+
 export function Pane({ side, tab, isActive, showPreview, previewWidth }: PaneProps) {
   const { t } = useI18n('files-window');
   const settings = useFilesWindowStore((state) => state.settings);
@@ -112,7 +114,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const iconSize = prefs.iconSize;
 
   const directory = useDirectory(path, sortBy, sortOrder, settings.showHidden);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(() => tabFilterMemory.get(tab.id) ?? '');
   const [diffOnly, setDiffOnly] = useState(false);
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [cursorPath, setCursorPath] = useState<string | null>(null);
@@ -131,6 +133,7 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   const [gitBranch, setGitBranch] = useState('');
 
   const filterInputRef = useRef<HTMLInputElement>(null);
+  const lastPathRef = useRef(path);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const focusSearchOnOpenRef = useRef(false);
   const addressFocusRef = useRef<(() => void) | null>(null);
@@ -321,6 +324,12 @@ export function Pane({ side, tab, isActive, showPreview, previewWidth }: PanePro
   );
 
   useEffect(() => {
+    tabFilterMemory.set(tab.id, filter);
+  }, [tab.id, filter]);
+
+  useEffect(() => {
+    if (lastPathRef.current === path) return;
+    lastPathRef.current = path;
     setFilter('');
     setDiffOnly(false);
     setInlineExpanded(new Set());

@@ -31,7 +31,16 @@
     "newGroup": "New group",
     "ungrouped": "Ungrouped",
     "home": "Home",
-    "resize": "Resize sidebar"
+    "resize": "Resize sidebar",
+    "favoriteIcon": "Icon",
+    "icons": {
+      "folder": "Folder",
+      "star": "Star",
+      "home": "Home",
+      "code": "Code",
+      "image": "Image",
+      "bookmark": "Bookmark"
+    }
   },
   "places": {
     "home": "Home",
