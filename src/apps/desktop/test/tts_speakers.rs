@@ -2,10 +2,7 @@ use super::*;
 
 #[test]
 fn speakers_for_engine_prefers_requested_engine() {
-    let root = std::env::temp_dir().join(format!(
-        "ai00-x-tts-engine-test-{}",
-        std::process::id()
-    ));
+    let root = std::env::temp_dir().join(format!("ai00-x-tts-engine-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("mili")).unwrap();
     std::fs::write(
